@@ -60,14 +60,19 @@ const readme = read('README.md');
   else fail(`AGENTS 页面数写 ${m ? m[1] : '（未写）'}，src/ 实际 ${n} 个 HTML`);
 }
 
-// 4) package.json 的 test 脚本必须覆盖所有 tools/*test*.mjs
+// 4) tools/test-manifest.mjs 必须覆盖所有本地测试门文件（1A-2 起唯一事实源为 manifest）
 {
-  const pkg = JSON.parse(read('package.json'));
-  const script = String(pkg.scripts?.test || '');
-  const tests = readdirSync(new URL('tools/', root)).filter(f => /^(test-|coords-test|sw-policy-test|check-doc-facts)/.test(f) && f.endsWith('.mjs'));
-  const missing = tests.filter(t => !script.includes(t));
-  if (!missing.length) ok(`npm test 覆盖全部 ${tests.length} 个本地质量门`);
-  else fail(`npm test 未包含：${missing.join('、')}`);
+  const { MANIFEST, META_GATES } = await import('./test-manifest.mjs');
+  const covered = new Set([
+    ...MANIFEST.filter(i => i.kind !== 'report').map(i => i.cmd[0]),
+    ...META_GATES.map(c => c[0]),
+  ]);
+  const tests = readdirSync(new URL('tools/', root))
+    .filter(f => /^(test-|coords-test|sw-policy-test|check-doc-facts)/.test(f) && f.endsWith('.mjs') && f !== 'test-manifest.mjs')
+    .map(f => 'tools/' + f);
+  const missing = tests.filter(t => !covered.has(t));
+  if (!missing.length) ok(`manifest 覆盖全部 ${tests.length} 个本地测试/门文件`);
+  else fail(`test-manifest 未包含：${missing.join('、')}`);
 }
 
 // 5) CI 覆盖不再在这里手写清单：由 tools/check-ci-parity.mjs 从 package.json 派生双向校验。

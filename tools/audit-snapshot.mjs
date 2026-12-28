@@ -34,10 +34,10 @@ const pts = Array.isArray(points) ? points : points.points;
 const pending = pts.filter(p => p.pending).length;
 const matrixEntries = Array.isArray(matrix.entries) ? matrix.entries.length : 0;
 
-const testScript = j('package.json').scripts.test;
-const gates = String(testScript).split('&&').length;
+const { MANIFEST, META_GATES } = await import('./test-manifest.mjs');
+const gates = MANIFEST.filter(i => i.kind !== 'report').length + META_GATES.length;
 const mutations = (read('tools/mutation-test.mjs').match(/M\.push\(/g) || []).length;
-const testFiles = readdirSync('tools').filter(f => /^(test-|coords-test|sw-policy-test|check-doc-facts)/.test(f) && f.endsWith('.mjs')).length;
+const testFiles = readdirSync('tools').filter(f => /^(test-|coords-test|sw-policy-test|check-doc-facts)/.test(f) && f.endsWith('.mjs') && f !== 'test-manifest.mjs').length;
 
 let srcLoc = 0;
 for (const f of readdirSync('src', { recursive: true })) {

@@ -1,4 +1,4 @@
-# 推送即质量门禁：数据完整性 + 校验器变异测试 + 打包产物 ESM 解析 + 版本同步 + 页面冒烟
+# 推送即质量门禁：npm test 统一从 tools/test-manifest.mjs 派生执行，CI 与本地同一事实源
 name: quality-gate
 on: [push]
 
@@ -11,140 +11,31 @@ jobs:
           fetch-depth: 0  # 版本同步检查需要比对推送区间
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
-      # 1) 点位/动线数据完整性（部署仓库根目录的 data/ 即线上数据）
+      - name: 安装依赖（npm ci）
+        run: npm ci
+
+      # CI 专属步骤（已在 check-ci-parity.mjs 的 CI_ONLY 登记）：数据全量校验 + 40 变异测试
       - name: 数据校验
         run: node tools/check-data.mjs ./data
 
-      # 1.5) 莫斯科样板数据契约（ROADMAP 附录 C）：排程字段齐全，unknown 必须显式写出
-      - name: 样板数据契约
-        run: node tools/check-sample-data.mjs ./data
-
-      # 1.55) 动线契约棘轮（2026-11-04 审计 P1-6）：动线覆盖的全部点位按 pointId|field 记账，
-      #       新缺口立即红，已补上的缺口跑 --tighten 收紧基线（只准降不准升）
-      - name: 动线契约棘轮
-        run: node tools/check-route-contract.mjs ./data
-
-      # 1.6) 城市排程字段：非 pending 点位必须有坐标、停留时长与依据
-      - name: 城市排程字段
-        run: |
-          for city in 三亚 哈尔滨 伊宁 圣彼得堡 叶卡捷琳堡 阿拉木图 莫斯科州/近郊; do
-            node tools/check-city-duration.mjs ./data "$city"
-          done
-
-      # 2) 校验器本身不能退化：40 个变异必须全部捕获
       - name: 变异测试
         run: |
           node tools/mutation-test.mjs . mut-report.tsv | tee mut.log
           if grep -q '❌' mut.log; then echo '校验器漏检变异'; exit 1; fi
 
-      # 2.5) 坐标变换质量门：往返一致性 + coordtransform 基准 + §7.9 实测交叉核对
-      - name: 坐标变换测试
-        run: node tools/coords-test.mjs
+      # 本地全部非 report 质量门 + meta 门（check-ci-parity / check-doc-facts）统一由 manifest 驱动
+      - name: 全量质量门（npm test）
+        run: npm test
 
-      # 2.6) 计划模块：规则引擎（跨动线去重/单日上限/天数一致）+ localStorage 容错
-      #      W2 拆分后新增：format / io / ai 三个抽出模块的口径与请求契约
-      - name: 计划模块测试
-        run: |
-          node tools/test-plan-engine.mjs
-          node tools/test-plan-store.mjs
-          node tools/test-plan-format.mjs
-          node tools/test-plan-io.mjs
-          node tools/test-storage-health.mjs
-          node tools/test-ai-key-status.mjs
-          node tools/test-plan-ai.mjs
-          node tools/test-plan-generate.mjs
-          node tools/test-plan-list.mjs
-
-      # 2.7) Trip v2：schema 契约、旧计划/打卡迁移（零丢失 + 歧义队列）、编辑操作、存储与导入
-      - name: Trip v2 测试
-        run: |
-          node tools/test-trip-schema.mjs
-          node tools/test-trip-migrate.mjs
-          node tools/test-trip-edit.mjs
-          node tools/test-trip-store.mjs
-
-      # 2.7.1) P2 可行性引擎：硬约束、未知时间处理、修复建议、确定性 + 时间轴几何 + 自动减负 + 软目标 + Plan B + 顺序求解 + 真实动线验收
-      - name: 可行性引擎测试
-        run: |
-          node tools/test-feasibility.mjs
-          node tools/test-timeline-view.mjs
-          node tools/test-repair.mjs
-          node tools/test-soft.mjs
-          node tools/test-alternatives.mjs
-          node tools/test-solver.mjs
-          node tools/test-fare-table.mjs
-          node tools/check-route-feasibility.mjs ./data
-          node tools/test-generated-plan.mjs ./data
-          node tools/test-transit-matrix.mjs ./data
-          node tools/check-transit-matrix-anomalies.mjs ./data
-          node tools/test-research.mjs
-
-      # 2.7.2) M0/M1 打卡与行中执行：Visit 唯一事实源、完成/跳过/到达、离线包导出
-      - name: 打卡与行中执行测试
-        run: |
-          node tools/test-visit-repository.mjs
-          node tools/test-trip-execution.mjs
-          node tools/test-trip-offline.mjs
-
-      # 2.7.3) W3 事实账本：schema + 来源等级 + 与 points.json 交叉校验（防漂移）+ 覆盖率报告
-      - name: 事实账本与证据覆盖
-        run: |
-          node tools/test-facts.mjs ./data
-          node tools/check-facts.mjs ./data
-          node tools/evidence-coverage.mjs ./data
-
-      # 2.8) SW 缓存策略：外壳覆盖全部页面 + 瓦片白名单与实际底图一致
-      - name: 设计门（静态层：令牌 / 间距 / 字号 / 焦点 / 动效）
-        run: node tools/design-lint.mjs
-
-      - name: SW 策略测试
-        run: node tools/sw-policy-test.mjs
-
-      # 2.9) 文档事实：README/AGENTS 里的数量与代码、数据一致（防"21 变异"这类过期数字）
-      - name: 文档事实检查
-        run: node tools/check-doc-facts.mjs
-
-      # 2.92) 审计快照 + API 安全契约 + 产物体积预算（2026-11-03 复核审计新增）
-      - name: 审计快照 / API 契约 / 体积预算
-        run: |
-          node tools/audit-snapshot.mjs
-          node tools/test-api-contract.mjs
-          node tools/check-asset-budget.mjs
-
-      # 2.93) 产物引用 + 打卡只读（2026-11-03 审计 T0-1/T0-6 落地）
-      #       前者防"产物被删、HTML 仍引用"（当日事故）；后者防"第二可写事实源"复活
-      - name: 产物引用 / 打卡只读
-        run: |
-          node tools/check-artifact-refs.mjs
-          node tools/test-checkin-readonly.mjs
-
-      # 2.95) 本地质量门与 CI 一致：清单从 package.json 派生，不再手写
-      #        （2026-11-01 事故：CI 少跑 4 个门，手写 required 数组没跟着更新）
-      - name: CI 质量门一致性
-        run: node tools/check-ci-parity.mjs
-
-      # 3) 打包产物必须能通过严格 ESM 解析（node --check 不可靠，白屏事故防线）
-      - name: ESM 严格解析
+      - name: 打包产物严格 ESM 解析
         run: node --experimental-vm-modules tools/check-esm.mjs
 
-      # 3.5) src 与已提交产物一致性（多会话纪律：改 src 必须经 publish 一起带产物；
-      #      顺带验证了源码可复现构建——npm ci + vite build 在 CI 能跑通）
       - name: src/产物一致性 + 可复现构建
-        run: |
-          npm ci
-          node tools/check-build-sync.mjs
+        run: node tools/check-build-sync.mjs
 
-      # 3.6) Markdown 安全渲染 + sitemap 同步（2026-11-04 审计 P2-5/P2-8）
-      #      必须放在 npm ci 之后：test-markdown 要 import 运行时依赖 marked
-      - name: Markdown 安全 / sitemap
-        run: |
-          node tools/test-markdown.mjs
-          node tools/gen-sitemap.mjs --check
-
-      # 4) assets/*.js 变更必须同提交改 sw.js（VERSION 随 publish 自动注入新 sha，
-      #    保证 SW 激活清旧缓存）。P4 起产物为哈希文件名，旧的 ?v= 具名规则已废除。
+      # assets/*.js 变更必须同提交改 sw.js（VERSION 随 publish 自动注入新 sha）
       - name: 版本同步检查
         env:
           BEFORE: ${{ github.event.before }}
@@ -164,7 +55,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: 安装 Playwright（仓库外）
         run: |
           mkdir -p /tmp/smoke && cd /tmp/smoke
@@ -178,9 +69,6 @@ jobs:
           python3 -m http.server 8080 >/dev/null 2>&1 &
           sleep 2
           node tools/smoke-test.mjs
-      # 首个周期只报数：脚本内 --report-only + 此处 continue-on-error，两处都写明翻牌条件。
-      # 现状：同一份代码在 run 267 绿、268 红（导航偶发失败），先在 CI 里收集几轮数字再转阻断。
-      # 撤除条件：连续 3 轮数字稳定后删掉 continue-on-error，并把 --report-only 从命令行去掉 → 违规即红。
       - name: 设计门（渲染层：对比度 / 热区 / 遮挡，真实浏览器）
         continue-on-error: true
         env:
@@ -188,8 +76,7 @@ jobs:
         run: |
           python3 -m http.server 8080 >/dev/null 2>&1 &
           sleep 2
-          node tools/design-audit.mjs http://127.0.0.1:8080 --report-only   # 连续两轮数字可信后撤掉此标志转为阻断
-
+          node tools/design-audit.mjs http://127.0.0.1:8080 --report-only
       - uses: actions/upload-artifact@v4
         if: always()
         with:
