@@ -98,7 +98,9 @@ btnCache.addEventListener('click', () => { void connect({ useCacheOnly: true });
     say('你可以修改服务器地址后重新连接，或直接关闭本页。');
     return;
   }
-  // 自动进入：平时冷启动无需手点，300ms 后自动连默认/上次服务器；用户聚焦输入框则取消自动跳
+  // 无查询参数的默认路径（不应被看到，MainActivity 已直载远程站）：兜底静默连接，不显示卡片
+  document.body.classList.remove('show-card');
+  // 自动进入：兜底路径自动连默认/上次服务器；用户聚焦输入框则取消自动跳
   let cancelled = false;
   input.addEventListener('focus', () => { cancelled = true; });
   subEl.textContent = '正在自动进入牛马旅行…';

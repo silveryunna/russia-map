@@ -183,7 +183,7 @@ function popupHtml(p) {
   const rl = validRatings(r0);
   return `
     <div style="max-width:260px;font-family:system-ui">
-      <div style="font-weight:700;font-size:14px;margin-bottom:2px">${esc(p.name)}</div>${p.name_en ? `<div style="display:flex;align-items:center;gap:5px;font-size:11px;color:#1E5A8A;margin:2px 0 4px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name_en)}</span><button data-en="${esc(p.name_en)}" onclick="__copyEn__(this)" style="flex-shrink:0;border:1px solid #B9CCE0;background:#F2F7FC;border-radius:4px;padding:1px 7px;font-size:10px;color:#1E5A8A;cursor:pointer">复制</button></div>` : ''}
+      <div style="font-weight:700;font-size:14px;margin-bottom:2px">${esc(p.name)}</div>${p.name_en ? `<div style="display:flex;align-items:center;gap:5px;font-size:11px;color:#1E5A8A;margin:2px 0 4px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name_en)}</span><button type="button" data-copy-en="${esc(p.name_en)}" style="flex-shrink:0;border:1px solid #B9CCE0;background:#F2F7FC;border-radius:4px;padding:1px 7px;font-size:10px;color:#1E5A8A;cursor:pointer">复制</button></div>` : ''}
       <div style="font-size:11px;color:#777;margin-bottom:6px">${esc(p.cluster)} · ${esc(p.type)}</div>
       ${(p.tags && p.tags.length) ? `<div style="margin-bottom:6px">${p.tags.map(t =>
         `<span style="display:inline-block;background:#EFEBE0;color:#5D4A1F;border-radius:4px;padding:1px 6px;margin:0 4px 3px 0;font-size:10px">#${esc(t)}</span>`).join('')}</div>` : ''}
@@ -201,6 +201,24 @@ function popupHtml(p) {
         <a href="${nav.googleNav}" target="_blank" rel="noopener" style="color:#1E5A8A">🧭 到这里去</a>`}
       </div>
     </div>`;
+}
+
+// 弹窗内「复制英文名」按钮：CSP script-src 'self' 下用真实事件监听替代内联 onclick
+function bindPopupButtons(e) {
+  const root = e.popup && e.popup.getElement && e.popup.getElement();
+  if (!root) return;
+  root.querySelectorAll('[data-copy-en]').forEach((btn) => {
+    if (btn.dataset.bound === '1') return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof window.__copyEn__ === 'function') {
+        btn.setAttribute('data-en', btn.getAttribute('data-copy-en') || '');
+        window.__copyEn__(btn);
+      }
+    });
+  });
 }
 
 // 朋友心得：弹窗打开时按需拉取 Node /api/v1/public/moments（只回公开 moment 的白名单字段，私密永不出现）；
@@ -283,6 +301,7 @@ let map, routesGroup;
 let visitRepo = null;
 const markerById = new Map();
 const groupByPoint = new Map();   // 点位 id → 所属板块聚合层（切换板块只显隐，不重建）
+const iconMakerById = new Map();  // 点位 id → (selected:boolean)=>L.Icon（点选原地换图标，不重建 marker）
 const regionGroups = new Map();   // 板块 id → markerClusterGroup（按板块懒创建）
 let suppressFit = false;  // 手动飞向点位后，阻止本次重新 fitBounds
 let lastFitKey = '';      // 上次 fitBounds 的视图钥匙
@@ -687,7 +706,27 @@ function reopenSelectedPopup() {
   if (!state.selected) return;
   const m = markerById.get(state.selected);
   const g = groupByPoint.get(state.selected);
-  if (!m || !g || !map.hasLayer(g) || !map.hasLayer(m)) return;
+  if (!m || !map.hasLayer(m)) return;
+  const p = pointById.get(state.selected);
+  if (p) m.setPopupContent(popupHtml(p));
+  m.openPopup();
+}
+
+// 点击地图上的点位：原地更新选中样式 + 在当前 marker 上直接弹窗。
+// 绝不调用 refreshMarkers()/flyTo()/panTo()：既不移动地图视野，也不会因销毁 marker 把刚弹出的窗口关掉。
+function selectMarkerOnMap(pid, m) {
+  const prev = state.selected;
+  state.selected = pid;
+  if (prev && prev !== pid) {
+    const pm = markerById.get(prev);
+    const pfn = iconMakerById.get(prev);
+    if (pm && pfn) pm.setIcon(pfn(false));
+  }
+  const fn = iconMakerById.get(pid);
+  if (fn) m.setIcon(fn(true));
+  const p = pointById.get(pid);
+  if (p) m.setPopupContent(popupHtml(p));
+  renderSidebar();
   m.openPopup();
 }
 
@@ -699,6 +738,7 @@ function refreshMarkers() {
   routesGroup.clearLayers();
   markerById.clear();
   groupByPoint.clear();
+  iconMakerById.clear();
   const bounds = [];
   const route = state.tab === 'routes' ? currentRoute() : null;
 
@@ -706,12 +746,13 @@ function refreshMarkers() {
     const color = meta.cityColors[route.city] || CITY_FALLBACK;
     const pts = [];
     for (const { p, n } of routePoints(route)) {
-      const m = L.marker(xy(p.lat, p.lon), { icon: numberIcon(color, n, state.selected === p.id) });
+      const makeIcon = (sel) => numberIcon(color, n, sel);
+      const m = L.marker(xy(p.lat, p.lon), { icon: makeIcon(state.selected === p.id) });
       m.bindPopup(popupHtml(p), { closeButton: true, autoPan: false });
-      m.on('click', () => { state.selected = p.id; refreshMarkers(); renderSidebar(); });
+      iconMakerById.set(p.id, makeIcon);
+      m.on('click', () => selectMarkerOnMap(p.id, m));
       m.addTo(routesGroup);
       markerById.set(p.id, m);
-      if (state.selected === p.id) m.openPopup();
       pts.push(xy(p.lat, p.lon));
       bounds.push(xy(p.lat, p.lon));
     }
@@ -721,22 +762,24 @@ function refreshMarkers() {
   } else if (state.tab === 'points' || state.tab === 'life') {
     for (const p of visiblePoints()) {
       const color = meta.cityColors[p.city] || CITY_FALLBACK;
-      const icon = categoryIcon(p, state.checked.has(p.id), state.selected === p.id) ||
-        dotIcon(color, state.checked.has(p.id), state.selected === p.id, isHighlighted(p));
-      const m = L.marker(xy(p.lat, p.lon), { icon });
+      const makeIcon = (sel) => categoryIcon(p, state.checked.has(p.id), sel) ||
+        dotIcon(color, state.checked.has(p.id), sel, isHighlighted(p));
+      const m = L.marker(xy(p.lat, p.lon), { icon: makeIcon(state.selected === p.id) });
       m.bindPopup(popupHtml(p), { closeButton: true, autoPan: false });
-      m.on('click', () => { state.selected = p.id; refreshMarkers(); renderSidebar(); });
+      iconMakerById.set(p.id, makeIcon);
+      m.on('click', () => selectMarkerOnMap(p.id, m));
       const g = markerGroupFor(regionKeyOf(p));
       g.addLayer(m);
       groupByPoint.set(p.id, g);
       markerById.set(p.id, m);
-      if (state.selected === p.id && map.hasLayer(g)) g.zoomToShowLayer(m, () => m.openPopup());
       // fitBounds 只按当前可见板块计算，避免切到单个板块后又被其他板块的点拉远
       if (!state.region || regionOf(p, regionIndex) === state.region) bounds.push(xy(p.lat, p.lon));
     }
   }
 
   syncRegionVisibility();
+  // 选中点位的图层若仍在地图上且未由 click 直接打开，重开弹窗（必须在 syncRegionVisibility 之后判断）
+  if (state.selected && map.hasLayer(markerById.get(state.selected))) reopenSelectedPopup();
   // 视图钥匙变化时才 fitBounds（筛选/切换页签/选动线），点选/高亮/打卡不移动地图
   const key = state.tab + '|' + state.city + '|' + state.region + '|' + (route ? route.id : '');
   if (bounds.length && !suppressFit && key !== lastFitKey) {
@@ -1251,6 +1294,7 @@ async function main() {
   installAppNav({ variant: 'sidebar' });
   await initMap();
   map.on('popupopen', onPopupOpenMoments);
+  map.on('popupopen', bindPopupButtons);
   initPlayer({ map, state, markerById, routePoints, currentRoute, renderSidebar });
 
   bindEvents();

@@ -60,6 +60,14 @@ public class NativeShellPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void openShell(PluginCall call) {
+        getActivity().runOnUiThread(() -> getBridge().getWebView().loadUrl("https://localhost/index.html?manual=1"));
+        JSObject out = new JSObject();
+        out.put("opened", true);
+        call.resolve(out);
+    }
+
+    @PluginMethod
     public void loadRemote(PluginCall call) {
         String base = validateHttps(call.getString("url", DEFAULT_URL));
         if (base == null) { call.reject("服务器地址必须是合法的 https:// 地址"); return; }

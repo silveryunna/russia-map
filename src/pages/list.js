@@ -166,7 +166,7 @@ function render() {
             <span class="lp-name">${esc(p.name)}</span>
             <span class="lp-sub">${p.confidence != null && p.confidence < 100 ? '⚠ ' : ''}${esc(p.type)} · ${esc(p.highlight || '')}${(p.tags && p.tags.length) ? ' · ' + p.tags.map(t => '#' + esc(t)).join(' ') : ''}</span>
           </span>
-          <a class="lp-map" href="./map.html" title="打开地图页查看" onclick="event.stopPropagation()">🗺</a>
+          <a class="lp-map" href="./map.html" title="打开地图页查看">🗺</a>
         </label>`;
       }).join('');
     }

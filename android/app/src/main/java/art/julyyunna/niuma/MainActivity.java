@@ -16,6 +16,10 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null) {
             NiumaBridgeInjector.install(getBridge());
             getBridge().setWebViewClient(new NiumaWebViewClient(getBridge()));
+            // 开屏直进远程站：立即把 Capacitor 默认加载的本地壳页替换为远程首页（用户看不到本地卡片页）
+            String saved = NiumaBridgeInjector.getSavedServerUrl(getBridge().getContext());
+            String target = saved.endsWith("/") ? saved : saved + "/";
+            getBridge().getWebView().loadUrl(target);
         }
     }
 

@@ -10,6 +10,7 @@ import { apiFetch } from '../shared/http.js';
 import { readToken, readUser, saveSession, clearSession } from '../shared/auth-session.js';
 import { registerSW } from '../shared/sw-register.js';
 import { createAIClient } from './plan/ai.js';
+import { isNativeApp, callNative } from '../shared/native-bridge.js';
 
 const $app = document.getElementById('account-app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -157,6 +158,13 @@ function renderMine() {
       <div class="fr-note" id="ai-msg"></div>
     </div>
 
+    ${isNativeApp() ? `
+    <div class="card fr-form" style="margin-top:12px">
+      <div class="ad-sec-title">安卓 App 设置</div>
+      <div class="fr-note">平时打开 App 会直接进入本站，不再弹出服务器连接卡片。只有需要更换服务器地址，或断网时想手动打开本机离线缓存页时，才需要点下面的按钮。</div>
+      <button class="pl-btn" id="ac-open-shell">服务器设置与离线缓存页</button>
+    </div>` : ''}
+
     <div class="card" style="margin-top:12px">
       <div class="ad-sec-title">数据与隐私说明</div>
       <div class="fr-note">· 打卡与行程保存在你本机浏览器 IndexedDB，换设备前请在行程页导出备份 JSON。</div>
@@ -187,6 +195,9 @@ function renderMine() {
       toast('密码已修改 ✓ 其他设备已退出登录');
     } catch (e) { toast('修改失败：' + e.message); }
   };
+
+  const shellBtn = document.getElementById('ac-open-shell');
+  if (shellBtn) shellBtn.onclick = () => { callNative('NativeShell', 'openShell').catch(e => toast('打开失败：' + (e.message || e))); };
 
   document.getElementById('ai-save').onclick = () => {
     const endpoint = document.getElementById('ai-ep').value.trim();

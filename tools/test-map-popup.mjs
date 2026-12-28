@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+// 地图弹窗与 CSP 内联事件回归门（2026-12-28 手机实测 bug 修复守护）
+// 历史 bug：marker click 调 refreshMarkers() 销毁 marker，且循环里 map.hasLayer(g) 恒为 false，
+// 导致点位变成选中样式但弹窗永远打不开。另弹窗复制按钮内联 onclick 被 CSP script-src 'self' 拦截。
+import { readFileSync } from 'node:fs';
+
+let bad = 0;
+const fail = (m) => { console.error('❌ ' + m); bad++; };
+const ok = (m) => console.log('✅ ' + m);
+const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+
+const mapJs = read('src/pages/map.js');
+const listJs = read('src/pages/list.js');
+
+if (!/m\.on\('click', \(\) => selectMarkerOnMap\(p\.id, m\)\);/.test(mapJs)) fail('地图点位 click 未走 selectMarkerOnMap');
+else ok('地图点位 click 统一走 selectMarkerOnMap');
+
+const fnMatch = mapJs.match(/function selectMarkerOnMap\([\s\S]*?\n\}/);
+if (!fnMatch) fail('缺少 selectMarkerOnMap 函数');
+else {
+  const body = fnMatch[0];
+  if (!body.includes('m.openPopup()')) fail('selectMarkerOnMap 未打开弹窗');
+  else ok('selectMarkerOnMap 显式调用 m.openPopup()');
+  if (/refreshMarkers\(|\.flyTo\(|\.panTo\(|\.setView\(|zoomToShowLayer/.test(body)) fail('selectMarkerOnMap 含重建图层或移动视野调用');
+  else ok('selectMarkerOnMap 不重建图层、不移动地图视野（autoPan:false）');
+}
+
+if (!mapJs.includes('autoPan: false')) fail('地图弹窗未设置 autoPan:false');
+else ok('弹窗保持 autoPan:false（不因弹窗自动平移地图）');
+
+for (const [name, code] of [['src/pages/map.js', mapJs], ['src/pages/list.js', listJs]]) {
+  if (/\son(click|change|error|input)=/i.test(code)) fail(`${name} 含内联 on* 事件属性（会被 CSP script-src 'self' 拦截）`);
+  else ok(`${name} 无内联 on* 事件属性（符合 CSP）`);
+}
+if (mapJs.includes('data-copy-en') && mapJs.includes('bindPopupButtons')) ok('弹窗复制按钮使用 data-copy-en + popupopen 事件绑定');
+else fail('弹窗复制按钮未改用事件监听');
+
+if (bad) { console.error(`\n${bad} 项地图弹窗回归测试失败`); process.exit(1); }
+console.log('\n地图弹窗回归质量门通过');

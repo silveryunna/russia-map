@@ -3,6 +3,7 @@
 // kind: 'report' = 只读报告（npm run report，不阻塞 npm test）。
 // check-ci-parity / check-doc-facts / audit-snapshot 全部从这里取数，不再解析 package.json 字符串。
 export const MANIFEST = [
+  { cmd: ["tools/test-map-popup.mjs"] },
   { cmd: ["tools/test-native-bridge.mjs"] },
   { cmd: ["tools/test-build-sources.mjs"] },
   { cmd: ["tools/test-exif-gps.mjs"] },
