@@ -19,6 +19,8 @@ import { loadRegions, isPointVisible } from '../shared/regions.js';
 import { loadFactLedger, indexFacts } from '../domain/plan/facts.js';
 import { planOfflineTiles, packingOptionsForPersistence, OFFLINE_TILE_SOURCE_IDS, OFFLINE_TILE_SOURCE_LABELS } from '../domain/offline-tiles.js';
 import { requestPersistence } from '../shared/storage-health.js';
+import { download } from '../shared/download.js';
+import { isNativeApp, scheduleTodayReminders, minutesToHHMM } from '../shared/native-bridge.js';
 
 const $app = document.getElementById('today-app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -295,7 +297,9 @@ function renderOffline() {
         <button class="td-btn" data-dl="geojson">GeoJSON</button>
         <button class="td-btn" data-dl="checklist">核验清单 MD</button>
         <button class="td-btn" data-dl="digest">点位摘要 MD</button>
+        ${isNativeApp() ? '<button class="td-btn" id="td-native-remind">开启今日本地提醒</button>' : ''}
       </div>
+      ${isNativeApp() ? '<div id="td-remind-status" class="td-muted" style="margin-top:6px">App 内排程提醒直接存在本机系统通知，无需联网推送服务。</div>' : ''}
       <div class="td-muted" style="margin-top:10px">行程离线地图瓦片（跨版本保留，不用 OSM 官方源批量下载）：</div>
       <div class="td-actions" style="margin-top:6px">
         <select id="td-tile-src" class="td-btn" aria-label="离线瓦片来源">${OFFLINE_TILE_SOURCE_IDS.map(id => `<option value="${id}"${id === defaultTileSource() ? ' selected' : ''}>${esc(OFFLINE_TILE_SOURCE_LABELS[id])}</option>`).join('')}</select>
@@ -490,15 +494,6 @@ async function doArrive(itemId) {
   render();
 }
 
-function download(name, text, type = 'text/plain;charset=utf-8') {
-  const blob = new Blob([text], { type });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-}
-
 async function doDownload(kind) {
   if (!current) return;
   const stamp = localToday();
@@ -541,6 +536,24 @@ function bind() {
   });
   const packBtn = document.getElementById('td-pack-tiles');
   if (packBtn) packBtn.onclick = () => { void doPackTiles(); };
+  const remindBtn = document.getElementById('td-native-remind');
+  if (remindBtn) remindBtn.onclick = () => { void doNativeRemind(); };
+}
+
+async function doNativeRemind() {
+  const el = document.getElementById('td-remind-status');
+  if (!current) { toast('请先打开一份行程'); return; }
+  const { day, state } = executionState();
+  const rows = (state.rows || []).filter(r => r.status !== 'skipped' && Number.isFinite(r.start));
+  const items = rows.map(r => ({
+    itemId: r.itemId,
+    title: rowName(r),
+    timeHHMM: minutesToHHMM(r.start),
+    body: `${day.date || localToday()} ${minutesToHHMM(r.start)} · ${current.title || '今日行程'}`,
+  }));
+  const res = await scheduleTodayReminders(items, { dateISO: (day && day.date) || localToday() });
+  if (el) el.textContent = res.message;
+  toast(res.message);
 }
 
 /* ---------- 启动 ---------- */

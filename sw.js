@@ -151,6 +151,9 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = req.url;
 
+  // 安卓安装包与下载页元数据直走浏览器原生网络下载：不经 SW 拦截或写入缓存（避免 APK 占满壳缓存）
+  try { if (new URL(url).pathname.startsWith('/app/')) return; } catch (e) {}
+
   // 页面导航：网络优先，离线回退到对应页面缓存，最后回退首页
   if (req.mode === 'navigate') {
     event.respondWith((async () => {

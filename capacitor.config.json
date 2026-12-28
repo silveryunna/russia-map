@@ -1,0 +1,11 @@
+{
+  "appId": "art.julyyunna.niuma",
+  "appName": "牛马旅行",
+  "webDir": "android-shell",
+  "bundledWebRuntime": false,
+  "server": {
+    "allowNavigation": ["julyyunna.art", "www.julyyunna.art"],
+    "cleartext": false,
+    "resolveServiceWorkerRequests": false
+  }
+}

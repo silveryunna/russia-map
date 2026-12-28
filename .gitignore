@@ -19,3 +19,15 @@ design-previews/
 
 # 本地直接运行 server 时的默认 sqlite 目录
 server/data/
+
+# Capacitor / Android 构建产物与签名密钥（密钥绝不入库）
+*.keystore
+*.jks
+keystore.properties
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/
+android/app/src/main/assets/public/
+/build-android/

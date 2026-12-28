@@ -1,4 +1,7 @@
-# 数据库快照恢复演练（Runbook）
+# 数据库快照恢复演练（Runbook · 历史存档）
+
+> **【已退役存档】** 本文针对已退役的 PHP `api/index.php` 与 PHP-FPM 运维轨，**不适用于当前生产环境**。
+> 当前生产为 Node 22 `niuma-api.service` + `/srv/niuma/data/app.db`，备份/恢复请阅读 [`docs/RUNBOOK.md`](./RUNBOOK.md)。
 
 > 适用对象：`api/index.php` 使用的 SQLite 库（路径来自服务器 `config.php` 的 `db_path`，本文用 `$DB_PATH` 占位）。
 > 备份目录用 `$BACKUP_DIR` 占位（由部署环境变量 `TRAVEL_BACKUP_DIR` 指定，不要写死进仓库）。

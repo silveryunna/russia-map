@@ -10,11 +10,18 @@
     "build:data": "node tools/build-points.mjs && node tools/build-ratings.mjs",
     "test": "node tools/run-tests.mjs",
     "publish": "node tools/publish.mjs",
-    "report": "node tools/run-tests.mjs --kind report"
+    "report": "node tools/run-tests.mjs --kind report",
+    "build:android": "node tools/build-android.mjs"
   },
   "author": "",
   "type": "module",
   "dependencies": {
+    "@capacitor/app": "7.1.2",
+    "@capacitor/core": "7.6.11",
+    "@capacitor/filesystem": "7.1.9",
+    "@capacitor/local-notifications": "7.0.7",
+    "@capacitor/preferences": "7.0.4",
+    "@capacitor/share": "7.0.4",
     "leaflet": "^1.9.4",
     "leaflet-geosearch": "^4.2.0",
     "leaflet.fullscreen": "^5.3.3",
@@ -24,6 +31,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/cli": "7.6.11",
     "vite": "^8.2.2"
   }
 }

@@ -33,6 +33,11 @@
 | `@fastify/multipart` | 相册 JPEG 双文件 multipart 上传（传递依赖 @fastify/busboy 等全为 MIT 纯 JS，已实测无 .node 二进制，Fastify 5.x 对应） | MIT |
 | `fastify` | Node 服务端 HTTP 框架（`/api/v1`，纯 JS，传递依赖全为 MIT/ISC/BSD-3-Clause，已实测无原生 `.node` 二进制） | MIT |
 | `vite`（dev） | 构建 | MIT |
+| `@capacitor/core` / `@capacitor/android`（7.6.11） | 安卓 native-shell 壳运行时（远程加载 `https://julyyunna.art`，不打包业务源码） | MIT |
+| `@capacitor/cli`（7.6.11，dev） | 生成/同步 `android/` 原生工程 | MIT |
+| `@capacitor/local-notifications`（7.0.7） | App 内今日行程本地通知（纯本机闹钟，不用 FCM） | MIT |
+| `@capacitor/share`（7.0.4） / `@capacitor/filesystem`（7.1.9） | App 内文件导出后走系统分享面板（FileProvider，写应用 Cache 目录） | MIT |
+| `@capacitor/preferences`（7.0.4） / `@capacitor/app`（7.1.2） | 原生偏好存储与生命周期/返回键支持 | MIT |
 
 许可证以各包 `package.json` / `LICENSE` 为准；升级依赖时若许可证变化，需回到本表更新。
 

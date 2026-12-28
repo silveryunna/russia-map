@@ -254,7 +254,7 @@ try {
   assert.equal(fRes.statusCode, 200);
   assert.ok(fRes.rawPayload.equals(full1), 'full URL 返回完整上传字节');
 
-  assert.equal((await call('GET', tUrl.replace(/sig=([0-9a-f]{63})[0-9a-f]/, (m, g1) => `sig=${g1}0`))).statusCode, 403, '篡改签名 403');
+  assert.equal((await call('GET', tUrl.replace(/sig=([0-9a-f]{63})([0-9a-f])/, (m, g1, last) => `sig=${g1}${last === '0' ? '1' : '0'}`))).statusCode, 403, '篡改签名 403');
   assert.equal((await call('GET', tUrl.replace('kind=thumb', 'kind=full'))).statusCode, 403, 'thumb 签名不能换 full 大图');
   assert.equal((await call('GET', '/api/v1/media/nonexistent/raw?kind=thumb&exp=9999999999&sig=' + '0'.repeat(64))).statusCode, 403, '无有效签名连是否存在都不透露（403 而非 404）');
 

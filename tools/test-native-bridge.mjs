@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+// 原生壳桥接质量门（Phase 2.5）：浏览器环境零污染 + 原生通知参数/权限/幂等清理 + 文件分享链路 + 版本握手
+import assert from 'node:assert/strict';
+import {
+  isNativeApp, buildReminderNotifications, scheduleTodayReminders, shareTextFile, minutesToHHMM,
+} from '../src/shared/native-bridge.js';
+import { normalizeServerUrl, evaluateHandshake, CLIENT_NATIVE_API } from '../android-shell/shell-logic.js';
+
+let bad = 0;
+const ok = (m) => console.log('✅ ' + m);
+const fail = (m) => { console.error('❌ ' + m); bad++; };
+
+// 1) 浏览器环境回退
+{
+  const calls = [];
+  const browserWin = { Capacitor: { isNativePlatform: () => false, nativePromise: (...a) => { calls.push(a); return Promise.resolve({}); } } };
+  assert.equal(isNativeApp(browserWin), false);
+  assert.equal(isNativeApp({}), false);
+  const r = await scheduleTodayReminders([{ title: 'x', timeHHMM: '23:59' }], { dateISO: '2026-12-28', win: browserWin });
+  assert.equal(r.ok, false);
+  assert.equal(r.code, 'not-native');
+  assert.equal(calls.length, 0);
+  ok('浏览器环境不误触原生桥（isNativeApp=false 直接回退）');
+}
+
+// 2) 通知纯函数：过去时刻过滤、格式校验、确定性 id、UTC ISO
+{
+  const nowMs = new Date('2026-12-28T10:00:00').getTime(); // 本地 10:00
+  const items = [
+    { itemId: 'a', title: '早餐', timeHHMM: '09:00' },     // 过去 → 跳过
+    { itemId: 'b', title: '克里姆林宫', timeHHMM: '11:30' },
+    { itemId: 'c', title: '坏时间', timeHHMM: '25:00' },
+    { itemId: 'd', title: '午饭后', timeHHMM: '13:00' },
+  ];
+  const n1 = buildReminderNotifications(items, { dateISO: '2026-12-28', nowMs });
+  const n2 = buildReminderNotifications(items, { dateISO: '2026-12-28', nowMs });
+  assert.equal(n1.length, 2);
+  assert.deepEqual(n1, n2);
+  assert.ok(n1.every((n) => Number.isInteger(n.id) && n.id > 0 && n.id <= 2000000000 && n.schedule.at.endsWith('Z') && n.extra.niumaReminder === true));
+  assert.equal(minutesToHHMM(9 * 60 + 5), '09:05');
+  assert.deepEqual(buildReminderNotifications(items, { dateISO: 'bad' }), []);
+  ok('buildReminderNotifications 过滤过去/非法时间，id 稳定唯一且为合法 int32');
+}
+
+// 3) 原生环境 scheduleTodayReminders：权限拒绝、重复点击清旧再排、参数契约
+{
+  const calls = [];
+  let granted = false;
+  const fakeWin = {
+    Capacitor: {
+      isNativePlatform: () => true,
+      nativePromise: async (plugin, method, opts) => {
+        calls.push({ plugin, method, opts });
+        if (plugin === 'LocalNotifications' && method === 'requestPermissions') return { display: granted ? 'granted' : 'denied' };
+        if (plugin === 'LocalNotifications' && method === 'getPending') {
+          return { notifications: [{ id: 111, extra: { niumaReminder: true } }, { id: 222, extra: {} }] };
+        }
+        return {};
+      },
+    },
+  };
+  const r0 = await scheduleTodayReminders([], { dateISO: '2099-01-01', win: fakeWin });
+  assert.equal(r0.ok, false);
+  assert.equal(r0.code, 'permission-denied');
+
+  granted = true;
+  const items = [{ itemId: 'p1', title: '红场', timeHHMM: '23:30' }];
+  const r1 = await scheduleTodayReminders(items, { dateISO: '2099-01-01', win: fakeWin });
+  assert.equal(r1.ok, true);
+  assert.equal(r1.count, 1);
+  const cancelCall = calls.find((c) => c.method === 'cancel');
+  assert.ok(cancelCall && cancelCall.opts.notifications.length === 1 && cancelCall.opts.notifications[0].id === 111, '只取消本应用的旧提醒，不动其它通知');
+  const sched = calls.find((c) => c.method === 'schedule');
+  assert.ok(sched && sched.opts.notifications[0].title === '红场');
+  ok('scheduleTodayReminders 权限拒绝拦截、只清理自家旧通知后重排');
+}
+
+// 4) 原生文件导出：写 Cache（utf8）→ getUri → Share.files（不塞 text 防微信当文本分享）
+{
+  const seq = [];
+  const fakeWin = {
+    Capacitor: {
+      isNativePlatform: () => true,
+      nativePromise: async (plugin, method, opts) => {
+        seq.push({ plugin, method, opts });
+        if (method === 'writeFile') return { uri: 'file:///cache/' + opts.path };
+        if (method === 'getUri') return { uri: 'file:///cache/' + opts.path };
+        if (method === 'share') return { activityType: 'com.tencent.mm' };
+        throw new Error('unexpected ' + method);
+      },
+    },
+  };
+  const r = await shareTextFile('trip-2026.gpx', '<?xml version="1.0"?><gpx/>', fakeWin);
+  assert.equal(r.ok, true);
+  assert.deepEqual(seq.map((s) => s.method), ['writeFile', 'getUri', 'share']);
+  assert.equal(seq[0].opts.directory, 'CACHE');
+  assert.equal(seq[0].opts.encoding, 'utf8');
+  assert.deepEqual(seq[2].opts.files, ['file:///cache/trip-2026.gpx']);
+  assert.equal(seq[2].opts.text, undefined);
+  ok('shareTextFile 走 writeFile→getUri→Share.files（FileProvider 分享文件而非文本链接）');
+}
+
+// 5) 壳页握手与地址校验
+{
+  assert.equal(normalizeServerUrl('https://julyyunna.art/').url, 'https://julyyunna.art');
+  assert.equal(normalizeServerUrl('http://julyyunna.art').ok, false);
+  assert.equal(normalizeServerUrl('https://user:pw@evil.com').ok, false);
+  const good = evaluateHandshake({ ok: true, app: 'niuma-travel', nativeApi: 1, minNativeApi: 1, version: 'abc123' });
+  assert.equal(good.ok, true);
+  assert.equal(evaluateHandshake({ ok: true, app: 'other', nativeApi: 1, minNativeApi: 1 }).ok, false);
+  assert.equal(evaluateHandshake({ ok: true, app: 'niuma-travel', nativeApi: 5, minNativeApi: 3 }, { clientNativeApi: CLIENT_NATIVE_API }).ok, false);
+  ok('壳页服务器地址规范与 nativeApi/minNativeApi 握手区间校验通过');
+}
+
+if (bad) { console.error(`\n${bad} 项原生桥测试失败`); process.exit(1); }
+console.log('\n原生壳桥接质量门通过');

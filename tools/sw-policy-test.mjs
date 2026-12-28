@@ -99,6 +99,10 @@ if (!policy) { console.error('❌ sw.js 未导出 __SW_POLICY__'); process.exit(
   else ok('sw.js 无 Key 明文');
 }
 
+// 6b) /app/ 安装包直走原生下载不经 SW
+if (/pathname\.startsWith\('\/app\/\'\)/.test(SRC) || SRC.includes("startsWith('/app/')")) ok('SW 显式绕过 /app/ 安装包路径（不拦截下载、不缓存大 APK）');
+else fail('sw.js 未绕过 /app/：下载 APK 可能被拦截或写入缓存');
+
 // 7) 离线数据：外壳必须预缓存点位/城市/动线/交通矩阵/评分/事实账本清单/笔记索引（P1-2）
 {
   const dataFiles = [

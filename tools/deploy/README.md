@@ -18,6 +18,7 @@
 | `/etc/niuma-api.env` | 后端环境变量（`root:niuma 0640`）：`APP_DB_PATH`、`TOKENHUB_API_KEY`、`TOKENHUB_MODEL`、`ADMIN_INITIAL_PASSWORD`（仅无可用 admin 时首次建库引导生效）等 |
 | `/srv/niuma/data/app.db` | Node 后端 SQLite 数据库（WAL 模式，`node:sqlite`，外键开启）；每天 03:53 备份到 `/srv/niuma/backups/app-YYYYMMDD.db`（保留 14 天） |
 | `/srv/niuma/backups/` | `app.db` 每日备份目录 |
+| `/srv/niuma/app/` | 安卓签名 APK（`niuma-travel.apk`）与元数据（`release.json`）持久目录（不入 git）；`post-receive` 每次把此目录内容合并进新 release 的 `public/app/`，配合 git 内 `app/index.html` 下载页提供 `https://julyyunna.art/app/` 下载，发版与软链回滚均不丢安装包 |
 | `/opt/node22` | Node 22 LTS（`/opt/node-v22.x.x-linux-x64` 软链，npmmirror 官方包 + SHA256 校验安装） |
 | `/www/wwwroot/julyyunna.art` | **旧 PHP 冻结目录**（非 webroot）：nginx `location ^~ /api/` 的 `root` 指到此处，仅供过渡期旧 release 回滚兜底；新前端全部走 `/api/v1/` |
 | `/www/wwwroot/julyyunna-art-data/` | 旧 PHP 数据目录（`friends.db` 旧表为空；新 Node 后端不使用它） |

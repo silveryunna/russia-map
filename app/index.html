@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <title>牛马旅行 · 安卓 App 下载</title>
+  <link rel="icon" href="../favicon.png" />
+  <link rel="stylesheet" href="./page.css" />
+</head>
+<body>
+  <main class="wrap">
+    <section class="card hero">
+      <div class="brand-row">
+        <img src="../icon-192.png" alt="牛马旅行图标" class="icon" width="56" height="56" />
+        <div>
+          <h1>牛马旅行 · 安卓 App</h1>
+          <p class="muted">官方安卓原生壳 · 免代理直连腾讯云主站</p>
+        </div>
+      </div>
+      <div class="meta-box" id="meta-box">
+        <p>正在读取安装包版本信息…</p>
+      </div>
+      <a id="dl-btn" class="btn primary disabled" href="./niuma-travel.apk" download="niuma-travel.apk" aria-disabled="true">正在准备下载…</a>
+      <p class="muted small center" id="srv-line"></p>
+    </section>
+
+    <section class="card">
+      <h2>第一次安装怎么做（4 步）</h2>
+      <ol class="steps">
+        <li><strong>下载安装包</strong>：点上面的「立即下载安装包」，浏览器如果提示「此类型文件可能损害设备」，选择「仍然下载」（个人团队自用签名包，非应用商店上架）。</li>
+        <li><strong>允许安装未知来源</strong>：下载完成后点击安装，系统弹出「禁止安装未知来源应用」时，点「设置」并打开「允许来自此来源的应用」，再返回安装。</li>
+        <li><strong>打开直接进</strong>：安装好后打开「牛马旅行」，默认已填好服务器 <code>https://julyyunna.art</code>，约 1 秒内自动连接进入首页（不需要填任何服务器参数）。</li>
+        <li><strong>登录账号</strong>：在「我的/账号」页用你的团队账号登录，行程与打卡会和浏览器版自动同步。</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>App 版比浏览器版多了什么</h2>
+      <ul class="list">
+        <li><strong>独立入口与图标</strong>：桌面直接打开，不占浏览器标签页；非本网站链接自动交给系统浏览器。</li>
+        <li><strong>今日行程本地提醒</strong>：在「今日执行」页点「开启今日本地提醒」，排程会写进手机系统通知（首次会请求通知权限），纯本机闹钟、不依赖推送服务器。</li>
+        <li><strong>行程文件直接分享</strong>：导出 GPX / KML / GeoJSON / Markdown / 备份 JSON 时，直接调起安卓系统分享面板，可发送到微信文件传输助手或保存到手机文件。</li>
+        <li><strong>断网可看</strong>：在「今日执行 → 打包行程离线地图」预下载当前行程瓦片（跨版本保留），配合页面缓存，飞机上也能查看地图与行程。</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>以后更新需要重新下载吗</h2>
+      <p class="p">平时网页功能、点位数据、评分、笔记与相册的更新<strong>不需要重装 App</strong>——App 打开的就是线上最新网站。只有当原生壳本身新增系统能力（如新的系统接口）时，才需要回到本页下载新版 APK 覆盖安装（签名相同，覆盖安装不会清除已登录状态与本机数据）。</p>
+    </section>
+
+    <section class="card">
+      <h2>签名与校验（给懂技术的伙伴）</h2>
+      <p class="p">包名：<code>art.julyyunna.niuma</code>（最低 Android 6.0 / API 23，推荐 Android 10+）</p>
+      <p class="p mono" id="cert-line"></p>
+    </section>
+  </main>
+  <script src="./page.js" defer></script>
+</body>
+</html>
