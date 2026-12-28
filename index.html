@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://tile.openstreetmap.de https://server.arcgisonline.com https://*.is.autonavi.com https://*.map.gtimg.com; connect-src 'self' https://nominatim.openstreetmap.org; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta property="og:title" content="牛马打工人的旅行笔记" />
     <meta property="og:description" content="个人旅行记录：俄罗斯打卡地图、行程计划、行中执行与打卡清单。" />
     <meta property="og:image" content="https://julyyunna.art/icon-512.png" />
@@ -11,18 +11,17 @@
     <meta name="theme-color" content="#B71C1C" />
     <meta name="description" content="牛马打工人的旅行笔记：个人旅行记录，含旅行笔记、相册、打卡清单与地图。" />
     <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="manifest" href="./manifest.json" />
     <title>牛马打工人的旅行笔记</title>
-    <script type="module" crossorigin src="./assets/main-CPk7oIYe.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/sw-register-slL7fN2v.js">
+    <script type="module" crossorigin src="./assets/main-mTLUX1Bm.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/sw-register-bfZPRh8t.js">
     <link rel="modulepreload" crossorigin href="./assets/icp-footer-Crs5Jn1v.js">
-    <link rel="modulepreload" crossorigin href="./assets/regions-B1YHvA7W.js">
     <link rel="modulepreload" crossorigin href="./assets/auth-session-rqOj0Cpe.js">
-    <link rel="modulepreload" crossorigin href="./assets/store-CKOf00pG.js">
-    <link rel="modulepreload" crossorigin href="./assets/local-date-DMb6oAfl.js">
-    <link rel="modulepreload" crossorigin href="./assets/legacy-import-C_ZRzkX3.js">
-    <link rel="modulepreload" crossorigin href="./assets/repository-Co7bCpYc.js">
-    <link rel="stylesheet" crossorigin href="./assets/sw-register-DYNvIEEb.css">
+    <link rel="modulepreload" crossorigin href="./assets/local-date-RhR6rTvx.js">
+    <link rel="modulepreload" crossorigin href="./assets/legacy-import-Jud10QUW.js">
+    <link rel="modulepreload" crossorigin href="./assets/repository-BChgB3IW.js">
+    <link rel="stylesheet" crossorigin href="./assets/sw-register-D9zrA0Hg.css">
     <link rel="stylesheet" crossorigin href="./assets/main-8od2Qq_5.css">
   </head>
   <body>
@@ -32,32 +31,47 @@
     </header>
 
     <main class="home-grid">
-      <a class="entry-card" href="./list.html">
-        <div class="icon">✅</div>
-        <div class="name">旅行打卡清单</div>
-        <div class="desc" id="stat-list">想去的地方，一个个勾掉</div>
-      </a>
       <a class="entry-card" href="./map.html">
         <div class="icon">🗺️</div>
         <div class="name">旅行地图</div>
         <div class="desc" id="stat-map">点位落在地图上，一目了然</div>
       </a>
+      <a class="entry-card" href="./list.html">
+        <div class="icon">✅</div>
+        <div class="name">旅行打卡清单</div>
+        <div class="desc" id="stat-list">想去的地方，一个个勾掉</div>
+      </a>
       <a class="entry-card" href="./plan.html">
         <div class="icon">🧭</div>
         <div class="name">行程计划</div>
-        <div class="desc" id="stat-plan">生成逐日行程，可加点位、排序、改期</div>
+        <div class="desc" id="stat-plan">生成逐日行程，自动同步到登录账号</div>
       </a>
       <a class="entry-card" href="./today.html">
         <div class="icon">📍</div>
         <div class="name">今日执行</div>
         <div class="desc" id="stat-today">行中看今天：到达、完成、跳过，离线可用</div>
       </a>
+      <a class="entry-card" href="./notes.html">
+        <div class="icon">📝</div>
+        <div class="name">笔记与心得</div>
+        <div class="desc">伙伴的旅行笔记、公开心得与打卡足迹</div>
+      </a>
+      <a class="entry-card" href="./album.html">
+        <div class="icon">📷</div>
+        <div class="name">旅行相册</div>
+        <div class="desc">上传旅行照片，自选公开或私人</div>
+      </a>
+      <a class="entry-card" href="./account.html">
+        <div class="icon">👤</div>
+        <div class="name">我的与成员</div>
+        <div class="desc">登录、个人设置与小团队成员管理</div>
+      </a>
     </main>
 
     <footer class="site-footer">
-      <div>个人静态网站 · 内容由站长本人维护更新 · 无交互功能</div>
+      <div>团队旅行手账 · 公开内容任何人可看 · 登录成员可同步行程与分享心得</div>
       <a id="icp-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="display:none"></a>
     </footer>
-
+
   </body>
 </html>
