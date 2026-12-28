@@ -26,7 +26,7 @@ const CLOCK_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const isClock = (s) => typeof s === 'string' && CLOCK_RE.test(s);
 const WD_ORDER = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
-// 与 src/pages/plan/feasibility.js 的 parseDays 同口径：'Mo-Fr,Sa' 或 ['Mo','Tu']
+// 与 src/domain/plan/feasibility.js 的 parseDays 同口径：'Mo-Fr,Sa' 或 ['Mo','Tu']
 function parseWeekdays(days) {
   if (Array.isArray(days)) return days.filter((d) => WEEKDAYS.has(d));
   if (typeof days !== 'string' || !days.trim()) return [];

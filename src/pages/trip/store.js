@@ -2,8 +2,8 @@
 // 纯逻辑与驱动分离：修订号、导入合并、迁移一次性都由这里保证，驱动只管读写。
 // 数据保留原则：删行程不删 Visit（解绑 tripId 留档），导入冲突保留高 revision。
 
-import { TRIP_SCHEMA_VERSION, validateChangeEvent, validateTransitLeg, validateTrip, validateVisit } from './schema.js';
-import { migrateCheckinsToVisits, migratePlansV1 } from './migrate.js';
+import { TRIP_SCHEMA_VERSION, validateChangeEvent, validateTransitLeg, validateTrip, validateVisit } from '../../domain/trip/schema.js';
+import { migrateCheckinsToVisits, migratePlansV1 } from '../../domain/trip/migrate.js';
 import { notifyQuotaExceeded } from '../../shared/storage-health.js';
 
 export const TRIP_DB_NAME = 'travel-trips';

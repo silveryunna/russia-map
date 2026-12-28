@@ -4,10 +4,10 @@
 // 且 Markdown 生成（buildMarkdown）是纯函数。
 // 契约由 tools/test-plan-io.mjs 守护。
 
-import { PERIOD_LABEL, dateRange, sourceLabel } from './format.js';
+import { PERIOD_LABEL, dateRange, sourceLabel } from '../../domain/plan/format.js';
 import { download } from '../../shared/download.js';
 import { BACKUP_WARN_DAYS, backupReminder } from '../../shared/backup-reminder.js';
-import { dateInZone } from '../../shared/local-date.js';
+import { dateInZone } from '../../domain/local-date.js';
 
 // 下载与备份提醒口径已抽到 shared（全站横幅共用），这里保留导出以兼容既有调用与测试。
 export { download, BACKUP_WARN_DAYS, backupReminder };

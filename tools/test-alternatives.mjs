@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Plan B 候选质量门：同类型/同簇/兴趣优先，排除 pending/已用/异地，按距离兜底
 // 用法: node tools/test-alternatives.mjs
-import { suggestAlternatives } from '../src/pages/plan/alternatives.js';
+import { suggestAlternatives } from '../src/domain/plan/alternatives.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

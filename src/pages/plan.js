@@ -4,28 +4,28 @@ import '../shared/layout-wide.css';
 import '../shared/print.css';
 import { installShortcuts, openHelp } from '../shared/shortcuts.js';
 import { mountShareButton } from '../shared/share.js';
-import { evaluateDay, formatMinutes, formatMinutesCrossDay } from './plan/feasibility.js';
-import { indexTransitMatrix, matrixCoverage } from './plan/transit-matrix.js';
-import { indexFacts, loadFactLedger, factCoverage } from './plan/facts.js';
-import { buildDayRail } from './plan/timeline.js';
-import { planAutoTrim } from './plan/repair.js';
-import { evaluateSoft } from './plan/soft.js';
-import { suggestAlternatives } from './plan/alternatives.js';
-import { optimizeDayOrder } from './plan/solver.js';
-import { currencySymbol, taxiFareFor } from './plan/fare-table.js';
+import { evaluateDay, formatMinutes, formatMinutesCrossDay } from '../domain/plan/feasibility.js';
+import { indexTransitMatrix, matrixCoverage } from '../domain/plan/transit-matrix.js';
+import { indexFacts, loadFactLedger, factCoverage } from '../domain/plan/facts.js';
+import { buildDayRail } from '../domain/plan/timeline.js';
+import { planAutoTrim } from '../domain/plan/repair.js';
+import { evaluateSoft } from '../domain/plan/soft.js';
+import { suggestAlternatives } from '../domain/plan/alternatives.js';
+import { optimizeDayOrder } from '../domain/plan/solver.js';
+import { currencySymbol, taxiFareFor } from '../domain/plan/fare-table.js';
 import { loadPlans } from './plan/store.js';
 import { registerSW } from '../shared/sw-register.js';
 import { loadCheckins } from '../modules/checkin.js';
 import { createIdbDriver, createMemoryDriver, openTripStore } from './trip/store.js';
-import { createChangeEvent, tripItemCount } from './trip/schema.js';
-import { diffTrips, summarizeDiff } from './trip/execution.js';
-import { isValidTimeZone, todayInZone } from '../shared/local-date.js';
+import { createChangeEvent, tripItemCount } from '../domain/trip/schema.js';
+import { diffTrips, summarizeDiff } from '../domain/trip/execution.js';
+import { isValidTimeZone, todayInZone } from '../domain/local-date.js';
 import { checkStorageHealth, deviceNotice } from '../shared/storage-persist.js';
 import { loadRegions, visiblePoints as filterVisiblePoints, isPointVisible } from '../shared/regions.js';
 import {
   PERIOD_LABEL, STATUS_LABEL, clampNum, fmtSpan, itemName, itemType,
   shortDate, snap5, sourceLabel, weekday,
-} from './plan/format.js';
+} from '../domain/plan/format.js';
 import { createAIClient } from './plan/ai.js';
 import { initDataSafety } from '../shared/data-safety.js';
 import { download, exportBackup as writeBackup, exportMarkdown, importBackup as readBackup, backupReminder } from './plan/io.js';
@@ -36,7 +36,7 @@ import {
   itemDateConflicts, moveItemAfter, moveItemToDay, moveItemWithinDay, removeDay, removeItem,
   reorderDay, replaceItemPlace, setDateMode, setDayNote, setDayTransportMode, setDayWindow, setItemDuration, setItemMustVisit, setItemPinnedStart,
   shiftTripStart, splitStartLocal, updateTrip,
-} from './trip/edit.js';
+} from '../domain/trip/edit.js';
 
 // 行程计划（Trip v2）：本次旅行可编辑、可恢复、可导出
 // - 存储：IndexedDB（travel-trips），旧 travel-plans-v1 / travel-checkin-v2 首次打开时一次性迁移
@@ -45,7 +45,7 @@ import {
 
 const $app = document.getElementById('plan-app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-// 「今天」按行程时区取日历日；未设置时区时回退设备本地（不能用 UTC，见 shared/local-date.js）
+// 「今天」按行程时区取日历日；未设置时区时回退设备本地（不能用 UTC，见 domain/local-date.js）
 const localToday = () => todayInZone((current && current.homeTimeZone) || '');
 
 // 常用时区（只是输入建议，仍接受任意合法 IANA 时区）

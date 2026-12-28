@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import {
   CURRENCY_SYMBOLS, TAXI_FARES, currencySymbol, taxiFareFor,
-} from '../src/pages/plan/fare-table.js';
+} from '../src/domain/plan/fare-table.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

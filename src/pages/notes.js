@@ -1,6 +1,6 @@
 import '../shared/base.css';
 import './notes.css';
-import { renderMarkdown } from '../shared/markdown.js';
+import { renderMarkdown } from '../domain/markdown.js';
 import { renderIcpFooter } from '../shared/icp-footer.js';
 
 // ===== 旅行笔记页：Markdown 博客，内容在 content/notes/（个人直接改文件即可更新）=====

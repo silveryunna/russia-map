@@ -8,7 +8,7 @@
 // 退出码：数据缺失/格式错误才为 1；覆盖率低、有过期项只报告，不阻断发布。
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { factKey, indexFacts, factState, factCoverage, FACT_FIELDS } from '../src/pages/plan/facts.js';
+import { factKey, indexFacts, factState, factCoverage, FACT_FIELDS } from '../src/domain/plan/facts.js';
 
 const args = process.argv.slice(2);
 const dirArg = args.find((a) => !a.startsWith('--'));

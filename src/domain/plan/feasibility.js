@@ -8,7 +8,7 @@
 import { TAXI_FARES } from './fare-table.js';
 import { lookupTransitLeg } from './transit-matrix.js';
 import { factKey, factState, indexFacts } from './facts.js';
-import { dateInZone } from '../../shared/local-date.js';
+import { dateInZone } from '../local-date.js';
 
 export const TRANSIT = {
   walkSpeedMPerMin: 80,      // 4.8 km/h，城市步行含找路

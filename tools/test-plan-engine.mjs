@@ -6,7 +6,7 @@
 // 用法: node tools/test-plan-engine.mjs
 import {
   PLAN_DAYS_MAX, MAX_PER_DAY, SLOT_CAPS, clampDays, ruleEngine, buildDay, selectDayPoints,
-} from '../src/pages/plan/engine.js';
+} from '../src/domain/plan/engine.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

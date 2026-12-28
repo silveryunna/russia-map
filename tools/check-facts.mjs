@@ -12,7 +12,7 @@
 // 过期（reviewAfter < 今天）只报告不判死：数据可以过期，但不能假装没过期。
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { FACT_FIELDS, FACT_STATUS, SOURCE_TYPES, factKey, indexFacts, factCoverage } from '../src/pages/plan/facts.js';
+import { FACT_FIELDS, FACT_STATUS, SOURCE_TYPES, factKey, indexFacts, factCoverage } from '../src/domain/plan/facts.js';
 
 const dir = resolve(process.argv[2] || './data');
 const factsDir = join(dir, 'facts');

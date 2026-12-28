@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 顺序求解质量门：确定性、减少折返/通行、不移动固定/锁定项、错误不增加
 // 用法: node tools/test-solver.mjs
-import { optimizeDayOrder, softScore } from '../src/pages/plan/solver.js';
+import { optimizeDayOrder, softScore } from '../src/domain/plan/solver.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

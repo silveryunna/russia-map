@@ -5,7 +5,7 @@
 import {
   STATUS_LABEL, TYPE_LABEL, PERIOD_LABEL,
   clampNum, snap5, fmtSpan, shortDate, dateRange, weekday, itemName, itemType, sourceLabel,
-} from '../src/pages/plan/format.js';
+} from '../src/domain/plan/format.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

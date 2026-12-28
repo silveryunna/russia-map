@@ -5,7 +5,7 @@
 // - 过期不落库：reviewAfter 与「今天」比较在读取时计算，避免数据文件随时间腐烂
 // - verified 只能来自 official 来源；unknown 是合法终态
 
-import { dateInZone } from '../../shared/local-date.js';
+import { dateInZone } from '../local-date.js';
 
 export const FACT_FIELDS = ['openCalendar', 'ticket', 'duration', 'name_local'];
 export const FACT_STATUS = ['pending', 'verified', 'estimated', 'conflict', 'unknown'];

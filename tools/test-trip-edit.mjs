@@ -7,8 +7,8 @@ import {
   removeDay, removeItem, reorderDay, replaceItemPlace, setDateMode, setDayNote, setDayTransportMode,
   setDayWindow, setItemDuration, setItemMustVisit, setItemPinnedStart, shiftTripStart,
   splitStartLocal, updateTrip,
-} from '../src/pages/trip/edit.js';
-import { createDay, createItem, createTrip, validateTrip } from '../src/pages/trip/schema.js';
+} from '../src/domain/trip/edit.js';
+import { createDay, createItem, createTrip, validateTrip } from '../src/domain/trip/schema.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

@@ -4,10 +4,10 @@
 import {
   DEFAULT_DAY, calendarState, distanceMeters, estimateLeg, evaluateDay, formatMinutes,
   formatMinutesCrossDay, parseDays, parseMinutes, suggestFixes, weekdayKey,
-} from '../src/pages/plan/feasibility.js';
-import { indexTransitMatrix } from '../src/pages/plan/transit-matrix.js';
-import { indexFacts } from '../src/pages/plan/facts.js';
-import { buildDayRail } from '../src/pages/plan/timeline.js';
+} from '../src/domain/plan/feasibility.js';
+import { indexTransitMatrix } from '../src/domain/plan/transit-matrix.js';
+import { indexFacts } from '../src/domain/plan/facts.js';
+import { buildDayRail } from '../src/domain/plan/timeline.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

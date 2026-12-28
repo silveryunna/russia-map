@@ -7,7 +7,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TYPE_VOCAB } from './type-vocab.mjs';
-import { CITY_TIME_ZONES } from '../src/pages/trip/migrate.js';
+import { CITY_TIME_ZONES } from '../src/domain/trip/migrate.js';
 import { createRegionIndex, visiblePoints, isPointVisible, regionStats } from '../src/shared/regions.js';
 import { boundaryBounds } from '../src/pages/map/boundaries.js';
 
@@ -256,7 +256,7 @@ console.log(`   票价/预约已知 ${ticketKnown}/${scope.length}（${pct(ticke
 
 
     // 城市名清理：「其他城市」桶已拆，所有城市必须有排程时区，城市配置与点位一致
-    const { CITY_TIME_ZONES } = await import('../src/pages/trip/migrate.js');
+    const { CITY_TIME_ZONES } = await import('../src/domain/trip/migrate.js');
     if (points.some((p) => p.city === '其他城市')) err('仍有城市为「其他城市」，垃圾桶未清理干净');
     const cityList = [...new Set(points.map((p) => p.city))];
     if (cityList.some((c) => !CITY_TIME_ZONES[c])) err(`城市缺时区登记：${cityList.filter((c) => !CITY_TIME_ZONES[c]).join('、')}`);

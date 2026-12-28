@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 软目标度量质量门：折返/换乘/兴趣/正午摄影/连续活动/留白
 // 用法: node tools/test-soft.mjs
-import { evaluateSoft } from '../src/pages/plan/soft.js';
+import { evaluateSoft } from '../src/domain/plan/soft.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

@@ -4,7 +4,7 @@
 import {
   DAY_TIME_DEFAULTS, TRIP_SCHEMA_VERSION, addDays, createDay, createItem, createTrip, createVisit,
   diffDays, isDateString, isTimeString, tripItemCount, validateTrip, validateVisit,
-} from '../src/pages/trip/schema.js';
+} from '../src/domain/trip/schema.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

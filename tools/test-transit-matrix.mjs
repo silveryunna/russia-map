@@ -3,8 +3,8 @@
 // 用法: node tools/test-transit-matrix.mjs [数据目录，默认 ./data]
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { indexTransitMatrix, lookupTransitLeg, matrixCoverage } from '../src/pages/plan/transit-matrix.js';
-import { estimateLeg, evaluateDay } from '../src/pages/plan/feasibility.js';
+import { indexTransitMatrix, lookupTransitLeg, matrixCoverage } from '../src/domain/plan/transit-matrix.js';
+import { estimateLeg, evaluateDay } from '../src/domain/plan/feasibility.js';
 
 const dir = resolve(process.argv[2] || './data');
 const points = JSON.parse(readFileSync(resolve(dir, 'points.json'), 'utf8'));

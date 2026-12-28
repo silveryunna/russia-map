@@ -4,7 +4,7 @@
 
 import { createChangeEvent, createTransitLeg, createVisit, isDateString } from './schema.js';
 import { evaluateDay } from '../plan/feasibility.js';
-import { dateInZone } from '../../shared/local-date.js';
+import { dateInZone } from '../local-date.js';
 
 const clone = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 

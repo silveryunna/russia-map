@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import {
   FACT_FIELDS, FACT_STATUS, SOURCE_TYPES, factKey, indexFacts, factState, factCoverage, factGaps,
   mergeFactDocs, loadFactLedger,
-} from '../src/pages/plan/facts.js';
+} from '../src/domain/plan/facts.js';
 
 let bad = 0;
 const fail = (m) => { console.error(`❌ ${m}`); bad += 1; };

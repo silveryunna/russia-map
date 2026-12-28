@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // M1 离线包质量门：GeoJSON / GPX / KML / 点位摘要 / 核验清单导出
 // 用法: node tools/test-trip-offline.mjs
-import { createDay, createItem, createTrip } from '../src/pages/trip/schema.js';
-import { dayScheduleRows, pointDigest, tripChecklistMarkdown, tripToGeoJSON, tripToGPX, tripToKML } from '../src/pages/trip/offline.js';
-import { verificationTasks } from '../src/pages/trip/execution.js';
+import { createDay, createItem, createTrip } from '../src/domain/trip/schema.js';
+import { dayScheduleRows, pointDigest, tripChecklistMarkdown, tripToGeoJSON, tripToGPX, tripToKML } from '../src/domain/trip/offline.js';
+import { verificationTasks } from '../src/domain/trip/execution.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

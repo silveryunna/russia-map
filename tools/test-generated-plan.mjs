@@ -4,12 +4,12 @@
 // 用法: node tools/test-generated-plan.mjs [数据目录，默认 ./data] [起始日，默认 2026-11-09 周一]
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { MIN_FILLED_DAY, PLAN_DAYS_MAX, ruleEngine } from '../src/pages/plan/engine.js';
-import { addDays } from '../src/pages/trip/schema.js';
-import { migratePlansV1 } from '../src/pages/trip/migrate.js';
-import { evaluateDay, formatMinutesCrossDay, weekdayKey } from '../src/pages/plan/feasibility.js';
-import { indexTransitMatrix } from '../src/pages/plan/transit-matrix.js';
-import { indexFacts, mergeFactDocs } from '../src/pages/plan/facts.js';
+import { MIN_FILLED_DAY, PLAN_DAYS_MAX, ruleEngine } from '../src/domain/plan/engine.js';
+import { addDays } from '../src/domain/trip/schema.js';
+import { migratePlansV1 } from '../src/domain/trip/migrate.js';
+import { evaluateDay, formatMinutesCrossDay, weekdayKey } from '../src/domain/plan/feasibility.js';
+import { indexTransitMatrix } from '../src/domain/plan/transit-matrix.js';
+import { indexFacts, mergeFactDocs } from '../src/domain/plan/facts.js';
 
 const dir = resolve(process.argv[2] || './data');
 const start = process.argv[3] || '2026-11-09';

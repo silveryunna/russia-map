@@ -2,14 +2,14 @@ import '../shared/base.css';
 import './notes2.css';
 // 旅行笔记 v2：足迹仪表盘 + 打卡清单 + 笔记（打卡状态 v2：次数/日期/感想）
 
-import { renderMarkdown } from '../shared/markdown.js';
+import { renderMarkdown } from '../domain/markdown.js';
 import { hasCheckin, totalVisits } from '../modules/checkin.js';
 import { openVisitRepository } from './visits/repository.js';
 import { showDegradedBanner } from '../shared/degraded-banner.js';
 import { initDataSafety } from '../shared/data-safety.js';
 import { registerSW } from '../shared/sw-register.js';
 import { showUndoToast } from '../shared/undo-toast.js';
-import { dateInZone } from '../shared/local-date.js';
+import { dateInZone } from '../domain/local-date.js';
 
 const $app = document.getElementById('notes-app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

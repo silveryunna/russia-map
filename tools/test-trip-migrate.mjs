@@ -3,9 +3,9 @@
 // 用法: node tools/test-trip-migrate.mjs
 import {
   CITY_TIME_ZONES, indexPlaces, migrateCheckinsToVisits, migratePlansV1, resolvePlaceName,
-} from '../src/pages/trip/migrate.js';
-import { validateTrip } from '../src/pages/trip/schema.js';
-import { evaluateDay } from '../src/pages/plan/feasibility.js';
+} from '../src/domain/trip/migrate.js';
+import { validateTrip } from '../src/domain/trip/schema.js';
+import { evaluateDay } from '../src/domain/plan/feasibility.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

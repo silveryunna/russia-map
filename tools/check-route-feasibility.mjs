@@ -7,9 +7,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   DEFAULT_DAY, evaluateDay, formatMinutesCrossDay, suggestFixes, weekdayKey,
-} from '../src/pages/plan/feasibility.js';
-import { indexTransitMatrix } from '../src/pages/plan/transit-matrix.js';
-import { indexFacts } from '../src/pages/plan/facts.js';
+} from '../src/domain/plan/feasibility.js';
+import { indexTransitMatrix } from '../src/domain/plan/transit-matrix.js';
+import { indexFacts } from '../src/domain/plan/facts.js';
 
 const dir = resolve(process.argv[2] || './data');
 const city = process.argv[3] || '莫斯科';

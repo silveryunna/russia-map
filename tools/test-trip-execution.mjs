@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // M1 行中执行质量门：Today 计算、到达/完成/跳过、ChangeEvent/TransitLeg 存储、Diff、核验任务
 // 用法: node tools/test-trip-execution.mjs
-import { createDay, createItem, createTrip, createVisit, validateChangeEvent, validateTransitLeg, validateVisit } from '../src/pages/trip/schema.js';
+import { createDay, createItem, createTrip, createVisit, validateChangeEvent, validateTransitLeg, validateVisit } from '../src/domain/trip/schema.js';
 import { createMemoryDriver, openTripStore } from '../src/pages/trip/store.js';
 import {
   completeItem, dayExecution, diffTrips, executionReport, findTodayDay, nearestDay,
   recordArrival, skipItem, summarizeDiff, verificationTasks,
-} from '../src/pages/trip/execution.js';
+} from '../src/domain/trip/execution.js';
 import { projectVisits } from '../src/pages/visits/repository.js';
 
 let bad = 0;

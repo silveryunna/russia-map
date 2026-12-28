@@ -3,9 +3,9 @@
 // ctx 约定：app/view/trips/meta/store/toast/render/refreshTrips/esc/banners/
 //           exportMd/exportBackup/importBackup/current(setter)/resetUndo
 
-import { STATUS_LABEL, dateRange } from './format.js';
-import { tripItemCount } from '../trip/schema.js';
-import { countNeedsConfirm, duplicateTrip } from '../trip/edit.js';
+import { STATUS_LABEL, dateRange } from '../../domain/plan/format.js';
+import { tripItemCount } from '../../domain/trip/schema.js';
+import { countNeedsConfirm, duplicateTrip } from '../../domain/trip/edit.js';
 
 export function renderTripList(ctx) {
   const { app, view, trips, meta, esc, banners, store, toast, render, refreshTrips, exportMd, exportBackup, importBackup } = ctx;

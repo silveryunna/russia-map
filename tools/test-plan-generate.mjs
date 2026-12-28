@@ -5,7 +5,7 @@
 // 用法: node tools/test-plan-generate.mjs
 import { readFileSync } from 'node:fs';
 import { runGenerate } from '../src/pages/plan/generate.js';
-import { ruleEngine } from '../src/pages/plan/engine.js';
+import { ruleEngine } from '../src/domain/plan/engine.js';
 
 // runGenerate 里有一处死守 document.getElementById（生成按钮置灰），node 下垫掉
 globalThis.document = globalThis.document || { getElementById: () => null };
@@ -115,8 +115,8 @@ function makeCtx(overrides = {}) {
 // 8) AI 方案保存前必须过可行性引擎（审计 P1-5）：未知点位 → 硬冲突 → 不静默落库
 {
   const { reviewGeneratedTrip, annotateConflicts } = await import('../src/pages/plan/generate.js');
-  const { migratePlansV1 } = await import('../src/pages/trip/migrate.js');
-  const { validateTrip } = await import('../src/pages/trip/schema.js');
+  const { migratePlansV1 } = await import('../src/domain/trip/migrate.js');
+  const { validateTrip } = await import('../src/domain/trip/schema.js');
   const aiPlan = {
     id: 'ai-test-1', name: 'AI 测试行程', city: '伊宁', source: 'ai', date: '2026-12-01',
     days: [{ day: 1, slots: { morning: ['不存在的点位'], afternoon: [], evening: [] }, tip: '' }],

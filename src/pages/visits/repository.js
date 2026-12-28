@@ -3,8 +3,8 @@
 
 import { CHECKIN_KEY, LEGACY_CHECKIN_KEY } from '../../modules/checkin.js';
 import { createIdbDriver, createMemoryDriver, openTripStore } from '../trip/store.js';
-import { createVisit, isDateString } from '../trip/schema.js';
-import { dateInZone } from '../../shared/local-date.js';
+import { createVisit, isDateString } from '../../domain/trip/schema.js';
+import { dateInZone } from '../../domain/local-date.js';
 
 const clone = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 const clampCount = n => Math.max(1, Math.min(99, Number(n) || 1));

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 可执行修复质量门：自动减负只删"可删且未锁定、非固定"的条目，按停留从长到短
 // 用法: node tools/test-repair.mjs
-import { planAutoTrim } from '../src/pages/plan/repair.js';
+import { planAutoTrim } from '../src/domain/plan/repair.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

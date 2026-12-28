@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Markdown 安全渲染质量门（P2-8）：笔记正文的 innerHTML 汇必须只产生允许的标签/协议。
 // 用法: node tools/test-markdown.mjs
-import { renderMarkdown, safeMarkdownUrl } from '../src/shared/markdown.js';
+import { renderMarkdown, safeMarkdownUrl } from '../src/domain/markdown.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

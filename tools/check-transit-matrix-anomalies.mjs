@@ -3,7 +3,7 @@
 // 用法: node tools/check-transit-matrix-anomalies.mjs [数据目录，默认 ./data]
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { distanceMeters } from '../src/pages/plan/feasibility.js';
+import { distanceMeters } from '../src/domain/plan/feasibility.js';
 
 const dir = resolve(process.argv[2] || './data');
 const read = (file) => JSON.parse(readFileSync(resolve(dir, file), 'utf8'));

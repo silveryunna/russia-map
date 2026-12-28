@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 时间轴视图几何模型质量门：范围/刻度/块位置/交通与等待/重叠/跨午夜/空白天
 // 用法: node tools/test-timeline-view.mjs
-import { buildDayRail, TL_TYPE_COLORS } from '../src/pages/plan/timeline.js';
+import { buildDayRail, TL_TYPE_COLORS } from '../src/domain/plan/timeline.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

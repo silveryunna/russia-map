@@ -8,10 +8,10 @@ import { initDataSafety } from '../shared/data-safety.js';
 import { registerSW } from '../shared/sw-register.js';
 import {
   completeItem, dayExecution, executionReport, nearestDay, recordArrival, skipItem, verificationTasks,
-} from './trip/execution.js';
-import { pointDigest, tripChecklistMarkdown, tripToGeoJSON, tripToGPX, tripToKML } from './trip/offline.js';
-import { indexTransitMatrix } from './plan/transit-matrix.js';
-import { formatMinutesCrossDay } from './plan/feasibility.js';
+} from '../domain/trip/execution.js';
+import { pointDigest, tripChecklistMarkdown, tripToGeoJSON, tripToGPX, tripToKML } from '../domain/trip/offline.js';
+import { indexTransitMatrix } from '../domain/plan/transit-matrix.js';
+import { formatMinutesCrossDay } from '../domain/plan/feasibility.js';
 import { loadRegions, isPointVisible } from '../shared/regions.js';
 
 const $app = document.getElementById('today-app');

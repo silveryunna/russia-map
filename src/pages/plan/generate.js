@@ -3,12 +3,12 @@
 // ctx 约定：app/view/meta/cache/ai/store/toast/render/refreshTrips/esc/
 //           current(setter)/resetUndo/isGenerating()/setGenerating()
 
-import { INTERESTS, PLAN_DAYS_MAX, clampDays, ruleEngine } from './engine.js';
-import { evaluateDay } from './feasibility.js';
-import { createChangeEvent } from '../trip/schema.js';
-import { countNeedsConfirm } from '../trip/edit.js';
-import { migratePlansV1 } from '../trip/migrate.js';
-import { sourceLabel } from './format.js';
+import { INTERESTS, PLAN_DAYS_MAX, clampDays, ruleEngine } from '../../domain/plan/engine.js';
+import { evaluateDay } from '../../domain/plan/feasibility.js';
+import { createChangeEvent } from '../../domain/trip/schema.js';
+import { countNeedsConfirm } from '../../domain/trip/edit.js';
+import { migratePlansV1 } from '../../domain/trip/migrate.js';
+import { sourceLabel } from '../../domain/plan/format.js';
 
 export function renderCreateForm(ctx) {
   const { app, view, meta, esc, ai, toast, render } = ctx;

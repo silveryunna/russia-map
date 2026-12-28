@@ -94,10 +94,6 @@
    "L1JS": 2,
    "V1": 5
   },
-  "src/pages/plan/timeline.js": {
-   "L1JS": 4,
-   "V1": 2
-  },
   "src/pages/plan.js": {
    "L1JS": 2,
    "V1": 37
@@ -135,9 +131,6 @@
   "src/pages/today.js": {
    "V1": 32
   },
-  "src/pages/trip/offline.js": {
-   "V1": 5
-  },
   "src/shared/ai-key-status.js": {
    "V1": 2
   },
@@ -155,6 +148,13 @@
   },
   "src/shared/sw-register.js": {
    "V1": 2
+  },
+  "src/domain/plan/timeline.js": {
+   "L1JS": 4,
+   "V1": 2
+  },
+  "src/domain/trip/offline.js": {
+   "V1": 5
   }
  }
 }
