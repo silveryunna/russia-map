@@ -2,32 +2,34 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://tile.openstreetmap.de https://server.arcgisonline.com https://*.is.autonavi.com https://*.map.gtimg.com; connect-src 'self' https://nominatim.openstreetmap.org; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://tile.openstreetmap.de https://server.arcgisonline.com https://*.is.autonavi.com https://*.map.gtimg.com; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta property="og:title" content="协作管理 · 牛马打工人的旅行笔记" />
-    <meta property="og:description" content="投稿账号与协作管理。" />
+    <meta property="og:title" content="我的与成员 · 牛马打工人的旅行笔记" />
+    <meta property="og:description" content="登录、个人设置、本机 AI 接入与小团队成员管理。" />
     <meta property="og:image" content="https://julyyunna.art/icon-512.png" />
     <meta name="twitter:card" content="summary" />
     <meta name="theme-color" content="#B71C1C" />
     <meta name="robots" content="noindex" />
     <link rel="icon" type="image/png" href="./favicon.png" />
     <link rel="manifest" href="./manifest.json" />
-    <title>协作管理 · 牛马打工人的旅行笔记</title>
-    <script type="module" crossorigin src="./assets/account-DsPscffh.js"></script>
+    <title>我的与成员 · 牛马打工人的旅行笔记</title>
+    <script type="module" crossorigin src="./assets/account-DuuZVC_T.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/sw-register-slL7fN2v.js">
-    <link rel="modulepreload" crossorigin href="./assets/report-CuUDn4Fo.js">
+    <link rel="modulepreload" crossorigin href="./assets/auth-session--TsTiIFw.js">
+    <link rel="modulepreload" crossorigin href="./assets/http-C5lVn7ro.js">
+    <link rel="modulepreload" crossorigin href="./assets/ai-CgPjmXgu.js">
     <link rel="stylesheet" crossorigin href="./assets/sw-register-DYNvIEEb.css">
-    <link rel="stylesheet" crossorigin href="./assets/report-DZZiwGUb.css">
+    <link rel="stylesheet" crossorigin href="./assets/friend-DZZiwGUb.css">
     <link rel="stylesheet" crossorigin href="./assets/plan-CYRgRJn8.css">
   </head>
   <body>
     <nav class="page-nav">
       <a class="back" href="./index.html">← 返回首页</a>
-      <span class="title">🔐 协作管理</span>
+      <span class="title">👤 我的与成员</span>
     </nav>
     <div id="account-app">加载中…</div>
     <footer class="site-footer">
       <a id="icp-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="display:none"></a>
-    </footer>
+    </footer>
   </body>
 </html>
