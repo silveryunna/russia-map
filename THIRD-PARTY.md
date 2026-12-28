@@ -30,6 +30,7 @@
 | `leaflet.markercluster` | 点位聚合 | 见 npm 包声明 |
 | `marked` | Markdown 渲染 | MIT |
 | `zod` | 前后端共享请求/响应契约校验 | MIT |
+| `@fastify/multipart` | 相册 JPEG 双文件 multipart 上传（传递依赖 @fastify/busboy 等全为 MIT 纯 JS，已实测无 .node 二进制，Fastify 5.x 对应） | MIT |
 | `fastify` | Node 服务端 HTTP 框架（`/api/v1`，纯 JS，传递依赖全为 MIT/ISC/BSD-3-Clause，已实测无原生 `.node` 二进制） | MIT |
 | `vite`（dev） | 构建 | MIT |
 

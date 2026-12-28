@@ -1,6 +1,10 @@
 // Fastify 应用组装根：createApp 返回已装好路由/中间件/数据库的实例（供 inject 测试与 index.js listen 共用）。
 // 纯 ESM .js，生产直接 node server/index.js 运行，无需 TS 编译步骤。
 import Fastify from 'fastify';
+import multipart from '@fastify/multipart';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { readConfig } from './config.js';
 import { openDb } from './db/client.js';
@@ -16,6 +20,10 @@ import { registerPostRoutes } from './modules/posts.js';
 import { registerAiRoutes } from './modules/ai.js';
 import { registerSyncRoutes } from './modules/sync.js';
 import { registerTripRoutes } from './modules/trips.js';
+import { createMediaSigner, resolveMediaSignSecret } from './modules/media-sign.js';
+import { createImmichContext, registerImmichRoutes } from './modules/immich.js';
+import { registerAlbumRoutes } from './modules/albums.js';
+import { registerAdminToolRoutes } from './modules/admin-tools.js';
 
 export function ensureBootstrapAdmin(db, config, log = () => {}) {
   const activeAdmins = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND disabled = 0").get().c;
@@ -56,8 +64,32 @@ export function createApp(opts = {}) {
   const { db, tx } = store;
   const auth = createAuthService({ db, config });
 
+  let autoTempMediaDir = null;
+  if (!config.mediaDir) {
+    if (config.dbPath !== ':memory:') config.mediaDir = join(dirname(config.dbPath), 'media-files');
+    else {
+      autoTempMediaDir = mkdtempSync(join(tmpdir(), 'niuma-media-'));
+      config.mediaDir = autoTempMediaDir;
+    }
+  }
+  mkdirSync(config.mediaDir, { recursive: true });
+
+  // multipart 纯 JS（@fastify/busboy），限单文件 12MB、字段/文件数上限；路由在请求前完成插件加载
+  app.register(multipart, { limits: { fileSize: 12 * 1024 * 1024, files: 4, fields: 20 }, bodyLimit: 20 * 1024 * 1024 });
+
+  const mediaSigner = createMediaSigner(resolveMediaSignSecret({ config, dbPath: config.dbPath }));
+  const immichCtx = createImmichContext({
+    db, config, dbPath: config.dbPath, mediaDir: config.mediaDir,
+    ...(opts.immichFetchImpl ? { fetchImpl: opts.immichFetchImpl } : {}),
+  });
+
   app.decorate('niuma', { db, tx, auth, config });
   app.addHook('onClose', async () => { store.close(); });
+  app.addHook('onClose', async () => {
+    if (autoTempMediaDir) {
+      try { rmSync(autoTempMediaDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+  });
 
   ensureBootstrapAdmin(db, config, (m) => app.log.info(m));
   ensureSeedData(db, tx);
@@ -95,11 +127,14 @@ export function createApp(opts = {}) {
   const cookieSecure = env.NODE_ENV === 'production' || config.cookieSecure === true;
   registerHealthRoutes(app, { db, config });
   registerAuthRoutes(app, { db, config, auth, cookieSecure });
-  registerUserRoutes(app, { db, auth, tx });
+  registerUserRoutes(app, { db, auth, tx, mediaDir: config.mediaDir });
   registerPostRoutes(app, { db });
   registerAiRoutes(app, { db, config, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
   registerSyncRoutes(app, { db, tx });
   registerTripRoutes(app, { db });
+  registerAlbumRoutes(app, { db, mediaDir: config.mediaDir, signer: mediaSigner, immichCtx });
+  registerImmichRoutes(app, { ctx: immichCtx });
+  registerAdminToolRoutes(app, { db, config, mediaDir: config.mediaDir });
 
   return app;
 }

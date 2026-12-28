@@ -1,111 +1,200 @@
-/* 旅行相册页 */
-#album-app {
+/* 在线相册页样式（全部使用设计令牌与 var(--sp-*) 间距） */
+.alb-wrap {
   max-width: 1080px;
-  margin: 0 auto;
-  padding: 16px 14px 40px;
+  margin-left: auto;
+  margin-right: auto;
+  padding: var(--sp-4);
 }
-
-.album-empty {
-  text-align: center;
-  color: var(--muted);
-  font-size: 14px;
-  padding: 60px 20px;
+.alb-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
 }
-.album-empty p { margin: 8px 0; }
-.ae-tip { font-size: 12px; line-height: 1.8; }
-.ae-tip code {
-  background: var(--accent-soft);
-  padding: 1px 6px;
-  border-radius: 4px;
-  font-size: 11px;
+.alb-actions {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  align-items: center;
 }
-
-.album-grid {
+.alb-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
 }
-.photo-card {
-  margin: 0;
+.alb-card {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   overflow: hidden;
   background: var(--card);
   cursor: pointer;
-  transition: box-shadow 0.15s;
+  text-align: left;
 }
-.photo-card:hover { box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1); }
-.photo-card img {
-  display: block;
+.alb-cover {
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
+  display: block;
+  background: var(--surface-sunken);
 }
-.photo-card figcaption { padding: 10px 12px; }
-.pc-title { font-size: 13px; font-weight: 600; }
-.pc-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
-
-/* 查看器 */
-.viewer {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  background: rgba(0, 0, 0, 0.92);
+.alb-cover-empty {
+  width: 100%;
+  aspect-ratio: 4 / 3;
   display: flex;
   align-items: center;
   justify-content: center;
+  background: var(--surface-sunken);
+  color: var(--muted);
+  font-size: 13px;
 }
-.vw-img {
-  max-width: 92vw;
-  max-height: 86vh;
-  border-radius: 4px;
+.alb-card-body {
+  padding: var(--sp-3);
 }
-.vw-close, .vw-prev, .vw-next {
-  position: absolute;
-  border: none;
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-  cursor: pointer;
-  border-radius: 50%;
-  width: 44px;
-  height: 44px;
-  font-size: 22px;
-  line-height: 1;
-}
-.vw-close { top: 14px; right: 14px; }
-.vw-prev { left: 10px; top: 50%; transform: translateY(-50%); }
-.vw-next { right: 10px; top: 50%; transform: translateY(-50%); }
-.vw-prev:disabled, .vw-next:disabled { opacity: 0.3; cursor: default; }
-.vw-cap {
-  position: absolute;
-  bottom: 18px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  color: #fff;
+.alb-card-title {
+  font-weight: 600;
   font-size: 14px;
+  margin-bottom: var(--sp-1);
 }
-.vw-cap span {
+.alb-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.alb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--sp-2);
+}
+.alb-photo {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--card);
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+}
+.alb-photo img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
   display: block;
-  font-size: 12px;
-  opacity: 0.7;
-  margin-top: 4px;
+  background: var(--surface-sunken);
 }
-.vw-count {
-  position: absolute;
-  top: 20px;
-  left: 20px;
-  color: rgba(255, 255, 255, 0.7);
+.alb-photo-cap {
+  padding: var(--sp-2);
   font-size: 12px;
 }
-
-/* 图片优雅降级：加载失败显示占位色块，不露破图 */
-.photo-card { position: relative; }
-.photo-card img { object-fit: cover; width: 100%; display: block; }
-.ph-broken img { visibility: hidden; }
-.ph-broken::after {
-  content: "🖼 图片暂不可用";
-  position: absolute; inset: 0 0 42px 0;
-  display: flex; align-items: center; justify-content: center;
-  color: #9E9789; font-size: 12px; background: #F1EDE2;
+.alb-sec-title {
+  font-size: 16px;
+  margin: var(--sp-3) 0 var(--sp-2);
+  color: var(--text-1);
+}
+.alb-form {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+  padding: var(--sp-4);
+  margin-bottom: var(--sp-4);
+}
+.alb-form label {
+  display: block;
+  margin-bottom: var(--sp-2);
+  font-size: 13px;
+}
+.alb-form input,
+.alb-form select,
+.alb-form textarea {
+  width: 100%;
+  padding: var(--sp-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: 14px;
+  margin-top: var(--sp-1);
+}
+.alb-row {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+.alb-tip {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.alb-viewer {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, .86);
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  overflow-y: auto;
+  padding: var(--sp-3);
+}
+.alb-viewer-img {
+  max-width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  background: var(--surface-sunken);
+  border-radius: var(--r-sm);
+}
+.alb-viewer-panel {
+  width: min(680px, 100%);
+  background: var(--card);
+  color: var(--text-1);
+  border-radius: var(--r-md);
+  padding: var(--sp-3);
+  margin-top: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+.alb-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  max-height: 52vh;
+  overflow-y: auto;
+}
+.alb-pick-item {
+  border: 2px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--surface);
+  padding: 0;
+  text-align: left;
+}
+.alb-pick-item.sel {
+  border-color: var(--brand);
+}
+.alb-pick-item img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  display: block;
+}
+.alb-pick-cap {
+  font-size: 12px;
+  padding: var(--sp-1);
+  color: var(--text-1);
+}
+.alb-progress {
+  background: var(--surface-sunken);
+  border-radius: var(--r-pill);
+  height: 8px;
+  overflow: hidden;
+  margin-top: var(--sp-2);
+}
+.alb-progress > i {
+  display: block;
+  height: 8px;
+  background: var(--brand);
 }

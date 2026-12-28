@@ -16,7 +16,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 let token = readToken();
 let me = token ? readUser() : null;
-let tab = 'mine';
+let tab = new URLSearchParams(location.search).get('tab') || 'mine';
 let users = [];
 let banner = '';
 const aiClient = createAIClient();
@@ -100,10 +100,10 @@ async function enterMain() {
 }
 
 function renderShell() {
-  if (!me || (tab === 'members' && me.role !== 'admin')) tab = 'mine';
+  if (!me || ((tab === 'members' || tab === 'system') && me.role !== 'admin')) tab = 'mine';
   const tabs = [
     ['mine', '👤 我的'],
-    ...(me.role === 'admin' ? [['members', `👥 成员管理`]] : []),
+    ...(me.role === 'admin' ? [['members', `👥 成员管理`], ['system', '系统与备份']] : []),
   ];
   $app.innerHTML = `
     <div class="fr-top">
@@ -120,6 +120,7 @@ function renderShell() {
     b.onclick = () => { tab = b.dataset.tab; renderShell(); };
   });
   if (tab === 'mine') renderMine();
+  else if (tab === 'system') renderSystem();
   else loadAndRenderMembers();
 }
 
@@ -342,6 +343,91 @@ function renderMembers() {
       } catch (e) { toast('删除失败：' + e.message); }
     };
   });
+}
+
+
+async function renderSystem() {
+  const body = document.getElementById('ac-body');
+  body.innerHTML = '<div class="pl-empty">加载照片库配置中…</div>';
+  let cfg = { url: '', hasKey: false, allowedHosts: [] };
+  try { cfg = await apiFetch('/api/v1/admin/immich/config'); } catch (e) {
+    body.innerHTML = `<div class="pl-empty">加载失败：${esc(e.message)}</div>`;
+    return;
+  }
+  body.innerHTML = `
+    <div class="card fr-form">
+      <div class="ad-sec-title">照片库连接（NAS Immich）</div>
+      <div class="fr-note">用于相册页「从 NAS / Immich 导入」。Key 以 AES-256-GCM 加密保存在服务器数据目录，接口与页面均不回显明文。当前状态：<b>${cfg.hasKey ? '已保存 Key' : '尚未配置 Key'}</b>。</div>
+      <label>Immich 服务地址 <input id="im-cfg-url" value="${esc(cfg.url || '')}" placeholder="https://nas.julyyunna.art:2283 或内网地址（不要填成 NAS DSM 登录页）" autocomplete="off"></label>
+      <label>Immich API Key <input id="im-cfg-key" type="password" autocomplete="new-password" placeholder="${cfg.hasKey ? '已保存（留空保持不变）' : '粘贴 Immich 后台生成的 API Key'}"></label>
+      <label class="fr-note" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="im-cfg-clear" style="width:auto"> 清除服务器上已保存的 Immich Key</label>
+      <div class="fr-note">服务端 SSRF 域名白名单（当前允许）：${esc((cfg.allowedHosts || []).join(', '))}。如果你的 Immich 使用其它域名，需要把域名加进服务器 /etc/niuma-api.env 的 IMMICH_ALLOWED_HOSTS 后重启 niuma-api。</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="pl-btn primary" id="im-cfg-save">保存连接配置</button>
+        <button class="pl-btn small" id="im-cfg-test">测试已保存的连接</button>
+      </div>
+      <div class="fr-note" id="im-cfg-msg"></div>
+    </div>
+
+    <div class="card fr-form" style="margin-top:12px">
+      <div class="ad-sec-title">目录导入（备选：服务器本地目录批量导入）</div>
+      <div class="fr-note">把 JPG 照片先上传到服务器 <code>${esc('/srv/niuma/media-import/')}</code> 下的子目录，再在此填该子目录完整路径导入。仅允许该根目录内的目录（符号链接越界会被拒绝）。</div>
+      <label>服务器目录路径 <input id="dir-imp-path" placeholder="/srv/niuma/media-import/批次名" autocomplete="off"></label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <label style="flex:2">导入到相册（留空自动新建）<input id="dir-imp-title" placeholder="目录导入相册"></label>
+        <label style="flex:1">可见性 <select id="dir-imp-vis"><option value="private">私人</option><option value="public">公开</option></select></label>
+      </div>
+      <div style="margin-top:8px"><button class="pl-btn primary" id="dir-imp-btn">执行目录导入</button></div>
+      <div class="fr-note" id="dir-imp-msg"></div>
+    </div>
+
+    <div class="card fr-form" style="margin-top:12px">
+      <div class="ad-sec-title">数据库手动备份</div>
+      <div class="fr-note">自动备份：每天 03:53 备份到服务器 <code>/srv/niuma/backups/</code>（保留 14 天）。也可在这里随时手动生成一份一致性备份快照。</div>
+      <button class="pl-btn primary" id="bk-now-btn">立即手动备份数据库</button>
+      <div class="fr-note" id="bk-now-msg"></div>
+    </div>`;
+
+  document.getElementById('im-cfg-save').onclick = async () => {
+    const url = document.getElementById('im-cfg-url').value.trim();
+    const apiKey = document.getElementById('im-cfg-key').value.trim();
+    const clearKey = document.getElementById('im-cfg-clear').checked;
+    const msg = document.getElementById('im-cfg-msg');
+    try {
+      await apiFetch('/api/v1/admin/immich/config', { method: 'PUT', body: { url, ...(apiKey ? { apiKey } : {}), ...(clearKey ? { clearKey: true } : {}) } });
+      toast('照片库连接已保存');
+      renderSystem();
+    } catch (e) { msg.textContent = '保存失败：' + e.message; }
+  };
+  document.getElementById('im-cfg-test').onclick = async () => {
+    const msg = document.getElementById('im-cfg-msg');
+    msg.textContent = '正在测试连接…';
+    try {
+      const r = await apiFetch('/api/v1/admin/immich/test', { method: 'POST', body: {} });
+      msg.textContent = r.ok ? '连接正常（Immich ping 成功）' : ('连接失败：' + (r.error || '未知错误'));
+    } catch (e) { msg.textContent = '测试失败：' + e.message; }
+  };
+  document.getElementById('dir-imp-btn').onclick = async () => {
+    const msg = document.getElementById('dir-imp-msg');
+    msg.textContent = '正在导入目录…';
+    try {
+      const dirPath = document.getElementById('dir-imp-path').value.trim();
+      const albumTitle = document.getElementById('dir-imp-title').value.trim();
+      const visibility = document.getElementById('dir-imp-vis').value;
+      const r = await apiFetch('/api/v1/admin/import-directory', { method: 'POST', body: { dirPath, ...(albumTitle ? { albumTitle } : {}), visibility } });
+      msg.textContent = `导入完成：成功 ${r.imported} 张，跳过重复 ${r.skipped} 张，失败 ${r.failed} 张。可到「相册」页查看。`;
+      toast('目录导入完成');
+    } catch (e) { msg.textContent = '导入失败：' + e.message; }
+  };
+  document.getElementById('bk-now-btn').onclick = async () => {
+    const msg = document.getElementById('bk-now-msg');
+    msg.textContent = '正在生成一致性备份…';
+    try {
+      const r = await apiFetch('/api/v1/admin/backup', { method: 'POST', body: {} });
+      msg.textContent = `已生成备份文件 ${r.file}（${(r.sizeBytes / 1024).toFixed(1)} KB），保存在服务器 /srv/niuma/backups/。`;
+      toast('手动备份完成');
+    } catch (e) { msg.textContent = '备份失败：' + e.message; }
+  };
 }
 
 (async () => {

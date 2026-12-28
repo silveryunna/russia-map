@@ -4,8 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { UserCreateBodySchema, UserPatchBodySchema } from '../../src/domain/contracts/api.js';
 import { hashPassword, publicUser, requireAdmin } from '../plugins/auth.js';
 import { parseZod } from './auth.js';
+import { unlinkIfUnreferenced } from './media-store.js';
 
-export function registerUserRoutes(app, { db, auth, tx }) {
+export function registerUserRoutes(app, { db, auth, tx, mediaDir }) {
   const getUser = (id) => db.prepare('SELECT id, username, display, role, disabled, created_at FROM users WHERE id = ?').get(id);
   const activeAdminCount = () => db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND disabled = 0").get().c;
 
@@ -79,7 +80,11 @@ export function registerUserRoutes(app, { db, auth, tx }) {
     if (target.role === 'admin' && activeAdminCount() <= 1) {
       return reply.code(400).send({ error: '不能删除最后一名可用管理员' });
     }
-    db.prepare('DELETE FROM users WHERE id = ?').run(target.id);
+    const mediaPaths = mediaDir
+      ? db.prepare('SELECT thumb_path, full_path FROM media WHERE owner_id = ?').all(target.id).flatMap((r) => [r.thumb_path, r.full_path])
+      : [];
+    db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // ON DELETE CASCADE 清 sessions/posts/trips/visits/albums/media 行
+    if (mediaDir && mediaPaths.length) unlinkIfUnreferenced(db, mediaDir, mediaPaths); // 回收不再被任何记录引用的磁盘图片
     return { ok: true };
   });
 }
