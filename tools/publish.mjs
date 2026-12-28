@@ -140,24 +140,34 @@ if (ahead === 0) {
 const fullSha = run('git', ['rev-parse', 'HEAD']);
 console.log(`✅ 已推送 ${fullSha.slice(0, 7)} 到 VPS（post-receive 同步部署完成）`);
 
-// ── 7) 强制核验线上版本（禁止盲推报成功） ──
+// ── 7) 强制核验线上版本（前端 version.json + 后端 /api/v1/health 双核验，禁止盲推报成功） ──
 if (!NO_VERIFY) {
-  step(7, `核验线上 https://julyyunna.art/version.json`);
-  const deadline = Date.now() + (WAIT ? 120 : 45) * 1000;
+  step(7, '核验线上前端 version.json 与后端 /api/v1/health');
+  const deadline = Date.now() + (WAIT ? 120 : 60) * 1000;
   let liveSha = '';
+  let apiVer = '';
+  let apiOk = false;
   while (Date.now() < deadline) {
     try {
       const body = execFileSync('curl', ['-s', '--max-time', '8', `https://julyyunna.art/version.json?_=${Date.now()}`], {
         encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
       }).trim();
       liveSha = JSON.parse(body).sha || '';
-      if (liveSha === fullSha) break;
     } catch { /* 重试 */ }
+    try {
+      const hbody = execFileSync('curl', ['-s', '--max-time', '8', `https://julyyunna.art/api/v1/health?_=${Date.now()}`], {
+        encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim();
+      const hj = JSON.parse(hbody);
+      apiOk = hj.ok === true;
+      apiVer = String(hj.version || '');
+    } catch { /* 重试 */ }
+    if (liveSha === fullSha && apiOk && apiVer === fullSha) break;
     await new Promise((r) => setTimeout(r, 2000));
   }
-  if (liveSha !== fullSha) {
-    console.error(`❌ 线上版本未追平：线上=${liveSha || '(无 version.json)'}，期望=${fullSha}`);
+  if (liveSha !== fullSha || !apiOk || apiVer !== fullSha) {
+    console.error(`❌ 线上前后端版本未同时追平：前端=${liveSha || '(无)'} 后端=${apiVer || '(无)'} ok=${apiOk}，期望=${fullSha}`);
     process.exit(1);
   }
-  console.log(`✅ 线上已生效，版本 ${fullSha.slice(0, 7)}（与本次 HEAD 一致）`);
+  console.log(`✅ 前后端均已生效且同版本 ${fullSha.slice(0, 7)}（version.json 与 /api/v1/health 一致）`);
 }

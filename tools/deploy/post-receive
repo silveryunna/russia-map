@@ -1,17 +1,27 @@
 #!/usr/bin/env bash
 # 生产部署钩子（装在 VPS bare 仓 hooks/post-receive，本文件为版本受控母本）
 # 工作方式：git push 直接同步触发；不在服务器跑 vite 构建，只把仓库中已构建的产物装配成白名单 public/
+# 布局（单软链 /srv/niuma/current 同时决定前端与后端版本，原子一致）：
+#   /srv/niuma/releases/<sha>/
+#     public/            ← nginx root（白名单静态 + 过渡期 legacy api/*.php；绝无 server/、src/、node_modules）
+#     server/            ← Node/Fastify 后端源码（来自 git，不含 node_modules）
+#     src/domain/        ← 后端 import 的共享纯领域/契约（来自 git）
+#     package.json       ← 复制自 server/package.json
+#     package-lock.json  ← 复制自 server/package-lock.json
+#     node_modules/      ← 钩子内 npm ci --omit=dev 预装（纯 JS、npmmirror ~1s，放在 public 之外防公网下载）
 # 安全特性：
-#   1) 白名单拷贝——public/ 只有 HTML/JS/CSS/JSON/图片/sw.js/API php，绝无 *.md / src / docs / tools
-#   2) 切软链前校验所有 HTML 引用的 assets 文件齐全（防半截发布白屏）
-#   3) 原子软链切换（mv -Tf）+ 切后真机 curl 自检（version.json 匹配 sha 且 API 正常响应）；失败自动切回上一版
-#   4) 钩子母本在仓库中：每次部署若 git 内母本有更新且语法检查通过，原子替换钩子自身供下次使用
+#   1) 切软链前完成 public 白名单装配、HTML 资源引用校验、后端 import 预检（失败不切换、线上零感知）
+#   2) 原子软链切换（mv -Tf）+ systemctl restart niuma-api + 双健康自检（前端 version.json sha 匹配 + 后端 /api/v1/health）
+#   3) 任一自检失败自动切回 PREV 软链并恢复 PREV 后端状态（有 server 则重启，无 server 则停新后端），前后端一起回滚
+#   4) 钩子母本在仓库中：每次部署若 git 内母本有更新且 bash -n 通过，原子替换钩子自身供下次使用
 set -euo pipefail
 
 BASE=/srv/niuma
 REL_ROOT="$BASE/releases"
 CURRENT="$BASE/current"
 HOOK_SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+export PATH="/opt/node22/bin:$PATH"
+export NODE_OPTIONS="--max-old-space-size=512 --no-warnings"
 
 while read -r oldrev newrev refname; do
   [ "$refname" = "refs/heads/main" ] || continue
@@ -26,7 +36,7 @@ while read -r oldrev newrev refname; do
   PUB="$TMP_DIR/public"
   mkdir -p "$PUB"
 
-  # ── 白名单装配 ──
+  # ── 前端白名单装配（public 内绝不出现 server/src/node_modules/docs/tools）──
   cp "$TMP_DIR"/*.html "$PUB/"
   cp "$TMP_DIR/sw.js" "$PUB/sw.js"
   for d in assets data content photos api; do
@@ -39,6 +49,23 @@ while read -r oldrev newrev refname; do
   done
   printf '{"sha":"%s","deployedAt":"%s"}\n' "$newrev" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$PUB/version.json"
 
+  # ── 后端依赖预装（在 release 根安装，使 server/ 与 src/domain/ 都能解析到 node_modules）──
+  if [ -f "$TMP_DIR/server/index.js" ] && [ -f "$TMP_DIR/src/domain/contracts/api.js" ]; then
+    cp "$TMP_DIR/server/package.json" "$TMP_DIR/package.json"
+    cp "$TMP_DIR/server/package-lock.json" "$TMP_DIR/package-lock.json"
+    npm ci --omit=dev --prefix "$TMP_DIR" --registry=https://registry.npmmirror.com --no-audit --no-fund --loglevel=error
+    # 原生二进制防线：后端必须保持纯 JS（node:sqlite 内置，无原生扩展）
+    if find "$TMP_DIR/node_modules" -name '*.node' | grep -q .; then
+      echo "[deploy] ❌ 后端依赖出现原生 .node 二进制，拒绝上线"
+      exit 1
+    fi
+    # 导入预检（不监听端口、不碰生产 DB）：尽早发现缺包/语法错误
+    (cd "$TMP_DIR" && /opt/node22/bin/node --no-warnings -e "import('./server/app.js').then(m=>{if(typeof m.createApp!=='function')process.exit(1);console.log('[deploy] server import 预检通过')})")
+  else
+    echo "[deploy] ❌ 缺少 server/index.js 或 src/domain/contracts/api.js，拒绝部署不完整后端"
+    exit 1
+  fi
+
   # ── 切前完整性校验：HTML 引用的所有 js/css 必须在 public/assets 中存在 ──
   missing=0
   for ref in $(grep -rhoE 'assets/[A-Za-z0-9._-]+\.(js|css)' "$PUB"/*.html | sort -u); do
@@ -46,6 +73,7 @@ while read -r oldrev newrev refname; do
   done
   [ "$missing" -eq 0 ] || { echo "[deploy] 完整性校验失败，取消发布"; exit 1; }
 
+  chown -R root:root "$TMP_DIR"
   chmod -R a+rX "$TMP_DIR"
   PREV=$(readlink -f "$CURRENT" || true)
   REL="$REL_ROOT/$newrev"
@@ -53,24 +81,35 @@ while read -r oldrev newrev refname; do
   mv "$TMP_DIR" "$REL"
   trap - EXIT
 
-  # ── 原子切换 current 软链 ──
+  # ── 原子切换 current 软链 + 重启后端 ──
   ln -s "$REL" "$BASE/.current-tmp"
   mv -Tf "$BASE/.current-tmp" "$CURRENT"
+  systemctl restart niuma-api.service || true
 
-  # ── 切后自检（走 127.0.0.1 直连 vhost，避免外部网络抖动误伤）──
+  # ── 切后自检：前端 version.json 等于 newrev，Node /api/v1/health 就绪，旧 PHP /api/ 过渡期内正常 ──
   ok=0
-  for i in $(seq 1 10); do
+  for i in $(seq 1 20); do
     live_sha=$(curl -s --max-time 5 --resolve julyyunna.art:443:127.0.0.1 https://julyyunna.art/version.json | grep -o '"sha":"[a-f0-9]*"' | cut -d'"' -f4 || true)
     api_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --resolve julyyunna.art:443:127.0.0.1 'https://julyyunna.art/api/index.php?a=me' || true)
-    if [ "$live_sha" = "$newrev" ] && [ "$api_code" = "401" -o "$api_code" = "200" ]; then ok=1; break; fi
+    health_body=$(curl -s --max-time 5 http://127.0.0.1:8787/api/v1/health || true)
+    pub_api_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --resolve julyyunna.art:443:127.0.0.1 'https://julyyunna.art/api/v1/health' || true)
+    if [ "$live_sha" = "$newrev" ] && [ "$api_code" = "401" -o "$api_code" = "200" ] && echo "$health_body" | grep -q '"ok":true' && [ "$pub_api_code" = "200" ]; then
+      ok=1
+      break
+    fi
     sleep 1
   done
 
   if [ "$ok" -ne 1 ]; then
-    echo "[deploy] ❌ 线上自检失败，自动回滚到 ${PREV:-无}"
+    echo "[deploy] ❌ 线上自检失败，自动回滚前后端到 ${PREV:-无}（last live_sha=$live_sha node_health=$health_body pub_api=$pub_api_code）"
     if [ -n "$PREV" ] && [ -d "$PREV" ]; then
       ln -s "$PREV" "$BASE/.current-tmp"
       mv -Tf "$BASE/.current-tmp" "$CURRENT"
+      if [ -f "$PREV/server/index.js" ]; then
+        systemctl restart niuma-api.service || true
+      else
+        systemctl stop niuma-api.service || true
+      fi
     fi
     exit 1
   fi
@@ -91,5 +130,5 @@ while read -r oldrev newrev refname; do
     rm -f "$BASE/.hook-next"
   fi
 
-  echo "[deploy] ✅ 上线成功：$newrev"
+  echo "[deploy] ✅ 上线成功（前端+后端同版本）：$newrev"
 done
