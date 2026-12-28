@@ -1,5 +1,7 @@
 # 俄罗斯打卡地图 · 维护手册
 
+> ⚠️ **2026-12-28 Phase 1–2 架构更新提示（优先于下文旧章节）**：后端已切换为 Node 22/Fastify/`node:sqlite`（`/api/v1/`），前端行程/打卡已上云同步（按 `userId` 分区的 IndexedDB + Outbox 离线队列）；相册已改为服务端 `albums`/`media` + 网页上传/Immich 导入。以下旧内容**均已删除或退役**：PHP 投稿审核链、`content/notes`、`data/field.json`、假后台 `admin.html`、朋友投稿页 `friend.html`（已并入 `notes.html`）、`src/modules/checkin.js`、`src/pages/plan/store.js`、`tools/api-smoke.mjs`、`tools/publish-content.mjs`、PHP `ai_settings`/sodium 个人 Key 加密。下文 §6「管理后台」、§投稿审核/采纳/`publish-content`/`api-smoke`、PHP 端点说明等均为**历史踩坑存档，禁止照旧执行或恢复这些脚本/轨道**；现行规则与部署方式以 `AGENTS.md` 和 `tools/deploy/README.md` 为准。
+
 > 本文档梳理 2025-09 批次（会话：地铁巡礼/文学巡礼专项）的全部改动、数据结构与维护要点，供后续维护者快速接手。
 > 起始：2025-09-22 · 对应提交 `c864492` ｜ 勘误更新：2026-10-26（数字/工具链对齐现状，§7 踩坑记录保持原样——全部经 2026-10 实测仍有效）
 

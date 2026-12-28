@@ -424,7 +424,23 @@ try {
     await mock.close().catch(() => {});
   }
 
-  console.log('\n相册上传/签名 URL/GPS 剥离/引用清理/手动备份/目录白名单/Immich 断网缓存 全部集成测试通过');
+  // 6) 删除用户时磁盘图片级联回收（不删他人仍引用的共享文件）
+  {
+    const tokTmp = await mkUser('tmpalbuser', 'TmpAlbPass!123');
+    const albTmp = (await call('POST', '/api/v1/albums', { token: tokTmp, body: { title: '临时相册' } })).json().album;
+    const tmpJpg = jpegVariant('unique-tmp-user-photo-file');
+    await call('POST', `/api/v1/albums/${albTmp.id}/photos`, {
+      token: tokTmp,
+      ...(() => { const m = buildMultipart({}, { full: { filename: 'f.jpg', buf: tmpJpg } }); return { body: m.body, headers: { 'content-type': m.contentType } }; })(),
+    });
+    const relTmp = app.niuma.db.prepare('SELECT full_path FROM media WHERE album_id = ?').get(albTmp.id).full_path;
+    assert.equal(existsSync(absMediaPath(mediaDir, relTmp)), true, '上传后磁盘文件存在');
+    const tmpUid = app.niuma.db.prepare("SELECT id FROM users WHERE username = 'tmpalbuser'").get().id;
+    assert.equal((await call('DELETE', `/api/v1/users/${tmpUid}`, { token: adminTok })).statusCode, 200);
+    assert.equal(existsSync(absMediaPath(mediaDir, relTmp)), false, '删除用户后其独占照片磁盘文件也被回收');
+  }
+
+  console.log('\n相册上传/签名 URL/GPS 剥离/引用清理/手动备份/目录白名单/Immich 断网缓存 与删用户磁盘回收全部通过');
 } finally {
   await app.close();
   try { rmSync(tmp, { recursive: true, force: true }); } catch { /* ignore */ }

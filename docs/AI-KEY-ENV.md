@@ -1,5 +1,7 @@
 # AI 密钥静态加密 · 主密钥来源与环境变量配置
 
+> ⚠️ **已废弃存档（2026-12-28 Phase 1 起不再使用）**：PHP `ai_settings` 与 `ai-at-rest.key`（sodium）个人 Key 服务端加密方案已退役（表从未有数据，新库不建此表）。现行 AI Key 规则见 `AGENTS.md`：站内 TokenHub Key 在服务器 `/etc/niuma-api.env`（`TOKENHUB_API_KEY`）；用户自定义 AI Key 只保存在用户本机浏览器 localStorage，服务端不落盘。
+
 > 适用对象：维护 `api/index.php` 或运维服务器的人。最后实测：2026-10-29（PHP 8.3.36 / libsodium 1.0.19 / OpenCloudOS 9）。
 > 本文只描述路径、权限与行为，**不包含任何密钥内容**。
 
