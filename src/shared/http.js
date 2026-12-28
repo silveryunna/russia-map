@@ -1,0 +1,44 @@
+// 统一 API v1 HTTP 客户端（浏览器与未来 Capacitor WebView 共用）
+// - 默认同源（路径以 /api/v1/ 开头）；跨域壳环境通过 globalThis.__NUMA_API_BASE__ 指定后端源
+// - 自动附带 Bearer token（niuma-token-v1），服务端鉴权，不依赖 Cookie
+// - 超时与网络错误统一转为带 .status 的 Error（HTTP 错误 .status = 状态码，网络/超时 .status = 0）
+import { readToken } from './auth-session.js';
+
+export function apiBase() {
+  const b = globalThis.__NUMA_API_BASE__ || '';
+  return String(b).replace(/\/+$/, '');
+}
+
+export async function apiFetch(path, { method = 'GET', body, timeoutMs = 20000, token, fetchImpl } = {}) {
+  const f = fetchImpl || (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
+  if (!f) throw Object.assign(new Error('当前环境不支持网络请求'), { status: 0 });
+  const tok = token !== undefined ? token : readToken();
+  const headers = {
+    ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    ...(tok ? { Authorization: `Bearer ${tok}` } : {}),
+  };
+  const ac = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ac && timeoutMs > 0 ? setTimeout(() => ac.abort(), timeoutMs) : null;
+  try {
+    const r = await f(`${apiBase()}${path}`, {
+      method,
+      headers,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(ac ? { signal: ac.signal } : {}),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || (j && j.error)) {
+      const err = new Error((j && j.error) || `请求失败（HTTP ${r.status}）`);
+      err.status = r.status || 0;
+      throw err;
+    }
+    return j;
+  } catch (e) {
+    if (e && typeof e.status === 'number' && e.status !== 0) throw e;
+    const err = new Error(e && e.name === 'AbortError' ? '请求超时，请稍后重试' : '网络连接失败，请检查网络后重试');
+    err.status = 0;
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}

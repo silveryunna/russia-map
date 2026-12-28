@@ -25,7 +25,7 @@ const MIME = {
 
 // 开发态：Vite 以 src/ 为根，页面里的 ./data/*.json 会落到 /data/*；
 // 生产由 assemble 把仓库根的 data/content/photos 拷进站点，这里用中间件做同样的事。
-// /api 默认返回可预期的 JSON 错误（页面会优雅降级）；设 DEV_API=http://127.0.0.1:8080 可代理真实 PHP。
+// /api 默认返回可预期的 JSON 错误（页面会优雅降级）；设 DEV_API=http://127.0.0.1:8787 代理本地 Node /api/v1 服务。
 function devRepoAssets() {
   return {
     name: 'dev-repo-assets',
@@ -39,7 +39,7 @@ function devRepoAssets() {
           if (process.env.DEV_API) return next(); // 交给 proxy 处理
           res.statusCode = pathname.endsWith('index.php') ? 503 : 404;
           res.setHeader('Content-Type', MIME['.json']);
-          res.end(JSON.stringify({ error: '开发态未接入 PHP 后端，可使用规则引擎离线生成' }));
+          res.end(JSON.stringify({ error: '开发态未启动 API 服务（运行 node server/index.js 并用 DEV_API=http://127.0.0.1:8787 启动 Vite）；规则引擎与公开数据不受影响' }));
           return;
         }
 

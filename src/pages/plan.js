@@ -40,7 +40,7 @@ import {
 
 // 行程计划（Trip v2）：本次旅行可编辑、可恢复、可导出
 // - 存储：IndexedDB（travel-trips），旧 travel-plans-v1 / travel-checkin-v2 首次打开时一次性迁移
-// - AI 生成仍走站内通道（api/index.php?a=plan，Key 只在服务器侧）；生成结果统一转成 Trip
+// - AI 生成默认走站内通道（/api/v1/ai/plan，Key 只在服务器环境变量）；也可本机自定义接口直连；生成结果统一转成 Trip
 // - 每个编辑动作即时落库，保留最近 30 步内存撤销；删除行程不解绑历史打卡（Visit 留档）
 
 const $app = document.getElementById('plan-app');

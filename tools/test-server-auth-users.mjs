@@ -86,6 +86,11 @@ try {
   assert.equal((await call('DELETE', `/api/v1/users/${bob.id}`, { token: aliceTok })).statusCode, 403);
   assert.equal((await call('GET', '/api/v1/users', { token: adminTok })).json().users.length, 3);
 
+  // 成员可改自己的显示名（无需 admin），空昵称被拒
+  assert.equal((await call('PATCH', '/api/v1/auth/me', { token: aliceTok, body: { display: '小A新昵称' } })).statusCode, 200);
+  assert.equal((await call('GET', '/api/v1/auth/me', { token: aliceTok })).json().user.display, '小A新昵称');
+  assert.equal((await call('PATCH', '/api/v1/auth/me', { token: aliceTok, body: { display: '  ' } })).statusCode, 400);
+
   // 5) 最后管理员保护 & 自伤保护
   assert.equal((await call('DELETE', `/api/v1/users/${adminRowId(db)}`, { token: adminTok })).statusCode, 400); // 不能删自己
   assert.equal((await call('PATCH', `/api/v1/users/${adminRowId(db)}`, { token: adminTok, body: { disabled: true } })).statusCode, 400); // 不能停用自己

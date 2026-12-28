@@ -5,7 +5,7 @@ import { addDays, isDateString } from '../trip/schema.js';
 import { calendarState, evaluateDay } from './feasibility.js';
 
 export const PLAN_DAYS_MIN = 1;
-export const PLAN_DAYS_MAX = 7; // 与 api/index.php 的 1–7 保持一致
+export const PLAN_DAYS_MAX = 7; // 与 /api/v1/ai/plan 契约的 1–7 天一致
 export const MAX_PER_DAY = 8;
 export const MIN_FILLED_DAY = 5;
 export const SLOT_CAPS = { morning: 3, afternoon: 3, evening: 2 };

@@ -28,8 +28,8 @@ mkdirSync(OUT, { recursive: true });
 // 1) vite 产物（排除 hidden sourcemap，不上线）
 cpSync(join(ROOT, 'dist'), OUT, { recursive: true, filter: s => !s.endsWith('.map') });
 
-// 2) 整目录直拷
-for (const d of ['data', 'content', 'photos', 'api']) {
+// 2) 整目录直拷（api/ PHP 已退出新站点 public，仅服务器冻结旧目录做过渡期回滚兜底）
+for (const d of ['data', 'content', 'photos']) {
   if (existsSync(join(ROOT, d))) cpSync(join(ROOT, d), join(OUT, d), { recursive: true });
 }
 

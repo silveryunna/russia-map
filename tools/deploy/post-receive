@@ -36,14 +36,14 @@ while read -r oldrev newrev refname; do
   PUB="$TMP_DIR/public"
   mkdir -p "$PUB"
 
-  # ── 前端白名单装配（public 内绝不出现 server/src/node_modules/docs/tools）──
+  # ── 前端白名单装配（public 内绝不出现 server/src/node_modules/api/*.php/docs/tools）──
   cp "$TMP_DIR"/*.html "$PUB/"
   cp "$TMP_DIR/sw.js" "$PUB/sw.js"
-  for d in assets data content photos api; do
+  for d in assets data content photos; do
     [ -d "$TMP_DIR/$d" ] && cp -r "$TMP_DIR/$d" "$PUB/$d"
   done
   # 绝不把本机私钥或测试残留带进 public
-  rm -f "$PUB/assets/tdt-key.js" "$PUB/assets/tdt-key.example.js" "$PUB/api/"test-* 2>/dev/null || true
+  rm -f "$PUB/assets/tdt-key.js" "$PUB/assets/tdt-key.example.js" 2>/dev/null || true
   for f in manifest.json favicon.png icon-192.png icon-512.png robots.txt sitemap.xml tile-manifest.json; do
     [ -f "$TMP_DIR/$f" ] && cp "$TMP_DIR/$f" "$PUB/$f"
   done

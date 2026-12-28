@@ -1,5 +1,5 @@
 // 认证路由：登录（双阈值失败限流）、登出、当前用户、改密（改密后吊销其他设备会话）。
-import { LoginBodySchema, PasswordChangeBodySchema } from '../../src/domain/contracts/api.js';
+import { LoginBodySchema, PasswordChangeBodySchema, ProfilePatchBodySchema } from '../../src/domain/contracts/api.js';
 import { hashPassword, verifyPassword, publicUser, requireUser, createFailureLimiter, SESSION_COOKIE } from '../plugins/auth.js';
 import { isAllowedOrigin, SAFE_METHODS } from '../plugins/security.js';
 
@@ -71,6 +71,16 @@ export function registerAuthRoutes(app, { db, config, auth, cookieSecure }) {
     if (!requireUser(req, reply)) return;
     const row = db.prepare('SELECT id, username, display, role, disabled, created_at FROM users WHERE id = ?').get(req.user.id);
     if (!row || row.disabled) return reply.code(401).send({ error: '账号不可用' });
+    return { user: publicUser(row) };
+  });
+
+  app.patch('/api/v1/auth/me', async (req, reply) => {
+    if (!requireUser(req, reply)) return;
+    const body = parseZod(ProfilePatchBodySchema, req.body, reply);
+    if (!body) return;
+    db.prepare('UPDATE users SET display = ?, updated_at = ? WHERE id = ?')
+      .run(body.display, new Date().toISOString(), req.user.id);
+    const row = db.prepare('SELECT id, username, display, role, disabled, created_at FROM users WHERE id = ?').get(req.user.id);
     return { user: publicUser(row) };
   });
 

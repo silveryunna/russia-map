@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-11-04",
+ "updatedAt": "2026-12-28",
  "files": {
   "src/pages/admin.css": {
    "L7": 28,
@@ -63,9 +63,9 @@
   "src/shared/base.css": {
    "L7": 3
   },
-  "src/pages/account.js": {
-   "L1JS": 1,
-   "V1": 25
+  "src/domain/plan/timeline.js": {
+   "L1JS": 4,
+   "V1": 2
   },
   "src/pages/map/icons.js": {
    "L1JS": 9,
@@ -87,8 +87,8 @@
    "V1": 14
   },
   "src/pages/map.js": {
-   "L1JS": 37,
-   "V1": 24
+   "L1JS": 30,
+   "V1": 23
   },
   "src/pages/notes2.js": {
    "L1JS": 2,
@@ -100,6 +100,12 @@
   },
   "src/shared/undo-toast.js": {
    "L1JS": 2
+  },
+  "src/domain/trip/offline.js": {
+   "V1": 5
+  },
+  "src/pages/account.js": {
+   "V1": 15
   },
   "src/pages/admin.js": {
    "V1": 13
@@ -131,30 +137,17 @@
   "src/pages/today.js": {
    "V1": 32
   },
-  "src/shared/ai-key-status.js": {
-   "V1": 2
-  },
   "src/shared/data-safety.js": {
    "V1": 4
   },
   "src/shared/degraded-banner.js": {
    "V1": 1
   },
-  "src/shared/report.js": {
-   "V1": 2
-  },
   "src/shared/share.js": {
    "V1": 3
   },
   "src/shared/sw-register.js": {
    "V1": 2
-  },
-  "src/domain/plan/timeline.js": {
-   "L1JS": 4,
-   "V1": 2
-  },
-  "src/domain/trip/offline.js": {
-   "V1": 5
   }
  }
 }

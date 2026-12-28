@@ -1,14 +1,18 @@
-// PlannerAI：站内通道 + 会话级自定义接入。
-// 拆出来的理由：AI 状态（自定义 endpoint / 模型 / 配额）与生成请求是一个整体，
-// 但页面只关心「能不能用、按钮叫什么、发一次生成」。这里用工厂 + 依赖注入，
-// 于是 node 里可以不碰 localStorage / fetch 就把请求体、鉴权头、错误分支全测掉。
+// PlannerAI 客户端：站内 TokenHub 代理 + 本机自定义 OpenAI 兼容接口直连（2026-12-28 Phase 1 裁决）
+// - 站内通道：POST /api/v1/ai/plan（Bearer = niuma-token-v1），Key 只在服务器环境变量，日配额按用户计数；
+// - 自定义通道：endpoint / model / key 持久化保存在本机 localStorage['niuma-ai-custom-v1']（团队内互信已授权），
+//   由浏览器直接调用 OpenAI 兼容 /chat/completions，服务端绝不落盘个人 Key；提示词与幻觉过滤共用 src/domain/ai-plan.js。
+// - 默认免费离线规则由 generate.js 的「规则生成」按钮承担，不依赖任何 Key。
 // 契约由 tools/test-plan-ai.mjs 守护。
 
+import { TOKEN_KEY } from '../../shared/auth-session.js';
+import { buildAiPromptBody, parseAiPlanText } from '../../domain/ai-plan.js';
+
 export const AI_MODEL_KEY = 'planner-ai-model';
-export const LEGACY_AI_KEY = 'planner-ai-config';
-export const SITE_PLAN_ENDPOINT = './api/index.php?a=plan';
-export const SITE_POLICY_ENDPOINT = './api/index.php?a=ai_policy';
-// 失败重试上限（不含首次请求）与指数退避基数：1s → 2s，重试共用同一个 idem，服务端据此防双计费
+export const AI_CUSTOM_KEY = 'niuma-ai-custom-v1';
+export const LEGACY_AI_KEY = 'planner-ai-config'; // 旧会话级配置键：读到即一次性迁入本机持久化配置
+export const SITE_PLAN_ENDPOINT = '/api/v1/ai/plan';
+export const SITE_POLICY_ENDPOINT = '/api/v1/ai/policy';
 export const AI_MAX_RETRIES = 2;
 export const AI_RETRY_BASE_MS = 1000;
 
@@ -17,7 +21,6 @@ function newIdem() {
   return `a${Date.now().toString(36)}-${String(uuid).replace(/[^\w-]/g, '').slice(0, 12)}`;
 }
 
-/** localStorage 在隐私模式下会抛错，取不到就退化为内存态（本次会话仍可用）。 */
 function safeStorage() {
   try {
     const s = globalThis.localStorage;
@@ -31,16 +34,6 @@ function safeStorage() {
   }
 }
 
-/**
- * @param {object} [options]
- * @param {Storage|null} [options.storage] 注入点（测试用）
- * @param {Function|null} [options.fetchImpl]
- * @param {(msg: string) => void} [options.toast]
- * @param {boolean} [options.readLegacy] 是否执行旧版配置的一次性清理（默认是）
- * @param {(ms: number) => Promise<void>} [options.sleep] 退避注入点（测试免等待）
- * @param {number} [options.maxRetries]
- * @param {number} [options.retryBaseMs]
- */
 export function createAIClient({
   storage = safeStorage(),
   fetchImpl = typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null,
@@ -54,33 +47,63 @@ export function createAIClient({
     try { return storage ? storage.getItem(k) : null; } catch { return null; }
   };
   const write = (k, v) => {
-    try { if (storage) storage.setItem(k, v); } catch { /* 存不下不影响本次会话 */ }
+    try { if (storage) storage.setItem(k, v); } catch { /* 存不下不影响本次内存态 */ }
   };
   const remove = (k) => {
     try { if (storage) storage.removeItem(k); } catch { /* 同上 */ }
   };
 
-  /** 登录态 token：朋友页或管理页写入，AI 走站内通道时作为 Bearer 使用。 */
-  const siteToken = () => read('friend-token') || read('admin-token') || '';
+  const siteToken = () => read(TOKEN_KEY) || '';
 
-  let session = {}; // 高级设置：仅本次会话生效，不落盘（密钥不进 localStorage）
-  let info = null;  // ?a=ai_policy：配额 / 可选模型 / 是否有个人接入
-  let model = read(AI_MODEL_KEY) || '';
+  let customObj = {};
+  try {
+    const saved = JSON.parse(read(AI_CUSTOM_KEY) || 'null');
+    if (saved && typeof saved === 'object') {
+      customObj = {
+        endpoint: String(saved.endpoint || '').trim(),
+        key: String(saved.key || '').trim(),
+        model: String(saved.model || '').trim(),
+      };
+      if (!customObj.endpoint && !customObj.key && !customObj.model) customObj = {};
+    }
+  } catch { customObj = {}; }
 
-  // 旧版把自定义 Key 存在 localStorage；现在改为会话级，读到就清掉并提示一次。
+  // 旧「仅本次会话」键一次性迁入本机持久化，之后清掉旧键
   if (readLegacy) {
     try {
       const old = JSON.parse(read(LEGACY_AI_KEY) || 'null');
-      if (old && (old.endpoint || old.key || old.model)) {
-        session = { endpoint: old.endpoint, key: old.key, model: old.model };
-        remove(LEGACY_AI_KEY);
-        setTimeout(() => toast('旧版 AI 配置已改为本次会话有效；长期接入请在朋友页「我的 AI 接入」保存'), 800);
+      if (old && typeof old === 'object' && (old.endpoint || old.key || old.model)) {
+        customObj = {
+          endpoint: String(old.endpoint || '').trim(),
+          key: String(old.key || '').trim(),
+          model: String(old.model || '').trim(),
+        };
+        write(AI_CUSTOM_KEY, JSON.stringify(customObj));
+        toast('自定义 AI 配置已迁移为本机持久保存（可在高级设置里清除）');
       }
-    } catch { /* 忽略损坏的旧配置 */ }
+    } catch { /* 损坏旧配置忽略 */ }
+    remove(LEGACY_AI_KEY);
   }
 
+  function persistCustom(next) {
+    const n = next && typeof next === 'object' ? next : {};
+    customObj = {
+      endpoint: String(n.endpoint || '').trim(),
+      key: String(n.key || '').trim(),
+      model: String(n.model || '').trim(),
+    };
+    if (!customObj.endpoint && !customObj.key && !customObj.model) {
+      customObj = {};
+      remove(AI_CUSTOM_KEY);
+    } else {
+      write(AI_CUSTOM_KEY, JSON.stringify(customObj));
+    }
+  }
+
+  let info = null;
+  let model = read(AI_MODEL_KEY) || '';
+
   async function loadInfo() {
-    // 未登录也要能显示额度：ai_policy GET 公开，匿名请求拿到的是 IP 维度剩余次数
     if (!fetchImpl) { info = null; return null; }
     try {
       const token = siteToken();
@@ -89,7 +112,7 @@ export function createAIClient({
       info = r.ok && !j.error ? j : null;
       if (info && Array.isArray(info.models) && info.models.length && !info.models.includes(model)) {
         model = info.models[0];
-        write(AI_MODEL_KEY, model); // 存下来，下次打开表单时下拉框与请求体保持一致
+        write(AI_MODEL_KEY, model);
       }
     } catch {
       info = null;
@@ -97,75 +120,108 @@ export function createAIClient({
     return info;
   }
 
-  /** 统一的额度文案：生成前就告诉用户还剩几次，接近上限标红。 */
   function quotaHint() {
+    if (customObj.endpoint) return { text: '已启用本机自定义接口（不占用站内次数）', warn: false };
     if (!info) return null;
-    if (info.has_custom) return { text: '已接入你自己的 AI（不占用本站次数）', warn: false };
+    if (info.anonymous) return { text: '登录成员可用站内 AI（每日有限额）；也可自定义接口或离线规则', warn: false };
     const q = Number(info.quota);
     const rem = Number(info.remaining_today);
-    const ip = info.ip_limit && Number.isFinite(Number(info.ip_limit.remaining)) ? info.ip_limit : null;
-    const parts = [];
-    if (Number.isFinite(q) && Number.isFinite(rem)) {
-      parts.push(`${info.anonymous ? '今日剩余（按 IP）' : '今日剩余'} ${rem}/${q} 次`);
+    if (!Number.isFinite(q) || !Number.isFinite(rem)) return null;
+    const nearQuota = rem <= Math.max(1, Math.floor(q * 0.2));
+    return { text: `今日剩余 ${rem}/${q} 次`, warn: nearQuota };
+  }
+
+  async function doRequest(url, init, parseFn) {
+    const resp = await fetchImpl(url, init);
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data.error) {
+      const srvMsg = typeof data?.error === 'string' ? data.error : data?.error?.message;
+      const e = new Error(srvMsg || `AI 接口 ${resp.status}`);
+      e.status = resp.status || 500;
+      e.retryable = resp.status >= 500 || resp.status === 408;
+      throw e;
     }
-    if (!info.anonymous && ip) parts.push(`本 IP ${ip.remaining}/${ip.max} 次`);
-    if (!parts.length) return null;
-    const nearQuota = Number.isFinite(q) && Number.isFinite(rem) && rem <= Math.max(1, Math.floor(q * 0.2));
-    const nearIp = !!ip && Number(ip.remaining) <= 1;
-    return { text: parts.join(' · '), warn: nearQuota || nearIp };
+    return parseFn(data);
   }
 
   async function generate(params, context) {
     if (!fetchImpl) throw new Error('当前环境不支持网络请求');
-    const endpoint = session.endpoint || SITE_PLAN_ENDPOINT;
-    const key = session.key || siteToken();
-    const onSite = !session.endpoint;
-    // 同一次生成的所有重试共用 idem：服务端重放已存结果，不再调用模型、不重复计费/计数
-    const idem = onSite ? newIdem() : '';
-    const body = { params, context };
-    const m = session.model || model;
-    if (m) body.model = m;
-    if (idem) body.idem = idem;
+    const isCustom = !!customObj.endpoint;
+    let endpoint;
+    let headers = { 'Content-Type': 'application/json' };
+    let bodyStr;
+    let customBuilt = null;
+
+    if (isCustom) {
+      endpoint = customObj.endpoint;
+      if (!/^https?:\/\//i.test(endpoint)) throw new Error('自定义 Endpoint 必须是 http(s):// 开头的完整地址');
+      if (customObj.key) headers.Authorization = `Bearer ${customObj.key}`;
+      customBuilt = buildAiPromptBody({
+        params, context, model: customObj.model || model || '', defaultModel: customObj.model || model || 'deepseek-v4-pro',
+      });
+      bodyStr = JSON.stringify(customBuilt.payload);
+    } else {
+      const tok = siteToken();
+      if (!tok) {
+        const e = new Error('请先登录后再使用站内 AI（也可配置自定义接口或改用离线规则）');
+        e.retryable = false;
+        throw e;
+      }
+      endpoint = SITE_PLAN_ENDPOINT;
+      headers.Authorization = `Bearer ${tok}`;
+      const body = { params, context, idem: newIdem() };
+      if (model) body.model = model;
+      bodyStr = JSON.stringify(body);
+    }
+
     let lastErr = null;
     let attempts = 0;
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       attempts++;
       try {
-        const resp = await fetchImpl(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-          body: JSON.stringify(body),
+        return await doRequest(endpoint, { method: 'POST', headers, body: bodyStr }, (data) => {
+          let plan;
+          let respModel = data.model || '';
+          if (isCustom) {
+            const content = data.choices?.[0]?.message?.content;
+            const parsed = parseAiPlanText(content, {
+              candidateNames: customBuilt.meta.candidateNames,
+              maxDays: customBuilt.meta.days,
+              city: customBuilt.meta.city,
+            });
+            if (parsed.error) {
+              const e = new Error(`AI 返回格式不符：${parsed.error}`);
+              e.retryable = false;
+              e.status = 422;
+              throw e;
+            }
+            plan = parsed.plan;
+            respModel = respModel || customObj.model || model || '';
+          } else {
+            plan = data.plan || data;
+            if (!plan || !Array.isArray(plan.days)) {
+              const e = new Error('AI 返回格式不符');
+              e.retryable = false;
+              e.status = 422;
+              throw e;
+            }
+          }
+          if (!isCustom && typeof data.remaining === 'number' && info) info.remaining_today = data.remaining;
+          return {
+            ...plan,
+            id: `p${Date.now().toString(36)}`,
+            name: plan.name || `${params.city}行程`,
+            city: params.city,
+            date: params.date,
+            source: 'ai',
+            channel: isCustom ? 'custom' : 'site',
+            model: respModel,
+            createdAt: Date.now(),
+          };
         });
-        const data = await resp.json().catch(() => ({}));
-        if (!resp.ok) {
-          const e = new Error(data.error || `AI 接口 ${resp.status}`);
-          e.status = resp.status;
-          // 只有网络错误与 5xx/408 值得重试；429（配额/并发）与 4xx 立即失败，避免白烧次数
-          e.retryable = resp.status >= 500 || resp.status === 408;
-          throw e;
-        }
-        const plan = data.plan || data;
-        if (!plan || !Array.isArray(plan.days)) {
-          const e = new Error('AI 返回格式不符');
-          e.retryable = false;
-          throw e;
-        }
-        if (typeof data.remaining === 'number' && info) info.remaining_today = data.remaining;
-        if (data.ip_limit && info) info.ip_limit = data.ip_limit;
-        return {
-          ...plan,
-          id: `p${Date.now().toString(36)}`,
-          name: plan.name || `${params.city}行程`,
-          city: params.city,
-          date: params.date,
-          source: 'ai',
-          channel: session.endpoint ? 'custom' : 'site',
-          model: data.model || m || '',
-          createdAt: Date.now(),
-        };
       } catch (e) {
         lastErr = e;
-        const retryable = e && e.retryable !== undefined ? e.retryable : (e && e.status === undefined);
+        const retryable = e && e.retryable !== undefined ? e.retryable : (!e || e.status === undefined);
         if (!retryable || attempt >= maxRetries) break;
         await sleep(retryBaseMs * Math.pow(2, attempt));
       }
@@ -177,24 +233,26 @@ export function createAIClient({
 
   return {
     siteToken,
-    get session() { return session; },
-    set session(next) { session = next && typeof next === 'object' ? next : {}; },
+    get custom() { return { ...customObj }; },
+    set custom(next) { persistCustom(next); },
+    // 兼容旧调用方对 session 属性的读写（现在持久化到本机 localStorage）
+    get session() { return { ...customObj }; },
+    set session(next) { persistCustom(next); },
+    clearCustom() { persistCustom({}); },
     get info() { return info; },
     get model() { return model; },
     setModel(next) {
       model = next || '';
       write(AI_MODEL_KEY, model);
     },
-    /** 站内通道可用，或本次会话已配置自定义 endpoint。 */
-    get ready() { return !!siteToken() || !!session.endpoint; },
+    get ready() { return !!siteToken() || !!customObj.endpoint; },
     loadInfo,
     generate,
     quotaHint,
-    /** 生成按钮文案：把「为什么点不了」直接写在按钮上，而不是失败后才解释。 */
     buttonLabel() {
-      if (session.endpoint) return '✨ AI 生成（自定义接口）';
+      if (customObj.endpoint) return '✨ AI 生成（自定义接口）';
       if (!siteToken()) return '✨ AI 生成（需登录）';
-      if (info && !info.has_custom && !info.site_enabled) return '✨ AI 生成（站内通道停用）';
+      if (info && info.site_enabled === false) return '✨ AI 生成（站内通道停用）';
       return '✨ AI 生成';
     },
   };

@@ -20,6 +20,10 @@ export const PasswordChangeBodySchema = z.object({
   newPassword: PasswordSchema,
 });
 
+export const ProfilePatchBodySchema = z.object({
+  display: z.string().trim().min(1, '昵称不能为空').max(40, '昵称最长 40 字'),
+});
+
 export const UserCreateBodySchema = z.object({
   username: UsernameSchema,
   password: PasswordSchema,

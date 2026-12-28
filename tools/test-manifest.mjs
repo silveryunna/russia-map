@@ -3,6 +3,7 @@
 // kind: 'report' = 只读报告（npm run report，不阻塞 npm test）。
 // check-ci-parity / check-doc-facts / audit-snapshot 全部从这里取数，不再解析 package.json 字符串。
 export const MANIFEST = [
+  { cmd: ["tools/test-client-http.mjs"] },
   { cmd: ["tools/test-ai-plan-domain.mjs"] },
   { cmd: ["tools/test-server-auth-users.mjs"] },
   { cmd: ["tools/test-server-posts-visibility.mjs"] },
@@ -13,7 +14,6 @@ export const MANIFEST = [
   { cmd: ["tools/test-plan-format.mjs"] },
   { cmd: ["tools/test-plan-io.mjs"] },
   { cmd: ["tools/test-storage-health.mjs"] },
-  { cmd: ["tools/test-ai-key-status.mjs"] },
   { cmd: ["tools/test-plan-ai.mjs"] },
   { cmd: ["tools/test-trip-schema.mjs"] },
   { cmd: ["tools/test-trip-migrate.mjs"] },
@@ -53,7 +53,6 @@ export const MANIFEST = [
   { cmd: ["tools/gen-sitemap.mjs","--check"] },
   { cmd: ["tools/test-plan-generate.mjs"] },
   { cmd: ["tools/test-plan-list.mjs"] },
-  { cmd: ["tools/test-api-contract.mjs"] },
   { cmd: ["tools/check-asset-budget.mjs"] },
   { cmd: ["tools/audit-snapshot.mjs"], kind: 'report' },
   { cmd: ["tools/check-artifact-refs.mjs"] },

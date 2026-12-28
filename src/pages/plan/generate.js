@@ -55,15 +55,15 @@ export function renderCreateForm(ctx) {
       <label>AI 模型
         <select id="pl-model">${ai.info.models.map(m => `<option ${m === ai.model ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
       </label>` : ''}
-      <button class="pl-ai-toggle" id="pl-ai-cfg">高级：自定义接口${ai.session.endpoint ? '（本次会话已启用 ✓）' : ''}</button>
+      <button class="pl-ai-toggle" id="pl-ai-cfg">高级：自定义接口${ai.custom.endpoint ? '（本机已存并启用 ✓）' : ''}</button>
       ${view.showAI ? `
       <div class="pl-ai-box">
-        <label>Endpoint（https）<input id="ai-endpoint" placeholder="https://api.example.com/v1/chat/completions" value="${esc(ai.session.endpoint || '')}"></label>
-        <label>API Key（可选）<input id="ai-key" type="password" placeholder="sk-..." value="${esc(ai.session.key || '')}"></label>
-        <label>模型名（可选）<input id="ai-model" placeholder="deepseek-v4-pro ..." value="${esc(ai.session.model || '')}"></label>
-        <div class="pl-ai-note">仅本次会话有效，密钥不再存入浏览器。长期接入请到 <a href="./friend.html">朋友页</a> 登录后在「我的 AI 接入」保存（随账号存放于服务器）。</div>
-        <button class="pl-btn small" id="ai-save">本次会话生效</button>
-        <button class="pl-btn small" id="ai-clear">清除覆盖</button>
+        <label>Endpoint（OpenAI 兼容 /chat/completions）<input id="ai-endpoint" placeholder="https://api.example.com/v1/chat/completions" value="${esc(ai.custom.endpoint || '')}"></label>
+        <label>API Key（可选）<input id="ai-key" type="password" autocomplete="new-password" placeholder="sk-..." value="${esc(ai.custom.key || '')}"></label>
+        <label>模型名（可选）<input id="ai-model" placeholder="deepseek-v4-pro ..." value="${esc(ai.custom.model || '')}"></label>
+        <div class="pl-ai-note">配置保存在<b>本机浏览器 localStorage</b>，由浏览器直连你的接口（不上传本站服务器），不消耗站内次数。清除本机 Key 或换设备后需重填；也可到 <a href="./account.html">我的页面</a> 登录使用站内 AI。</div>
+        <button class="pl-btn small primary" id="ai-save">保存到本机并启用</button>
+        <button class="pl-btn small danger" id="ai-clear">清除本机已存 Key</button>
       </div>` : ''}
     </div>`;
 
@@ -83,16 +83,18 @@ export function renderCreateForm(ctx) {
   document.getElementById('pl-ai-cfg').onclick = () => { view.showAI = !view.showAI; render(); };
   const saveAI = document.getElementById('ai-save');
   if (saveAI) saveAI.onclick = () => {
-    ai.session = {
-      endpoint: document.getElementById('ai-endpoint').value.trim(),
+    const endpoint = document.getElementById('ai-endpoint').value.trim();
+    if (endpoint && !/^https?:\/\//i.test(endpoint)) return toast('Endpoint 需以 https:// 开头');
+    ai.custom = {
+      endpoint,
       key: document.getElementById('ai-key').value.trim(),
       model: document.getElementById('ai-model').value.trim(),
     };
-    toast(ai.session.endpoint ? '自定义接口已启用（本次会话）' : '已保存');
+    toast(endpoint ? '已保存到本机并启用自定义接口' : '已清空自定义配置，回到站内/离线规则');
     render();
   };
   const clearAI = document.getElementById('ai-clear');
-  if (clearAI) clearAI.onclick = () => { ai.session = {}; toast('已清除自定义覆盖'); render(); };
+  if (clearAI) clearAI.onclick = () => { ai.clearCustom(); toast('已清除本机已存 Key 与自定义配置'); render(); };
   document.getElementById('pl-gen-rule').onclick = () => runGenerate(ctx, 'rule');
   document.getElementById('pl-gen-ai').onclick = () => runGenerate(ctx, 'ai');
   const retry = document.getElementById('ai-retry');

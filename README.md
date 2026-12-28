@@ -14,24 +14,26 @@
 - 📷 **相册**（`album.html`）：旅行照片（内容筹备中）
 - 🤖 **行程计划**（`plan.html`）：规则引擎离线生成 / AI 生成，生成后逐日编辑（加点位、排序、改期、撤销），数据存在本机 IndexedDB，可导出 JSON 备份与 Markdown
 - 📍 **今日执行**（`today.html`）：行中看当前/下一项、缓冲倒计时、完成/跳过/到达打卡、核验清单、变更日志与离线包导出，飞行模式可用
-- 👥 **朋友投稿 / 协作管理**（`friend.html` / `account.html`）：朋友可提交点位与笔记，管理员审核
+- 💬 **心得与笔记**（`friend.html`）：伙伴发布点位心得与 Markdown 笔记，即发即见；可见性只有公开（游客也能看）与私人（仅本人可读，管理员也不读正文）两级
+- 👤 **我的与成员**（`account.html`）：登录、改昵称/改密、本机自定义 AI 设置；管理员可开通/停用/重置密码/删除小团队成员
 
 ## 技术栈
 
 - 前端：原生 ES Module + Leaflet，PWA（Service Worker 离线缓存），无框架
-- 后端：`api/` 一个 PHP + SQLite 小 API（投稿、审核、AI 代理、用量台账）
+- 后端：Node 22 LTS + Fastify + 内置 `node:sqlite`（`/api/v1/`，systemd `niuma-api` 服务；密码 scrypt、token 只存 sha256）。旧 `api/` PHP 已冻结在服务器旧目录，仅供回滚旧版时过渡兜底，不进新站点 `public/`
 - 数据：`data/*.json` 是唯一事实来源，"数据即代码"——每次改动必须过校验器
-- 部署：腾讯云 VPS（nginx + PHP API；`npm run publish` 经 SSH 直推 VPS 的 post-receive 即时上线并核验版本）+ GitHub 镜像备份
+- 部署：腾讯云 VPS（nginx + systemd Node 后端；`npm run publish` 经 SSH 直推 VPS bare 仓触发 post-receive，单软链原子切换前后端并双健康自检，失败自动回滚）+ GitHub 镜像备份
 
 ## 仓库结构速览
 
 ```
 index/map/list/notes/album/plan/today/friend/account/admin .html   十个页面（构建产物，源头在 src/）
-src/               页面源码与共享模块（Vite 构建入口，改这里）
+src/               页面源码（pages/ 组装、modules/ 客户端模块、shared/ 浏览器适配、domain/ 前后端共用纯函数与契约）
+server/            Node/Fastify 后端源码（/api/v1，npm 依赖仅 fastify + zod 纯 JS）
 assets/            前端 JS/CSS（hash 命名的构建产物，禁止手改）
 data/              points/routes/ratings 等 JSON 数据（622 点位）
-api/               PHP+SQLite 后端
-tools/             check-data / mutation-test / 各类单测 / deploy-check / site-monitor 等
+api/               冻结的旧 PHP 源码（不再装进新站点 public/，仅服务器冻结目录做过渡期回滚兜底）
+tools/             test-manifest + run-tests 并行测试执行器 / 真实路由测试 / check-data / deploy-check 等
 docs 三件套：      README(本文件) → 给人看；AGENTS.md / MAINTENANCE.md → 给 AI 助手看
 REMOTE-DEV.md      NAS/隧道远程开发接入指南
 ```
@@ -43,10 +45,13 @@ npm ci
 npm run dev        # Vite dev server（root=src/）
 ```
 
-`vite.config.js` 里的 `devRepoAssets` 插件会把仓库根的 `data/`、`content/`、`photos/` 与白名单根文件映射到站点根，所以页面里的 `./data/points.json` 在开发态可用；`/api/*` 默认返回"开发态未接入 PHP 后端"的 JSON（页面会降级到规则引擎），要连真实后端就：
+`vite.config.js` 里的 `devRepoAssets` 插件会把仓库根的 `data/`、`content/`、`photos/` 与白名单根文件映射到站点根，所以页面里的 `./data/points.json` 在开发态可用；`npm test` 由 `tools/test-manifest.mjs` 单一清单驱动并行执行。要连本地 Node `/api/v1` 后端（需 Node ≥22.13）：
 
 ```bash
-DEV_API=http://127.0.0.1:8080 npm run dev
+npm install --prefix server          # 首次安装后端纯 JS 依赖（fastify、zod）
+APP_DB_PATH=/tmp/niuma-dev.db ADMIN_INITIAL_PASSWORD=DevAdmin12345 node server/index.js   # 监听 127.0.0.1:8787
+# 另开一个终端：
+DEV_API=http://127.0.0.1:8787 npm run dev
 ```
 
 本地 `npm run dev` 与 `python -m http.server` 都**看不到天地图底图**（`/tdt/` 是服务器上的 nginx 反代），属预期行为。
@@ -54,7 +59,8 @@ DEV_API=http://127.0.0.1:8080 npm run dev
 ## 质量门
 
 ```bash
-npm test           # 规则引擎 + 计划存储 + Trip 契约/迁移/存储 + SW 缓存策略 + 坐标变换 + 文档事实
+npm test           # manifest 全部质量门（含后端真实路由测试、Trip/规则引擎、SW 策略、文档与 CI 一致性）
+npm run report     # 只读报告项（证据覆盖率、审计快照）
 node tools/check-data.mjs ./data
 node tools/mutation-test.mjs     # 校验器变异测试（40 个变异须全捕获）
 node tools/check-doc-facts.mjs   # README/AGENTS 里的数字是否与代码一致
@@ -101,7 +107,7 @@ node tools/deploy-check.mjs data/          # 提交/部署前防覆盖检查
 
 | 范围 | 许可证 | 说明 |
 |---|---|---|
-| 代码（`src/` `tools/` `api/` 等，不含 `data/`、`content/`） | [MIT](LICENSE) | 可自由使用、修改、分发，保留版权声明 |
+| 代码（`src/` `server/` `tools/` 等，不含 `data/`、`content/`） | [MIT](LICENSE) | 可自由使用、修改、分发，保留版权声明 |
 | 数据（`data/`：点位 / 动线 / 评分 / 交通矩阵 / 事实） | [CC BY-NC-SA 4.0](LICENSE-DATA) | 署名 + 非商业 + 相同方式共享；商业使用需单独授权 |
 | 文字内容（`content/`：笔记与手册） | [CC BY 4.0](LICENSE-CONTENT) | 署名即可转载，含商业用途 |
 | 照片（`photos/`） | 归上传者所有 | 未经上传者同意不得转载；侵权可联系下架 |
