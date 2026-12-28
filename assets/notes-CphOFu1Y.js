@@ -1,14 +1,14 @@
-import{t as e}from"./sw-register-slL7fN2v.js";import{a as t,r as n}from"./checkin-CXOSYQp4.js";import{t as r}from"./local-date-DMb6oAfl.js";import{t as i}from"./repository-J-vaQOLh.js";import{n as a,t as o}from"./degraded-banner-DEOLr7E-.js";import{t as s}from"./data-safety-B_kegElk.js";import{t as c}from"./markdown-DRaKq2fB.js";var l=document.getElementById(`notes-app`),u=e=>String(e??``).replace(/[&<>"']/g,e=>({"&":`&amp;`,"<":`&lt;`,">":`&gt;`,'"':`&quot;`,"'":`&#39;`})[e]),d=e=>({莫斯科:`俄罗斯`,"莫斯科州/近郊":`俄罗斯`,圣彼得堡:`俄罗斯`,叶卡捷琳堡:`俄罗斯`,阿拉木图:`哈萨克斯坦`,哈尔滨:`中国`,伊宁:`中国`,三亚:`中国`})[e]||`其他`,f={中国:0,俄罗斯:1,哈萨克斯坦:2,其他:3},p={中国:`🇨🇳`,俄罗斯:`🇷🇺`,哈萨克斯坦:`🇰🇿`,其他:`🌍`},m=[],h={cities:[],cityColors:{}},g=[],_=null,v={},y=new Set,b=``,x=null,S=null,C=()=>m.filter(e=>!e.pending),w=e=>n(v,e);function T(e){let t=2*Math.PI*34;return`<svg viewBox="0 0 84 84" class="ring">
+import{t as e}from"./sw-register-slL7fN2v.js";import{t}from"./local-date-DMb6oAfl.js";import{i as n,r,t as i}from"./repository-Co7bCpYc.js";import{n as a,t as o}from"./degraded-banner-DEOLr7E-.js";import{t as s}from"./data-safety-D1SMmvJh.js";import{t as c}from"./markdown-DRaKq2fB.js";var l=document.getElementById(`notes-app`),u=e=>String(e??``).replace(/[&<>"']/g,e=>({"&":`&amp;`,"<":`&lt;`,">":`&gt;`,'"':`&quot;`,"'":`&#39;`})[e]),d=e=>({莫斯科:`俄罗斯`,"莫斯科州/近郊":`俄罗斯`,圣彼得堡:`俄罗斯`,叶卡捷琳堡:`俄罗斯`,阿拉木图:`哈萨克斯坦`,哈尔滨:`中国`,伊宁:`中国`,三亚:`中国`})[e]||`其他`,f={中国:0,俄罗斯:1,哈萨克斯坦:2,其他:3},p={中国:`🇨🇳`,俄罗斯:`🇷🇺`,哈萨克斯坦:`🇰🇿`,其他:`🌍`},m=[],h={cities:[],cityColors:{}},g=[],_=null,v={},y=new Set,b=``,x=null,S=null,C=()=>m.filter(e=>!e.pending),w=e=>r(v,e);function T(e){let t=2*Math.PI*34;return`<svg viewBox="0 0 84 84" class="ring">
     <circle cx="42" cy="42" r="34" class="ring-bg"/>
     <circle cx="42" cy="42" r="34" class="ring-fg" stroke-dasharray="${(e*t).toFixed(1)} ${t.toFixed(1)}"/>
     <text x="42" y="40" class="ring-num">${Math.round(e*100)}%</text>
     <text x="42" y="54" class="ring-lbl">完成度</text>
-  </svg>`}function E(){let e=C(),n=e.filter(e=>w(e.id)),r=m.length-e.length,i=t(v),a={};for(let t of e){let e=d(t.city);a[e]=a[e]||{total:0,done:0},a[e].total++,w(t.id)&&a[e].done++}let o=Object.keys(a).sort((e,t)=>f[e]-f[t]);return`<section class="dash card">
+  </svg>`}function E(){let e=C(),t=e.filter(e=>w(e.id)),r=m.length-e.length,i=n(v),a={};for(let t of e){let e=d(t.city);a[e]=a[e]||{total:0,done:0},a[e].total++,w(t.id)&&a[e].done++}let o=Object.keys(a).sort((e,t)=>f[e]-f[t]);return`<section class="dash card">
     <div class="dash-top">
-      ${T(e.length?n.length/e.length:0)}
+      ${T(e.length?t.length/e.length:0)}
       <div class="dash-nums">
         <div class="dn-row"><b>${e.length}</b><span>点位</span></div>
-        <div class="dn-row"><b class="dn-done">${n.length}</b><span>已打卡</span></div>
+        <div class="dn-row"><b class="dn-done">${t.length}</b><span>已打卡</span></div>
         <div class="dn-row"><b>${i}</b><span>累计次数</span></div>
         <div class="dn-row"><b>${r}</b><span>待核</span></div>
       </div>
@@ -23,23 +23,23 @@ import{t as e}from"./sw-register-slL7fN2v.js";import{a as t,r as n}from"./checki
           <span class="dc-num">${r}/${n.length}</span>
         </div>`}).join(``)}
     </div>
-  </section>`}function D(){let e=C().filter(e=>!b||e.name.toLowerCase().includes(b)||(e.name_en||``).toLowerCase().includes(b)||e.type.includes(b)),t=new Map;for(let n of e)t.has(n.city)||t.set(n.city,[]),t.get(n.city).push(n);let n=[...t.keys()].sort((e,t)=>{let n=f[d(e)],r=f[d(t)];return n===r?h.cities.indexOf(e)-h.cities.indexOf(t):n-r}),i=`<section class="card">
+  </section>`}function D(){let e=C().filter(e=>!b||e.name.toLowerCase().includes(b)||(e.name_en||``).toLowerCase().includes(b)||e.type.includes(b)),n=new Map;for(let t of e)n.has(t.city)||n.set(t.city,[]),n.get(t.city).push(t);let r=[...n.keys()].sort((e,t)=>{let n=f[d(e)],r=f[d(t)];return n===r?h.cities.indexOf(e)-h.cities.indexOf(t):n-r}),i=`<section class="card">
     <div class="card-head"><h2>📍 打卡清单</h2>
       <input id="cl-search" class="cl-search" type="text" placeholder="筛选点位…" value="${u(b)}">
-    </div>`;e.length||(i+=`<div class="empty">无匹配点位</div>`);for(let e of n){let n=t.get(e),a=n.filter(e=>w(e.id)).length,o=h.cityColors[e]||`#546E7A`,s=e,c=y.has(s);if(i+=`<div class="cl-city" data-toggle="${u(s)}">
+    </div>`;e.length||(i+=`<div class="empty">无匹配点位</div>`);for(let e of r){let r=n.get(e),a=r.filter(e=>w(e.id)).length,o=h.cityColors[e]||`#546E7A`,s=e,c=y.has(s);if(i+=`<div class="cl-city" data-toggle="${u(s)}">
       <span class="cl-arrow">${c?`▶`:`▼`}</span>
       <span class="cl-dot" style="background:${o}"></span>
       <span class="cl-name">${u(d(e))} · ${u(e)}</span>
-      <span class="cl-count">${a}/${n.length}</span>
-    </div>`,!c)for(let e of n){let t=w(e.id),n=v[e.id]||{},a=t?[n.last,n.n>1?`第 ${n.n} 次`:``,n.note].filter(Boolean).join(` · `):``;i+=`<label class="cl-row${t?` done`:``}">
-        <input type="checkbox" data-check="${u(e.id)}" ${t?`checked`:``} style="accent-color:${o}">
+      <span class="cl-count">${a}/${r.length}</span>
+    </div>`,!c)for(let e of r){let n=w(e.id),r=v[e.id]||{},a=n?[r.last,r.n>1?`第 ${r.n} 次`:``,r.note].filter(Boolean).join(` · `):``;i+=`<label class="cl-row${n?` done`:``}">
+        <input type="checkbox" data-check="${u(e.id)}" ${n?`checked`:``} style="accent-color:${o}">
         <span class="cl-pname">${u(e.name)}${a?`<span class="cl-ckinfo">${u(a)}</span>`:``}</span>
         <span class="cl-ptype">${u(e.type)}</span>
-        ${t?`<button class="cl-edit" data-edit="${u(e.id)}" title="记录日期 / 次数 / 感想">✎</button>`:``}
+        ${n?`<button class="cl-edit" data-edit="${u(e.id)}" title="记录日期 / 次数 / 感想">✎</button>`:``}
       </label>`,S===e.id&&(i+=`<div class="cl-editor" data-editor="${u(e.id)}">
-        <label>日期 <input type="date" data-f="last" value="${u(n.last||r())}"></label>
-        <label>第几次 <input type="number" data-f="n" min="1" max="99" value="${n.n||1}"></label>
-        <label>一句话感想 <input type="text" data-f="note" maxlength="100" placeholder="如：夕阳下的红场" value="${u(n.note||``)}"></label>
+        <label>日期 <input type="date" data-f="last" value="${u(r.last||t())}"></label>
+        <label>第几次 <input type="number" data-f="n" min="1" max="99" value="${r.n||1}"></label>
+        <label>一句话感想 <input type="text" data-f="note" maxlength="100" placeholder="如：夕阳下的红场" value="${u(r.note||``)}"></label>
         <div class="cl-editor-ops">
           <button class="cl-save" data-save="${u(e.id)}">保存</button>
           <button class="cl-cancel" data-cancel>取消</button>
