@@ -1,0 +1,14 @@
+{
+  "name": "niuma-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "牛马旅行 Node/Fastify API（node:sqlite + 纯 JS 依赖）",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "fastify": "^5.12.10",
+    "zod": "^4.6.7"
+  }
+}

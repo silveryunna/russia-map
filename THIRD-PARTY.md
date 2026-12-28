@@ -29,6 +29,8 @@
 | `leaflet.locatecontrol` | 定位控件 | 见 npm 包声明 |
 | `leaflet.markercluster` | 点位聚合 | 见 npm 包声明 |
 | `marked` | Markdown 渲染 | MIT |
+| `zod` | 前后端共享请求/响应契约校验 | MIT |
+| `fastify` | Node 服务端 HTTP 框架（`/api/v1`，纯 JS，传递依赖全为 MIT/ISC/BSD-3-Clause，已实测无原生 `.node` 二进制） | MIT |
 | `vite`（dev） | 构建 | MIT |
 
 许可证以各包 `package.json` / `LICENSE` 为准；升级依赖时若许可证变化，需回到本表更新。

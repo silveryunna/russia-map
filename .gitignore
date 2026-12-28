@@ -16,3 +16,6 @@ design-previews/
 *.xlsx
 *.xls
 *.numbers
+
+# 本地直接运行 server 时的默认 sqlite 目录
+server/data/
