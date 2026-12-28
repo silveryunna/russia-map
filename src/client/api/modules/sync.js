@@ -1,6 +1,6 @@
 // 客户端同步 API 封装（只依赖 http.js 与 domain 契约常量）
 import { apiFetch } from '../../../shared/http.js';
-import { SYNC_SCHEMA_VERSION } from '../../../domain/contracts/sync.js';
+import { SYNC_SCHEMA_VERSION } from '../../../domain/sync-constants.js';
 
 export function createSyncApi({ fetchImpl, token } = {}) {
   const opt = {

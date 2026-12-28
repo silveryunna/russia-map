@@ -10,7 +10,7 @@ import {
   createOutboxQueue, pickNextBatch, nextBackoffMs, newMutationId, entityKeyOf,
   MAX_OUTBOX_ATTEMPTS, OUTBOX_BACKOFF_BASE_MS, OUTBOX_BACKOFF_CAP_MS,
 } from './outbox.js';
-import { SYNC_SCHEMA_VERSION } from '../../domain/contracts/sync.js';
+import { SYNC_SCHEMA_VERSION } from '../../domain/sync-constants.js';
 import { createSyncApi } from '../api/modules/sync.js';
 import { createPostsApi } from '../api/modules/posts.js';
 

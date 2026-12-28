@@ -4,7 +4,8 @@
 import { z } from 'zod';
 import { RatingSchema, VisibilitySchema } from './api.js';
 
-export const SYNC_SCHEMA_VERSION = 1; // 服务端当前支持的同步 schema 版本（客户端高于此版本即 409 schema-mismatch）
+import { SYNC_SCHEMA_VERSION } from '../sync-constants.js';
+export { SYNC_SCHEMA_VERSION };
 
 const EntityIdSchema = z.string().min(1).max(80).refine((s) => !/[\s"'<>\\]/.test(s), 'id 含非法字符');
 const MutationIdSchema = z.string().min(8).max(80).refine((s) => /^[\w-]+$/.test(s), 'mutationId 格式不合法');

@@ -6,7 +6,7 @@
 //  - 网络超时重发沿用原 mutationId（服务端幂等回放防双写）；
 //  - 每条携带 clientSchemaVersion，服务端高版本闸 409 schema-mismatch 时转 blocked 不硬写。
 
-import { SYNC_SCHEMA_VERSION } from '../../domain/contracts/sync.js';
+import { SYNC_SCHEMA_VERSION } from '../../domain/sync-constants.js';
 
 export const MAX_OUTBOX_ATTEMPTS = 8;
 export const OUTBOX_BACKOFF_BASE_MS = 30_000; // 30s 起步
