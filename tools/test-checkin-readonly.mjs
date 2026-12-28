@@ -1,24 +1,59 @@
 #!/usr/bin/env node
-// 打卡模块只读门：src/modules/checkin.js 只允许导出读 API。
-// 背景：打卡事实源已迁到 IndexedDB（travel-trips.visits），travel-checkin-v2 只是派生缓存。
-// 旧写函数（toggleCheckin / updateCheckin / saveCheckins）实测零调用，但留着就等于
-// "第二可写事实源"随时可复活——HANDOFF 至今仍称打卡只写 localStorage，照着接一次就中招。
-import * as mod from '../src/modules/checkin.js';
+// 旧 localStorage 多轨封禁守卫（Phase 2 起替代旧「checkin.js 只读」门）：
+// 1) 孤儿/退役模块文件必须不存在（modules/checkin.js、pages/plan/store.js、storage-persist.js、ai-key-status 等）；
+// 2) 全 src/ 除 legacy-import.js 外，任何文件都不得出现 'travel-checkin-v2' / 'travel-plans-v1' 字面量（防第二轨复活）；
+// 3) 全 src/ 任何文件都不允许向这两个键 setItem（legacy-import 也只删不写）；
+// 4) 页面/模块层不得再出现 api/index.php。
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { resolve, dirname, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const WRITE_API = ['toggleCheckin', 'updateCheckin', 'saveCheckins'];
-const READ_API = ['loadCheckins', 'hasCheckin', 'totalVisits', 'CHECKIN_KEY', 'LEGACY_CHECKIN_KEY'];
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-const resurrected = WRITE_API.filter((k) => k in mod);
-const lost = READ_API.filter((k) => !(k in mod));
+const GONE_FILES = [
+  'src/modules/checkin.js',
+  'src/pages/plan/store.js',
+  'src/shared/storage-persist.js',
+  'src/shared/ai-key-status.js',
+  'src/shared/report.js',
+  'src/modules/ai-models.js',
+];
 
-if (resurrected.length) {
-  console.error(`❌ checkin.js 又导出了写函数：${resurrected.join(', ')}`);
-  console.error('   写入必须走 src/pages/visits/repository.js（IndexedDB 是唯一事实源）');
-  process.exit(1);
+let bad = 0;
+for (const f of GONE_FILES) {
+  if (existsSync(resolve(root, f))) { console.error(`❌ 退役模块仍存在：${f}`); bad++; }
 }
-if (lost.length) {
-  console.error(`❌ checkin.js 缺少只读导出：${lost.join(', ')}`);
-  process.exit(1);
+if (!bad) console.log(`✅ ${GONE_FILES.length} 个退役模块文件均已移除`);
+
+function walk(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = resolve(dir, e.name);
+    return e.isDirectory() ? walk(p) : (e.name.endsWith('.js') ? [p] : []);
+  });
+}
+const allSrc = walk(resolve(root, 'src'));
+const LEGACY_KEY_RE = /(?:getItem|setItem|removeItem)\(\s*['"]travel-(?:checkin|plans)-v\d/;
+const offenders = [];
+const writers = [];
+const phpRefs = [];
+
+for (const file of allSrc) {
+  const rel = relative(root, file).replace(/\\/g, '/');
+  const src = readFileSync(file, 'utf8');
+  const isLegacyImporter = rel.endsWith('src/client/storage/legacy-import.js');
+  if (!isLegacyImporter && LEGACY_KEY_RE.test(src)) offenders.push(rel);
+  if (/\.setItem\(\s*['"]travel-(?:checkin|plans)-/.test(src)) writers.push(rel);
+  if (rel.startsWith('src/pages/') || rel.startsWith('src/modules/')) {
+    if (src.includes('api/index.php')) phpRefs.push(rel);
+  }
 }
 
-console.log(`打卡模块只读门通过（导出 ${Object.keys(mod).length} 个，无写函数）`);
+if (offenders.length) console.error('❌ 非 legacy-import 文件引用旧 localStorage 键：', offenders);
+else console.log('✅ 除 legacy-import.js 外无任何 src 文件引用 travel-checkin-v2 / travel-plans-v1');
+if (writers.length) console.error('❌ 发现向旧 localStorage 键写入的代码：', writers);
+else console.log('✅ 无任何向旧 localStorage 键 setItem 的代码');
+if (phpRefs.length) console.error('❌ 页面仍调用 PHP api/index.php：', phpRefs);
+else console.log('✅ 页面层零 PHP api/index.php 引用');
+
+if (bad || offenders.length || writers.length || phpRefs.length) process.exit(1);
+console.log('\n单一存储与单一 API 轨守卫通过');

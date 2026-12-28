@@ -3,7 +3,7 @@ import './notes2.css';
 // 旅行笔记 v2：足迹仪表盘 + 打卡清单 + 笔记（打卡状态 v2：次数/日期/感想）
 
 import { renderMarkdown } from '../domain/markdown.js';
-import { hasCheckin, totalVisits } from '../modules/checkin.js';
+import { hasCheckin, totalVisits } from '../domain/trip/visit-projection.js';
 import { openVisitRepository } from './visits/repository.js';
 import { showDegradedBanner } from '../shared/degraded-banner.js';
 import { initDataSafety } from '../shared/data-safety.js';

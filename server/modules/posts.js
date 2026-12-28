@@ -92,7 +92,16 @@ export function registerPostRoutes(app, { db }) {
     if (!requireUser(req, reply)) return;
     const body = parseZod(PostCreateBodySchema, req.body, reply);
     if (!body) return;
-    const id = randomUUID();
+    const id = body.id || randomUUID();
+    const existing = db.prepare('SELECT * FROM posts WHERE id = ?').get(id);
+    if (existing) {
+      // 客户端 UUID 主键幂等：同一作者重发同 id（弱网/Outbox 重试）直接返回已存在帖子，不重复建帖
+      if (existing.owner_id === req.user.id) {
+        const row = db.prepare(`${SELECT_BASE} WHERE p.id = ?`).get(id);
+        return { post: toDto(row, req.user), duplicate: true };
+      }
+      return reply.code(409).send({ error: '帖子 id 冲突，请重试' });
+    }
     const now = new Date().toISOString();
     db.prepare(`
       INSERT INTO posts(id, owner_id, kind, visibility, title, body, point_id, rating_json, tags_json, created_at, updated_at)

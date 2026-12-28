@@ -83,15 +83,15 @@ function memStorage(init = {}) {
 
 // 3) 架构守卫
 {
-  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+  const walk = (dir) => (!existsSync(dir) ? [] : readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const p = resolve(dir, e.name);
     return e.isDirectory() ? walk(p) : (e.name.endsWith('.js') ? [p] : []);
-  });
+  }));
   const uiFiles = [...walk(resolve(root, 'src/pages')), ...walk(resolve(root, 'src/modules'))];
   const phpRefs = uiFiles.filter((f) => readFileSync(f, 'utf8').includes('api/index.php'));
   assert.deepEqual(phpRefs, [], `页面/模块层不得再直连 PHP api/index.php：${phpRefs.join(', ')}`);
 
-  for (const orphan of ['src/shared/report.js', 'src/shared/ai-key-status.js', 'src/modules/ai-models.js']) {
+  for (const orphan of ['src/shared/report.js', 'src/shared/ai-key-status.js', 'src/modules/ai-models.js', 'src/modules/checkin.js', 'src/pages/plan/store.js', 'src/shared/storage-persist.js']) {
     assert.ok(!existsSync(resolve(root, orphan)), `孤儿模块应已删除：${orphan}`);
   }
 

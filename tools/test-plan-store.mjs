@@ -1,18 +1,25 @@
 #!/usr/bin/env node
-// 计划本地存储质量门（CI 强制）：损坏数据不得白屏，旧格式必须能读，写入必须是带版本的信封
-// 用法: node tools/test-plan-store.mjs
-import { loadPlans, savePlans, migratePlan, PLANS_KEY, PLANS_SCHEMA_VERSION } from '../src/pages/plan/store.js';
+// 旧 localStorage 计划一次性迁移门（Phase 2 起替代已删除的 src/pages/plan/store.js）
+// 覆盖：parseLegacyPlans 纯解析（裸数组/信封/损坏备份/坏条目过滤/槽位规范化）+
+// runLegacyImport 真实落库、原文备份进 IDB meta 后才删 localStorage、绝不写 localStorage 旧键、只跑一次。
+import { parseLegacyPlans, migrateLegacyPlanItem, runLegacyImport, LEGACY_PLANS_KEY, LEGACY_CHECKIN_KEY, LEGACY_CHECKIN_V1_KEY } from '../src/client/storage/legacy-import.js';
+import { createMemoryDriver, openTripStore } from '../src/pages/trip/store.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };
 const ok = (m) => console.log('✅ ' + m);
+const assert = (c, m) => (c ? ok(m) : fail(m));
 
-function memStorage(init = {}) {
+function spyStorage(init = {}) {
   const map = new Map(Object.entries(init));
+  const setCalls = [];
+  let getCount = 0;
   return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => { map.set(k, String(v)); },
+    getItem: (k) => { getCount++; return map.has(k) ? map.get(k) : null; },
+    setItem: (k, v) => { setCalls.push(k); map.set(k, String(v)); },
     removeItem: (k) => { map.delete(k); },
+    getCount: () => getCount,
+    setCalls: () => setCalls,
     dump: () => Object.fromEntries(map),
   };
 }
@@ -22,87 +29,52 @@ const validPlan = {
   days: [{ day: 1, slots: { morning: ['红场'], afternoon: [], evening: [] }, tip: '' }],
 };
 
-// 1) 空存储
+// 1) parseLegacyPlans 纯函数口径
 {
-  const r = loadPlans(memStorage());
-  if (!r.plans.length && !r.recovered) ok('空存储 → 空列表且不报警');
-  else fail(`空存储返回 ${JSON.stringify(r)}`);
+  assert(parseLegacyPlans(null).plans.length === 0 && !parseLegacyPlans(null).recovered, '空原文 → 空列表不报警');
+  const bare = parseLegacyPlans(JSON.stringify([validPlan]));
+  assert(bare.plans.length === 1 && bare.plans[0].schemaVersion === 1, '裸数组可读且补 schemaVersion=1');
+  const env = parseLegacyPlans(JSON.stringify({ schemaVersion: 1, updatedAt: 1, plans: [validPlan] }));
+  assert(env.plans.length === 1 && !env.recovered, '{plans:[...]} 信封可读');
+  const broken = parseLegacyPlans('[{"id":"p1", 崩了');
+  assert(broken.recovered && broken.plans.length === 0 && broken.corruptRaw.includes('崩了'), '损坏 JSON → recovered 且返回原文供备份');
+  const wrongShape = parseLegacyPlans(JSON.stringify({ foo: 1 }));
+  assert(wrongShape.recovered, '非数组结构 → recovered');
+  const filtered = parseLegacyPlans(JSON.stringify([validPlan, { id: '' }, { id: 'p2', days: 'x' }, null, { id: 'p3', days: [] }]));
+  assert(filtered.plans.length === 1 && filtered.plans[0].id === 'p1', '坏条目跳过、好条目保留');
+  const norm = migrateLegacyPlanItem({ id: 'p9', source: 'ai', days: [{ day: 1, slots: { morning: ['a', null, 3], afternoon: 'oops' } }] });
+  assert(norm.days[0].slots.morning.length === 1 && Array.isArray(norm.days[0].slots.afternoon) && !norm.days[0].slots.evening.length, '槽位规范化正确');
 }
 
-// 2) 旧版裸数组（兼容）
+// 2) runLegacyImport：先落库备份再删旧键，localStorage 零写入，只跑一次
 {
-  const r = loadPlans(memStorage({ [PLANS_KEY]: JSON.stringify([validPlan]) }));
-  if (r.plans.length === 1 && r.plans[0].id === 'p1' && !r.recovered) ok('旧版裸数组可读，自动补 schemaVersion');
-  else fail(`旧版裸数组读取失败：${JSON.stringify(r)}`);
-  if (r.plans[0].schemaVersion === PLANS_SCHEMA_VERSION) ok(`旧计划补上 schemaVersion=${PLANS_SCHEMA_VERSION}`);
-  else fail(`schemaVersion 未补齐：${r.plans[0].schemaVersion}`);
+  const store = await openTripStore({ driver: createMemoryDriver() });
+  const st = spyStorage({
+    [LEGACY_PLANS_KEY]: JSON.stringify({ schemaVersion: 1, updatedAt: 1, plans: [validPlan] }),
+    [LEGACY_CHECKIN_KEY]: JSON.stringify({ p001: { n: 2, last: '2026-05-01', note: '红场好' } }),
+  });
+  const r1 = await runLegacyImport({ store, storage: st, points: [{ id: 'p001', name: '红场', city: '莫斯科' }] });
+  assert(r1.ran && (await store.listTrips()).length === 1 && (await store.listVisits()).length === 2, '旧计划与打卡成功迁入 IndexedDB 分区库');
+  assert(st.getItem(LEGACY_PLANS_KEY) === null && st.getItem(LEGACY_CHECKIN_KEY) === null && st.getItem(LEGACY_CHECKIN_V1_KEY) === null, '迁移成功后删除 localStorage 旧键');
+  assert(st.setCalls().length === 0, '迁移过程对 localStorage 的 setItem 写入次数为 0（绝不再写旧投影）');
+  const bak = await store.getMeta('backup:travel-plans-v1');
+  assert(typeof bak === 'string' && JSON.parse(bak).plans[0].id === 'p1', '删除前原文已备份进 IndexedDB meta');
+
+  const beforeReads = st.getCount();
+  const r2 = await runLegacyImport({ store, storage: st });
+  assert(r2.skipped === true && st.getCount() === beforeReads, '第二次运行直接跳过、不再读取 localStorage（只迁移一次）');
 }
 
-// 3) 新版信封
+// 3) 损坏 JSON：不丢原文（备份进 IDB meta），不生成坏行程
 {
-  const env = JSON.stringify({ schemaVersion: 1, updatedAt: 1, plans: [validPlan] });
-  const r = loadPlans(memStorage({ [PLANS_KEY]: env }));
-  if (r.plans.length === 1 && !r.recovered) ok('新版信封可读');
-  else fail(`新版信封读取失败：${JSON.stringify(r)}`);
-}
-
-// 4) 损坏 JSON → 备份原文 + 清空 + recovered
-{
+  const store = await openTripStore({ driver: createMemoryDriver() });
   const raw = '[{"id":"p1", 崩了';
-  const st = memStorage({ [PLANS_KEY]: raw });
-  const r = loadPlans(st, 1700000000000);
-  const dump = st.dump();
-  if (r.recovered && r.plans.length === 0 && !dump[PLANS_KEY]) ok('损坏 JSON → 空列表 + 原键已清除');
-  else fail(`损坏 JSON 处理不符：${JSON.stringify(r)} / ${JSON.stringify(dump)}`);
-  if (dump[r.backupKey] === raw) ok(`损坏原文已备份到 ${r.backupKey}`);
-  else fail(`备份缺失或内容不符（backupKey=${r.backupKey}）`);
+  const st = spyStorage({ [LEGACY_PLANS_KEY]: raw });
+  const r = await runLegacyImport({ store, storage: st });
+  const bak = await store.getMeta('legacy:corrupt:travel-plans-v1');
+  assert(r.recovered === true && (await store.listTrips()).length === 0, '损坏计划不写入行程库');
+  assert(bak && bak.raw === raw && st.getItem(LEGACY_PLANS_KEY) === null, '损坏原文先备份进 IDB meta 后才清 localStorage');
 }
 
-// 5) 结构不符（对象但无 plans 数组）同样走备份
-{
-  const raw = JSON.stringify({ foo: 1 });
-  const st = memStorage({ [PLANS_KEY]: raw });
-  const r = loadPlans(st, 1);
-  if (r.recovered && st.dump()[r.backupKey] === raw) ok('结构不符 → 备份并重建空列表');
-  else fail(`结构不符未走恢复流程：${JSON.stringify(r)}`);
-}
-
-// 6) 坏条目被丢弃、好条目保留
-{
-  const list = [validPlan, { id: '' }, { id: 'p2', days: 'x' }, null, { id: 'p3', days: [] }];
-  const r = loadPlans(memStorage({ [PLANS_KEY]: JSON.stringify(list) }));
-  if (r.plans.length === 1 && r.plans[0].id === 'p1' && !r.recovered) ok('坏条目被跳过，好条目保留');
-  else fail(`坏条目处理不符：${JSON.stringify(r.plans.map(p => p.id))}`);
-}
-
-// 7) 槽位被规范化为字符串数组
-{
-  const p = migratePlan({ id: 'p9', source: 'ai', days: [{ day: 1, slots: { morning: ['a', null, 3], afternoon: 'oops' } }] });
-  const s = p && p.days[0].slots;
-  if (s && Array.isArray(s.morning) && s.morning.length === 1 && Array.isArray(s.afternoon) && !s.evening.length) ok('槽位规范化：非字符串剔除、缺失槽位补空数组');
-  else fail(`槽位未规范化：${JSON.stringify(s)}`);
-}
-
-// 8) 写入格式是带版本的信封
-{
-  const st = memStorage();
-  savePlans(st, [validPlan]);
-  const saved = JSON.parse(st.dump()[PLANS_KEY]);
-  if (saved.schemaVersion === PLANS_SCHEMA_VERSION && Array.isArray(saved.plans) && saved.plans.length === 1) ok('写入为 {schemaVersion, updatedAt, plans} 信封');
-  else fail(`写入格式不符：${JSON.stringify(saved)}`);
-  if (typeof saved.updatedAt === 'number') ok('updatedAt 已写入');
-  else fail('updatedAt 缺失');
-}
-
-// 9) 写入失败时抛出（由调用方 toast + 保留内存态），不静默吞
-{
-  const st = memStorage();
-  st.setItem = () => { throw new Error('QuotaExceededError'); };
-  let threw = false;
-  try { savePlans(st, [validPlan]); } catch { threw = true; }
-  if (threw) ok('写入失败向上抛出，调用方才能提示用户');
-  else fail('写入失败被静默吞掉');
-}
-
-if (bad) { console.error(`\n${bad} 项存储测试失败`); process.exit(1); }
-console.log('\n计划存储质量门通过');
+if (bad) { console.error(`\n${bad} 项旧计划迁移测试失败`); process.exit(1); }
+console.log('\n旧计划一次性迁移质量门通过');

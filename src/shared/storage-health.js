@@ -96,3 +96,45 @@ export async function readStorageEstimate(nav = globalThis.navigator) {
     return null;
   }
 }
+
+// ===== 合并自原 storage-persist.js（Phase 2 单模块收口，调用方统一 import 本文件） =====
+export const QUOTA_WARN_RATIO = 0.8;
+
+function safeLocalStorage() {
+  try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; }
+}
+
+/** 申请持久化并写入本地标记（结果只作提示，不阻塞功能）。 */
+export async function requestPersistentStorage() {
+  const r = await requestPersistence(globalThis.navigator);
+  try { safeLocalStorage()?.setItem('rm.storage.persist', r.granted ? 'granted' : 'denied'); } catch { /* ignore */ }
+  return { supported: r.supported, granted: r.granted };
+}
+
+/** 读取用量估算（别名兼容旧调用）。 */
+export async function storageUsage() {
+  return readStorageEstimate(globalThis.navigator);
+}
+
+/** 纯函数：把持久化/配额状态翻译为一句提示（无风险返回 null）。 */
+export function storageWarning(health = {}) {
+  const { persist, usage } = health;
+  if (usage && Number(usage.ratio) >= QUOTA_WARN_RATIO) {
+    return `本机可用空间已用掉 ${Math.round(Number(usage.ratio) * 100)}%，浏览器可能在空间不足时清理离线数据，请尽快导出备份`;
+  }
+  if (persist && persist.supported && !persist.granted) {
+    return '浏览器未授予“持久化存储”：清理浏览数据或空间不足时离线数据可能被清除，请定期导出备份';
+  }
+  return null;
+}
+
+export async function checkStorageHealth() {
+  const [persist, usage] = await Promise.all([requestPersistentStorage(), storageUsage()]);
+  return { persist, usage, warning: storageWarning({ persist, usage }) };
+}
+
+export function deviceNotice(ua = '') {
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'iPhone/iPad：长期不打开可能被系统回收离线数据，建议「添加到主屏幕」并定期导出备份';
+  if (/Android/i.test(ua)) return '安卓：清理浏览器数据会删除未同步的本机行程，请及时备份并保持联网同步';
+  return null;
+}

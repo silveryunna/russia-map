@@ -9,6 +9,8 @@ import { createChangeEvent } from '../../domain/trip/schema.js';
 import { countNeedsConfirm } from '../../domain/trip/edit.js';
 import { migratePlansV1 } from '../../domain/trip/migrate.js';
 import { sourceLabel } from '../../domain/plan/format.js';
+import { readUser } from '../../shared/auth-session.js';
+import { canGenerateNewTrip } from '../../domain/trip/sync-rules.js';
 
 export function renderCreateForm(ctx) {
   const { app, view, meta, esc, ai, toast, render } = ctx;
@@ -178,6 +180,10 @@ export async function runGenerate(ctx, src) {
   const { view, cache, ai, toast, render } = ctx;
   const f = view.form;
   if (!f.city) return toast('请选择目的地');
+  const onlineNow = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  const gate = canGenerateNewTrip({ online: onlineNow, loggedIn: !!readUser() });
+  if (!gate.allowed) return toast(gate.reason);
+  if (src === 'ai' && !onlineNow) return toast('当前离线，AI 生成需要联网；请改用离线规则生成');
   if (ctx.isGenerating()) return;
   if (src === 'ai' && !f.date) return toast('AI 生成需要出发日期，请先选择日期（也可以留空用离线规则生成无日期行程）');
   // AI 不可用时不再静默降级：交给用户决定重试 / 用规则 / 取消，生成结果永远标注来源

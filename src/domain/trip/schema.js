@@ -99,6 +99,8 @@ export function createTrip(input = {}, idFn = defaultId, now = Date.now()) {
     dateMode,
     homeTimeZone: typeof input.homeTimeZone === 'string' ? input.homeTimeZone : '',
     currency: typeof input.currency === 'string' && input.currency ? input.currency : 'RUB',
+    visibility: input.visibility === 'public' ? 'public' : 'private',
+    ...(Number.isInteger(input.serverRevision) && input.serverRevision >= 0 ? { serverRevision: input.serverRevision } : {}),
     cities: Array.isArray(input.cities) ? input.cities.filter(x => typeof x === 'string' && x) : [],
     days: Array.isArray(input.days) ? input.days : [],
     members: Array.isArray(input.members) ? input.members : [],
@@ -169,6 +171,8 @@ export function createVisit(input = {}, idFn = defaultId, now = Date.now()) {
     reason: typeof input.reason === 'string' ? input.reason.slice(0, 200) : '',
     // 软删除标记（取消打卡只标记，不物理删除；缺失＝未删除；同样不升 schemaVersion）
     ...(Number.isFinite(input.deletedAt) ? { deletedAt: input.deletedAt } : {}),
+    ...(Number.isInteger(input.serverRevision) && input.serverRevision >= 0 ? { serverRevision: input.serverRevision } : {}),
+    ...(input.rating !== undefined && input.rating !== null ? { rating: (input.rating && typeof input.rating === 'object') ? { ...input.rating } : input.rating } : {}),
     createdAt: Number.isFinite(input.createdAt) ? input.createdAt : now,
   };
 }
@@ -217,6 +221,8 @@ export function validateTrip(trip) {
   if (!TRIP_STATUS.includes(trip.status)) err('status', 'enum', `status 非法：${trip.status}`);
   if (!DATE_MODES.includes(trip.dateMode)) err('dateMode', 'enum', `dateMode 非法：${trip.dateMode}`);
   if (!Array.isArray(trip.cities)) err('cities', 'type', 'cities 必须是数组');
+  if (trip.visibility !== undefined && trip.visibility !== 'public' && trip.visibility !== 'private') err('visibility', 'enum', 'visibility 必须是 public 或 private');
+  if (trip.serverRevision !== undefined && (!Number.isInteger(trip.serverRevision) || trip.serverRevision < 0)) err('serverRevision', 'type', 'serverRevision 必须是非负整数');
   if (!Array.isArray(trip.days)) err('days', 'type', 'days 必须是数组');
   if (trip.homeTimeZone !== undefined && !isTimeZoneString(trip.homeTimeZone)) {
     err('homeTimeZone', 'timezone', 'homeTimeZone 必须是合法 IANA 时区或空串');
@@ -323,6 +329,15 @@ export function validateVisit(visit) {
   if (visit.deletedAt !== undefined && visit.deletedAt !== null
     && (!Number.isFinite(visit.deletedAt) || visit.deletedAt <= 0)) {
     errors.push({ path: 'deletedAt', code: 'type', message: 'deletedAt 必须是正整数时间戳或省略' });
+  }
+  if (visit.serverRevision !== undefined && (!Number.isInteger(visit.serverRevision) || visit.serverRevision < 0)) {
+    errors.push({ path: 'serverRevision', code: 'type', message: 'serverRevision 必须是非负整数' });
+  }
+  if (visit.rating !== undefined && visit.rating !== null) {
+    const r = visit.rating;
+    const numOk = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 5;
+    const ok = numOk(r) || (typeof r === 'object' && !Array.isArray(r) && Object.keys(r).length <= 20 && Object.keys(r).every(k => k.length >= 1 && k.length <= 30 && numOk(r[k])));
+    if (!ok) errors.push({ path: 'rating', code: 'range', message: 'rating 必须是 0–5 分数或维度分字典' });
   }
   return { ok: errors.length === 0, errors };
 }

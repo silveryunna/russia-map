@@ -30,6 +30,8 @@ export async function apiFetch(path, { method = 'GET', body, timeoutMs = 20000, 
     if (!r.ok || (j && j.error)) {
       const err = new Error((j && j.error) || `请求失败（HTTP ${r.status}）`);
       err.status = r.status || 0;
+      if (j && typeof j.code === 'string') err.code = j.code;
+      err.data = j || null;
       throw err;
     }
     return j;

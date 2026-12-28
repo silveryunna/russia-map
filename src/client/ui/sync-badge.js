@@ -1,0 +1,150 @@
+// 同步状态胶囊（纯文本 + 设计令牌色，无内联颜色字面量、无 emoji 图标）：
+// 右下角悬浮胶囊：「已同步 / 同步中… / 离线待传 N / 待传 N / 失败 N / 冲突 N / 需重新登录」
+// 点开面板：逐条 Retry / Discard、冲突「保留我的 / 保留服务端」、一键重试全部失败、立即同步。
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+function describeItem(i) {
+  const kind = i.entity === 'trip' ? '行程' : (i.entity === 'visit' ? '打卡' : '心得');
+  const name = i.data?.title || i.data?.note || i.data?.placeId || i.entityId;
+  const opLabel = i.op === 'delete' ? '删除' : '更新';
+  return `${kind} · ${opLabel} · ${String(name || '').slice(0, 24)}`;
+}
+
+export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
+  if (!doc || !doc.body || !engine) return null;
+  if (doc.getElementById('niuma-sync-badge-root')) {
+    return { refresh: () => {} }; // 同页幂等（多模块挂载不重复出胶囊）
+  }
+
+  const styleEl = doc.createElement('style');
+  styleEl.textContent = `
+.sb-root { position: fixed; right: var(--sp-4); bottom: var(--sp-4); z-index: 900; font-family: var(--font-ui); font-size: 12px; color: var(--text-1); }
+.sb-pill { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-pill); background: var(--card); border: 1px solid var(--border-strong); box-shadow: var(--e2); cursor: pointer; min-height: 32px; }
+.sb-pill::after { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--muted); }
+.sb-pill[data-tone="ok"]::after { background: var(--success); }
+.sb-pill[data-tone="busy"]::after { background: var(--info); }
+.sb-pill[data-tone="warn"]::after { background: var(--danger); }
+.sb-panel { position: absolute; right: 0; bottom: calc(100% + var(--sp-2)); width: min(360px, calc(100vw - 32px)); max-height: 60vh; overflow: auto; background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--e2); padding: var(--sp-3); display: none; }
+.sb-panel.open { display: block; }
+.sb-item { border-top: 1px solid var(--border-subtle); padding-top: var(--sp-2); margin-top: var(--sp-2); }
+.sb-ops { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-1); }
+.sb-btn { min-height: 32px; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-1); cursor: pointer; font-size: 12px; }
+.sb-btn-primary { background: var(--brand); color: var(--surface); border-color: var(--brand); }
+`;
+  doc.head.appendChild(styleEl);
+
+  const root = doc.createElement('div');
+  root.className = 'sb-root';
+  root.id = 'niuma-sync-badge-root';
+  root.innerHTML = `
+    <div class="sb-panel" id="sb-panel"></div>
+    <button type="button" class="sb-pill" id="sb-pill" aria-expanded="false" aria-controls="sb-panel"></button>
+  `;
+  doc.body.appendChild(root);
+
+  let open = false;
+  const pill = root.querySelector('#sb-pill');
+  const panel = root.querySelector('#sb-panel');
+
+  function toneAndText(st) {
+    if (st.schemaBlocked) return { tone: 'warn', text: '需升级后同步' };
+    if (st.authRequired) return { tone: 'warn', text: '需重新登录同步' };
+    if (st.conflictCount > 0) return { tone: 'warn', text: `冲突 ${st.conflictCount}` };
+    if (st.failedCount > 0) return { tone: 'warn', text: `失败 ${st.failedCount} · 待处理` };
+    if (st.blockedCount > 0) return { tone: 'warn', text: `待处理 ${st.blockedCount}` };
+    if (!st.online) return { tone: 'warn', text: st.pendingCount > 0 ? `离线待传 ${st.pendingCount}` : '离线模式' };
+    if (st.running || st.counts.inflight > 0) return { tone: 'busy', text: '同步中…' };
+    if (st.pendingCount > 0) return { tone: 'busy', text: `待同步 ${st.pendingCount}` };
+    return { tone: 'ok', text: '已同步' };
+  }
+
+  function renderPanel(st, items) {
+    if (!open) { panel.classList.remove('open'); return; }
+    panel.classList.add('open');
+    const rows = items.filter((i) => ['failed', 'conflict', 'blocked'].includes(i.status));
+    const extra = items.filter((i) => i.status === 'pending' || i.status === 'retrying');
+    let html = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2)">
+        <b>云端同步状态</b>
+        <button type="button" class="sb-btn" data-act="close">收起</button>
+      </div>
+      <div style="margin-top:var(--sp-2);color:var(--muted)">待传 ${st.pendingCount} · 失败 ${st.failedCount} · 冲突 ${st.conflictCount}${st.lastSyncAt ? ` · 上次同步 ${new Date(st.lastSyncAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}` : ''}</div>`;
+    if (st.authRequired) html += `<div class="sb-item"><div>登录状态已失效，重新登录后会继续同步（队列已保留）。</div><div class="sb-ops"><a class="sb-btn" href="./account.html">去登录</a></div></div>`;
+    if (st.lastError && !st.authRequired) html += `<div style="margin-top:var(--sp-2);color:var(--muted)">提示：${esc(st.lastError)}</div>`;
+
+    html += `<div class="sb-ops">
+      <button type="button" class="sb-btn sb-btn-primary" data-act="sync">立即同步</button>
+      ${st.failedCount > 0 || st.blockedCount > 0 ? '<button type="button" class="sb-btn" data-act="retry-all">全部重试</button>' : ''}
+    </div>`;
+
+    for (const it of rows.slice(0, 50)) {
+      html += `<div class="sb-item">
+        <div><b>${esc(describeItem(it))}</b></div>
+        <div style="color:var(--muted);margin-top:2px">${esc(it.status === 'conflict' ? '云端已更新：' : (it.lastError || ''))}</div>
+        ${it.status === 'conflict' && it.serverData ? `<div style="color:var(--muted);margin-top:2px">云端标题：${esc(it.serverData.title || it.serverData.note || '')}</div>` : ''}
+        <div class="sb-ops">
+          ${it.status === 'conflict'
+            ? `<button type="button" class="sb-btn sb-btn-primary" data-conflict="mine" data-id="${esc(it.id)}">保留我的</button>
+               <button type="button" class="sb-btn" data-conflict="server" data-id="${esc(it.id)}">保留服务端</button>`
+            : `<button type="button" class="sb-btn" data-retry="${esc(it.id)}">Retry 重试</button>`}
+          <button type="button" class="sb-btn" data-discard="${esc(it.id)}">Discard 丢弃</button>
+        </div>
+      </div>`;
+    }
+    if (extra.length && !rows.length) {
+      html += `<div style="margin-top:var(--sp-2);color:var(--muted)">${extra.length} 条本地变更已排队，联网后自动按序上传。</div>`;
+    }
+    panel.innerHTML = html;
+
+    panel.querySelector('[data-act="close"]').onclick = () => { open = false; pill.setAttribute('aria-expanded', 'false'); renderPanel(engine.getStatus(), []); };
+    panel.querySelector('[data-act="sync"]').onclick = (e) => { e.currentTarget.disabled = true; engine.syncNow().catch(() => {}); };
+    const ra = panel.querySelector('[data-act="retry-all"]');
+    if (ra) ra.onclick = () => { ra.disabled = true; engine.retryAllFailed().catch(() => {}); };
+
+    panel.querySelectorAll('[data-retry]').forEach((b) => { b.onclick = () => { b.disabled = true; engine.retryItem(b.dataset.retry).catch(() => {}); }; });
+    panel.querySelectorAll('[data-discard]').forEach((b) => {
+      b.onclick = async () => {
+        if (!globalThis.confirm('从待同步队列中丢弃这条记录？（不会删除你本机已保存的内容）')) return;
+        b.disabled = true;
+        await engine.discardItem(b.dataset.discard);
+        renderFromLatest();
+      };
+    });
+    panel.querySelectorAll('[data-conflict]').forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
+        await engine.resolveConflict(b.dataset.id, b.dataset.conflict).catch(() => {});
+        renderFromLatest();
+      };
+    });
+  }
+
+  let latestStatus = engine.getStatus();
+  let latestItems = [];
+  function renderFromLatest() {
+    const { tone, text } = toneAndText(latestStatus);
+    pill.dataset.tone = tone;
+    pill.textContent = text;
+    pill.setAttribute('aria-expanded', open ? 'true' : 'false');
+    renderPanel(latestStatus, latestItems);
+  }
+
+  pill.onclick = async () => {
+    open = !open;
+    if (open) latestItems = await engine.outbox.list();
+    renderFromLatest();
+  };
+
+  const unsub = engine.subscribe((st) => {
+    latestStatus = st;
+    if (open) engine.outbox.list().then((items) => { latestItems = items; renderFromLatest(); }).catch(() => {});
+    else renderFromLatest();
+  });
+
+  renderFromLatest();
+  return {
+    refresh: renderFromLatest,
+    close() { open = false; renderFromLatest(); },
+    destroy() { unsub(); styleEl.remove(); root.remove(); },
+  };
+}

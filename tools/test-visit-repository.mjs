@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Visit repository 质量门：IndexedDB 是唯一事实源，travel-checkin-v2 只是派生缓存
 // 用法: node tools/test-visit-repository.mjs
-import { CHECKIN_KEY } from '../src/modules/checkin.js';
+const CHECKIN_KEY = 'travel-checkin-v2';
 import { createMemoryDriver, openTripStore, META_CHECKINS_BACKUP } from '../src/pages/trip/store.js';
 import { createVisitRepository } from '../src/pages/visits/repository.js';
 
@@ -33,9 +33,9 @@ function memoryStorage(seed = {}) {
   const state = repo.getCheckins();
   const visits = await store.listVisits({ placeId: 'p1' });
   const backup = await store.getMeta(META_CHECKINS_BACKUP);
-  const cache = JSON.parse(storage.dump()[CHECKIN_KEY]);
+  const hasLegacyLeft = CHECKIN_KEY in storage.dump();
 
-  if (state.p1?.n === 2 && visits.length === 2 && cache.p1?.note === '好') ok('旧打卡迁入 Visit 并生成一致缓存投影');
+  if (state.p1?.n === 2 && visits.length === 2 && !hasLegacyLeft) ok('旧 localStorage 打卡一次性迁入 Visit 并删除旧键（不再写 localStorage 投影）');
   else fail('迁移投影错误：' + JSON.stringify({ state, visits, cache }));
   if (typeof backup === 'string' && JSON.parse(backup).p1.n === 2) ok('迁移前 localStorage 原文已备份');
   else fail('迁移原文备份缺失');

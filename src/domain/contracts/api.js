@@ -45,6 +45,7 @@ export const RatingSchema = z.union([
 ]);
 
 export const PostCreateBodySchema = z.object({
+  id: z.string().uuid('帖子 id 需为合法 UUID').optional(), // 离线 Outbox 重发用客户端 UUID 做主键幂等
   kind: PostKindSchema.optional().default('moment'),
   visibility: VisibilitySchema.optional().default('public'),
   title: z.string().max(120, '标题最长 120 字').optional().default(''),

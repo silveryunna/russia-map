@@ -4,7 +4,7 @@
 // 用法: node tools/test-storage-health.mjs
 import {
   STORAGE_QUOTA_EVENT, formatBytes, isQuotaExceededError, notifyQuotaExceeded,
-  readStorageEstimate, requestPersistence, storagePressure,
+  readStorageEstimate, requestPersistence, storagePressure, storageWarning, deviceNotice, QUOTA_WARN_RATIO,
 } from '../src/shared/storage-health.js';
 import { BACKUP_WARN_DAYS, backupReminder } from '../src/shared/backup-reminder.js';
 
@@ -106,6 +106,18 @@ const assert = (cond, msg) => (cond ? ok(msg) : fail(msg));
   const stale = backupReminder('2026-10-26', '2026-11-03');
   assert(stale?.level === 'stale' && stale.days === 8, '第 8 天 → stale');
   assert(backupReminder('2026-11-10', '2026-11-03') === null, '未来日期不提醒');
+}
+
+
+// 合并自 storage-persist 的口径
+{
+  assert(QUOTA_WARN_RATIO === 0.8, '配额提示阈值 80%');
+  assert(storageWarning({}) === null, '无风险信息不提示');
+  assert(storageWarning({ usage: { ratio: 0.85 } }) !== null, '用量超 80% 给备份提示');
+  assert(storageWarning({ persist: { supported: true, granted: false } }) !== null, '持久化被拒给提示');
+  assert(storageWarning({ persist: { supported: false, granted: false } }) === null, '不支持 persist 的环境（Safari）不误报');
+  assert(/iPhone/.test(deviceNotice('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)')), 'iOS 设备专属提示');
+  assert(deviceNotice('Mozilla/5.0 Windows NT 10.0') === null, '桌面端不给移动端提示');
 }
 
 if (bad) { console.error(`\n存储健康检查失败：${bad} 项`); process.exit(1); }

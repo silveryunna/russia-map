@@ -1207,7 +1207,7 @@ async function main() {
   // markercluster 的 UMD 引用全局 L，须在设置 window.L 后动态加载
   await import('leaflet.markercluster');
 
-  // Visit repository 启动时会做一次性迁移；之后 travel-checkin-v2 只是派生缓存
+  // Visit repository 启动时会通过 legacy-import 做一次性迁移；之后打卡只读 IndexedDB 分区库内存投影
   let overlays = [];
   // 跳过项（中国边界/评分/笔记索引）只通过 window 钩子消费，不参与解构；
   // regionIndex 必须对准 loadRegions()（第 9 项），漏项会让板块配置变成别的对象 → 地图白屏

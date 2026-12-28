@@ -90,7 +90,7 @@ export async function deleteTrip(ctx, id) {
   const { store, trips, toast, render, refreshTrips, confirm = globalThis.confirm } = ctx;
   const t = trips.find(x => x.id === id);
   if (!t) return;
-  if (!confirm(`删除「${t.title}」？打卡记录会保留（解除关联），不会丢失`)) return;
+  if (!confirm(`删除「${t.title}」？会记录删除墓碑并同步到你的其它设备（7 天内误删可联系管理员查库恢复）；打卡记录会保留（解除关联），不会丢失`)) return;
   const r = await store.deleteTrip(id);
   await refreshTrips();
   render();

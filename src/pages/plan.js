@@ -13,14 +13,14 @@ import { evaluateSoft } from '../domain/plan/soft.js';
 import { suggestAlternatives } from '../domain/plan/alternatives.js';
 import { optimizeDayOrder } from '../domain/plan/solver.js';
 import { currencySymbol, taxiFareFor } from '../domain/plan/fare-table.js';
-import { loadPlans } from './plan/store.js';
 import { registerSW } from '../shared/sw-register.js';
-import { loadCheckins } from '../modules/checkin.js';
 import { createIdbDriver, createMemoryDriver, openTripStore } from './trip/store.js';
 import { createChangeEvent, tripItemCount } from '../domain/trip/schema.js';
 import { diffTrips, summarizeDiff } from '../domain/trip/execution.js';
 import { isValidTimeZone, todayInZone } from '../domain/local-date.js';
-import { checkStorageHealth, deviceNotice } from '../shared/storage-persist.js';
+import { checkStorageHealth, deviceNotice } from '../shared/storage-health.js';
+import { runLegacyImport, META_LEGACY_CORRUPT_BACKUP } from '../client/storage/legacy-import.js';
+import { getUserSyncEngine } from '../client/storage/runtime-sync.js';
 import { loadRegions, visiblePoints as filterVisiblePoints, isPointVisible } from '../shared/regions.js';
 import {
   PERIOD_LABEL, STATUS_LABEL, clampNum, fmtSpan, itemName, itemType,
@@ -39,7 +39,7 @@ import {
 } from '../domain/trip/edit.js';
 
 // 行程计划（Trip v2）：本次旅行可编辑、可恢复、可导出
-// - 存储：IndexedDB（travel-trips），旧 travel-plans-v1 / travel-checkin-v2 首次打开时一次性迁移
+// - 存储：按用户分区的 IndexedDB 库，旧 localStorage 计划/打卡仅由 legacy-import.js 一次性迁入
 // - AI 生成默认走站内通道（/api/v1/ai/plan，Key 只在服务器环境变量）；也可本机自定义接口直连；生成结果统一转成 Trip
 // - 每个编辑动作即时落库，保留最近 30 步内存撤销；删除行程不解绑历史打卡（Visit 留档）
 
@@ -72,7 +72,7 @@ let railDrag = null;
 let tlDragged = false;
 let lastBlockTap = { id: '', at: 0 };
 
-const planLoad = loadPlans(localStorage);
+let legacyCorruptNotice = '';
 
 /* ---------- PlannerAI（站内通道 + 会话级自定义覆盖，实现见 plan/ai.js） ---------- */
 let generating = false;
@@ -161,7 +161,7 @@ function banners() {
     const b = backupReminder(backupLast, localToday());
     if (b) out.push(`<div class="pl-tip warn">💾 ${b.level === 'never' ? '这份行程数据还没有导出过备份' : `上次备份已是 ${b.days} 天前`}——数据只存在这台设备的浏览器里<button class="pl-btn small" data-backup-now>立即备份</button></div>`);
   }
-  if (planLoad.recovered) out.push(`<div class="pl-tip warn">⚠️ 检测到损坏的旧本地计划，已备份为 ${esc(planLoad.backupKey || '备份键')}</div>`);
+  if (legacyCorruptNotice) out.push(`<div class="pl-tip warn">${esc(legacyCorruptNotice)}</div>`);
   if (storageWarn) out.push(`<div class="pl-tip warn">🧷 ${esc(storageWarn)}<button class="pl-btn small" data-backup-now>立即备份</button></div>`);
   const live = current
     ? ambiguities.filter(a => current.days.some(d => d.items.some(it => it.id === a.itemId && it.confirm !== 'ok')))
@@ -1132,15 +1132,14 @@ async function bootStore() {
 
 async function runMigration() {
   try {
-    let checkins = {};
-    try { checkins = loadCheckins() || {}; } catch { checkins = {}; }
-    const rep = await store.migrateLegacy({ plans: planLoad.plans || [], checkins, points: cache.pts });
+    const rep = await runLegacyImport({ store, storage: localStorage, points: cache.pts });
     if (rep.ran) {
-      const p = rep.plans ? `旧计划 ${rep.plans.plans} 份→${rep.plans.trips} 份行程` : '';
-      const c = rep.checkins ? `打卡 ${rep.checkins.visits} 条→历史记录` : '';
-      toast(`已迁移：${[p, c].filter(Boolean).join('，')}`);
-    } else if (rep.reasons && rep.reasons.length) {
-      toast('旧数据迁移未完成：' + rep.reasons[0]);
+      toast(`已把旧本地数据迁入当前行程库（行程 ${rep.migratedTrips || 0} 份、打卡 ${rep.migratedVisits || 0} 条）`);
+    } else if (rep.error) {
+      toast('旧数据迁移未完成：' + rep.error);
+    }
+    if (rep.recovered || (await store.getMeta(META_LEGACY_CORRUPT_BACKUP).catch(() => null))) {
+      legacyCorruptNotice = '检测到损坏的旧本地计划，原文已备份进本地数据库 meta（可在导出备份中找回），不会丢到外部';
     }
   } catch (err) {
     toast('旧数据迁移失败：' + err.message);
@@ -1180,7 +1179,17 @@ async function runMigration() {
   storageWarn = health.warning || deviceNotice(typeof navigator === 'undefined' ? '' : navigator.userAgent) || '';
   await runMigration();
   await refreshTrips();
-  if (!storeWarn) void initDataSafety({ store, showBackup: false }).catch(() => {});
+  if (!storeWarn) {
+    void initDataSafety({ store, showBackup: false }).catch(() => {});
+    // 云端同步在后台启动（本地 IDB 已先行渲染，不阻塞首屏）；远端变更落库后刷新列表
+    let syncUiTimer = null;
+    store.subscribe((change) => {
+      if (!change || change.area !== 'sync-remote') return;
+      if (syncUiTimer) clearTimeout(syncUiTimer);
+      syncUiTimer = setTimeout(() => { refreshTrips().then(() => { if (view.mode === 'list') render(); }).catch(() => {}); }, 300);
+    });
+    void getUserSyncEngine().catch(() => {});
+  }
   render();
   installShortcuts({
     // 有候选面板时优先聚焦面板搜索，否则聚焦标题（计划页唯一的可编辑文本框）

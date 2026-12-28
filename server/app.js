@@ -13,6 +13,8 @@ import { registerAuthRoutes } from './modules/auth.js';
 import { registerUserRoutes } from './modules/users.js';
 import { registerPostRoutes } from './modules/posts.js';
 import { registerAiRoutes } from './modules/ai.js';
+import { registerSyncRoutes } from './modules/sync.js';
+import { registerTripRoutes } from './modules/trips.js';
 
 export function ensureBootstrapAdmin(db, config, log = () => {}) {
   const activeAdmins = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND disabled = 0").get().c;
@@ -46,7 +48,7 @@ export function createApp(opts = {}) {
   const app = Fastify({
     logger: opts.logger ?? false,
     trustProxy: ['127.0.0.1', '::1'],
-    bodyLimit: 2 * 1024 * 1024,
+    bodyLimit: 3 * 1024 * 1024,
   });
 
   const store = openDb(config.dbPath);
@@ -94,6 +96,8 @@ export function createApp(opts = {}) {
   registerUserRoutes(app, { db, auth, tx });
   registerPostRoutes(app, { db });
   registerAiRoutes(app, { db, config, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
+  registerSyncRoutes(app, { db, tx });
+  registerTripRoutes(app, { db });
 
   return app;
 }

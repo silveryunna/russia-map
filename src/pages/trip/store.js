@@ -5,10 +5,17 @@
 import { TRIP_SCHEMA_VERSION, validateChangeEvent, validateTransitLeg, validateTrip, validateVisit } from '../../domain/trip/schema.js';
 import { migrateCheckinsToVisits, migratePlansV1 } from '../../domain/trip/migrate.js';
 import { notifyQuotaExceeded } from '../../shared/storage-health.js';
+import { readUser } from '../../shared/auth-session.js';
 
 export const TRIP_DB_NAME = 'travel-trips';
-export const TRIP_DB_VERSION = 2;
-export const TRIP_STORES = ['trips', 'visits', 'events', 'legs', 'meta'];
+export const TRIP_DB_VERSION = 3; // v3 新增 outbox 表（离线待同步队列）
+export const TRIP_STORES = ['trips', 'visits', 'events', 'legs', 'meta', 'outbox'];
+
+// 按 userId 分区的 IndexedDB 库名：游客沿用 travel-trips，登录成员用 travel-trips-u-<id>
+// 不同用户物理分库，登出换号绝不串私有缓存。
+export function dbNameForUser(userId) {
+  return userId ? `${TRIP_DB_NAME}-u-${encodeURIComponent(String(userId))}` : TRIP_DB_NAME;
+}
 export const META_PLANS_MIGRATED = 'migrate:travel-plans-v1';
 export const META_CHECKINS_MIGRATED = 'migrate:travel-checkin-v2';
 export const META_PLANS_BACKUP = 'backup:travel-plans-v1';
@@ -16,6 +23,7 @@ export const META_CHECKINS_BACKUP = 'backup:travel-checkin-v2';
 export const META_MIGRATION_REPORT = 'migration:report';
 
 const clone = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+const dataDeletedAt = (d) => (d && Number.isFinite(d.deletedAt) ? d.deletedAt : 0);
 const keyOf = (store, rec) => (store === 'meta' ? rec.k : rec.id);
 // IndexedDB 没有统一的错误类型；配额错误在页面层升级为常驻横幅（shared/top-banner.js）
 const idbFail = (err, fallback) => {
@@ -60,20 +68,24 @@ export function createMemoryDriver(seed = {}) {
   };
 }
 
-export function createIdbDriver(factory = globalThis.indexedDB, dbName = TRIP_DB_NAME) {
+export function createIdbDriver(factory = globalThis.indexedDB, dbName = null) {
+  const resolvedName = dbName || dbNameForUser((readUser() || {}).id || '');
   let opening = null;
   const open = () => {
     if (opening) return opening;
     opening = new Promise((resolve, reject) => {
       if (!factory) { reject(new Error('当前环境没有 IndexedDB')); return; }
-      const req = factory.open(dbName, TRIP_DB_VERSION);
+      const req = factory.open(resolvedName, TRIP_DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
         for (const store of TRIP_STORES) {
           if (!db.objectStoreNames.contains(store)) db.createObjectStore(store, { keyPath: store === 'meta' ? 'k' : 'id' });
         }
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        try { req.result.onversionchange = () => { try { req.result.close(); } catch { /* ignore */ } }; } catch { /* ignore */ }
+        resolve(req.result);
+      };
       req.onerror = () => reject(req.error || new Error('IndexedDB 打开失败'));
       req.onblocked = () => reject(new Error('IndexedDB 被其它标签页占用，请关闭后重试'));
     });
@@ -116,7 +128,8 @@ export function createIdbDriver(factory = globalThis.indexedDB, dbName = TRIP_DB
     }
   }));
   return {
-    lockName: `${TRIP_DB_NAME}:write:${dbName}`,
+    dbName: resolvedName,
+    lockName: `${TRIP_DB_NAME}:write:${resolvedName}`,
     get: (store, key) => run(store, 'readonly', s => s.get(key)),
     put: (store, rec) => run(store, 'readwrite', s => s.put(rec)),
     delete: (store, key) => run(store, 'readwrite', s => s.delete(key)),
@@ -217,12 +230,15 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
     return result;
   });
 
-  async function listTrips() {
+  async function listTrips(filter = {}) {
     const trips = await driver.getAll('trips');
-    return trips.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    return trips
+      .filter(t => filter.includeDeleted === true || !t.deletedAt)
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   }
   async function getTrip(id) {
-    return driver.get('trips', id);
+    const t = await driver.get('trips', id);
+    return t && !t.deletedAt ? t : undefined;
   }
 
   async function saveTrip(trip) {
@@ -230,6 +246,8 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
     incoming.schemaVersion = TRIP_SCHEMA_VERSION;
     return enqueueWrite(() => transact(['trips'], async (tx) => {
       const existing = await tx.get('trips', incoming.id);
+      if (incoming.serverRevision === undefined && existing && existing.serverRevision !== undefined) incoming.serverRevision = existing.serverRevision;
+      if (incoming.visibility === undefined && existing && existing.visibility !== undefined) incoming.visibility = existing.visibility;
       const prepared = prepareIncomingTrip(existing, incoming, now());
       if (prepared.conflict !== undefined) return revisionConflict(prepared.conflict);
       const check = validateTrip(incoming);
@@ -266,37 +284,51 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
       if (!check.ok) return { ok: false, errors: check.errors };
     }
     return enqueueWrite(() => transact(['trips', 'visits', 'events', 'legs'], async (tx) => {
+      let resolvedVisit = incomingVisit;
       if (incomingTrip) {
         const existing = await tx.get('trips', incomingTrip.id);
+        if (incomingTrip.serverRevision === undefined && existing && existing.serverRevision !== undefined) incomingTrip.serverRevision = existing.serverRevision;
         const prepared = prepareIncomingTrip(existing, incomingTrip, now());
         if (prepared.conflict !== undefined) return revisionConflict(prepared.conflict);
         await tx.put('trips', incomingTrip);
       }
-      if (incomingVisit) await tx.put('visits', incomingVisit);
+      if (resolvedVisit) {
+        const exV = await tx.get('visits', resolvedVisit.id);
+        if (resolvedVisit.serverRevision === undefined && exV && exV.serverRevision !== undefined) resolvedVisit = { ...resolvedVisit, serverRevision: exV.serverRevision };
+        await tx.put('visits', resolvedVisit);
+      }
       if (incomingEvent) await tx.put('events', incomingEvent);
       if (incomingLeg) await tx.put('legs', incomingLeg);
       notify('execution', {
         tripId: incomingTrip ? incomingTrip.id : (incomingEvent ? incomingEvent.tripId : null),
-        savedTrip: !!incomingTrip, visit: !!incomingVisit, event: !!incomingEvent, leg: !!incomingLeg,
+        savedTrip: !!incomingTrip, visit: !!resolvedVisit, visitId: resolvedVisit ? resolvedVisit.id : null, event: !!incomingEvent, leg: !!incomingLeg,
       });
       return { ok: true, trip: incomingTrip };
     }));
   }
 
+  // 删除行程＝软删除墓碑（标记 deletedAt，其它设备经同步收到墓碑；不在本地物理抹除）
   async function deleteTrip(id) {
     if (!id) return { ok: false, detachedVisits: 0 };
     return enqueueWrite(() => transact(['trips', 'visits'], async (tx) => {
+      const existing = await tx.get('trips', id);
+      if (!existing) return { ok: false, code: 'not-found', detachedVisits: 0 };
+      const stamp = now();
       const visits = await tx.getAll('visits');
       let detached = 0;
+      const detachedIds = [];
       for (const v of visits) {
         if (v.tripId === id) {
           await tx.put('visits', { ...v, tripId: null, detachedFromTripId: id });
           detached += 1;
+          detachedIds.push(v.id);
         }
       }
-      await tx.delete('trips', id);
-      notify('trips', { id, deleted: true, detachedVisits: detached });
-      return { ok: true, detachedVisits: detached };
+      const tomb = { ...existing, deletedAt: stamp, revision: (existing.revision || 1) + 1, updatedAt: stamp };
+      await tx.put('trips', tomb);
+      notify('trips', { id, deleted: true, soft: true, detachedVisits: detached });
+      if (detachedIds.length) notify('visits', { ids: detachedIds, reason: 'trip-detach' });
+      return { ok: true, detachedVisits: detached, soft: true, trip: tomb };
     }));
   }
 
@@ -313,6 +345,8 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
     const check = validateVisit(incoming);
     if (!check.ok) return { ok: false, errors: check.errors };
     return enqueueWrite(async () => {
+      const ex = await driver.get('visits', incoming.id);
+      if (incoming.serverRevision === undefined && ex && ex.serverRevision !== undefined) incoming.serverRevision = ex.serverRevision;
       await driver.put('visits', incoming);
       notify('visits', { id: incoming.id, placeId: incoming.placeId });
       return { ok: true, visit: incoming };
@@ -333,7 +367,7 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
           ids.push(visit.id);
         }
       }
-      notify('visits', { placeId, removed, soft: true });
+      notify('visits', { placeId, removed, soft: true, ids });
       return { ok: true, removed, ids, at };
     }));
   }
@@ -344,6 +378,7 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
     return enqueueWrite(() => transact(['visits'], async (tx) => {
       const visits = await tx.getAll('visits');
       let restored = 0;
+      const ids = [];
       for (const visit of visits) {
         if (visit.placeId === placeId && Number.isFinite(visit.deletedAt)
           && (!since || visit.deletedAt >= since)) {
@@ -351,10 +386,11 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
           delete next.deletedAt;
           await tx.put('visits', next);
           restored += 1;
+          ids.push(visit.id);
         }
       }
-      notify('visits', { placeId, restored });
-      return { ok: true, restored };
+      notify('visits', { placeId, restored, ids });
+      return { ok: true, restored, ids };
     }));
   }
 
@@ -371,11 +407,27 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
     if (errors.length) return { ok: false, errors };
     return enqueueWrite(() => transact(['visits'], async (tx) => {
       const existing = await tx.getAll('visits');
+      const exById = new Map(existing.map(v => [v.id, v]));
+      const incomingIds = new Set(incoming.map(v => v.id));
+      const stamp = now();
+      // 物理删除红线：缩减次数/旧墓碑绝不 tx.delete，全部改为软删墓碑（同步 tombstone 所需的 deletedAt 必须保留）
+      const removedIds = [];
       for (const visit of existing) {
-        if (visit.placeId === placeId) await tx.delete('visits', visit.id);
+        if (visit.placeId === placeId && !incomingIds.has(visit.id)) {
+          if (!visit.deletedAt) {
+            await tx.put('visits', { ...visit, deletedAt: stamp });
+            removedIds.push(visit.id);
+          }
+        }
       }
-      for (const visit of incoming) await tx.put('visits', visit);
-      notify('visits', { placeId, count: incoming.length });
+      for (const visit of incoming) {
+        const prev = exById.get(visit.id);
+        if (visit.serverRevision === undefined && prev && prev.serverRevision !== undefined) visit.serverRevision = prev.serverRevision;
+        if (!visit.deletedAt) delete visit.deletedAt;
+        await tx.put('visits', visit);
+      }
+      const touchedIds = [...incoming.map(v => v.id), ...removedIds];
+      if (touchedIds.length) notify('visits', { placeId, count: incoming.length, ids: touchedIds });
       return { ok: true, visits: incoming, replaced: existing.filter(visit => visit.placeId === placeId).length };
     }));
   }
@@ -420,7 +472,7 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
     return {
       schemaVersion: TRIP_SCHEMA_VERSION,
       exportedAt: now(),
-      trips: await driver.getAll('trips'),
+      trips: (await driver.getAll('trips')).filter(t => !t.deletedAt),
       // 软删除（取消打卡）的记录不进备份：避免导出计数虚高，也避免导入后"复活"已取消的打卡
       visits: (await driver.getAll('visits')).filter(v => !v.deletedAt),
       events: await driver.getAll('events'),
@@ -567,6 +619,81 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
     }));
   }
 
+
+  // 云端同步专用：批量写入远端实体状态（单事务，local revision 递增仅作本地锁，serverRevision 记录服务端版本）。
+  // 使用独立的 'sync-remote' 通知：页面仓库据此刷新 UI，同步桥忽略该事件从而杜绝回声循环。
+  async function applyRemoteChanges(changes = []) {
+    if (!Array.isArray(changes) || !changes.length) return { ok: true, applied: 0 };
+    return enqueueWrite(() => transact(['trips', 'visits'], async (tx) => {
+      let applied = 0;
+      for (const ch of changes) {
+        if (!ch || (ch.entity !== 'trip' && ch.entity !== 'visit') || !ch.id) continue;
+        const srvRev = Number.isInteger(ch.revision) ? ch.revision : (Number(ch.data && ch.data.serverRevision) || 0);
+        if (ch.entity === 'trip') {
+          const existing = await tx.get('trips', ch.id);
+          if (existing && Number(existing.serverRevision || 0) > srvRev) continue; // 本地已知更新版本不回退
+          const base = (ch.data && typeof ch.data === 'object') ? { ...ch.data } : { ...(existing || {}) };
+          const rec = { ...base, id: ch.id, schemaVersion: TRIP_SCHEMA_VERSION, revision: (existing && existing.revision ? existing.revision : 0) + 1, serverRevision: srvRev };
+          if (!rec.title) rec.title = '同步行程';
+          if (!Array.isArray(rec.days)) rec.days = [];
+          if (!Array.isArray(rec.cities)) rec.cities = [];
+          if (!rec.status) rec.status = 'draft';
+          if (!rec.dateMode) rec.dateMode = 'relative';
+          const delAt = ch.deletedAt || (dataDeletedAt(ch.data));
+          if (delAt) rec.deletedAt = delAt; else delete rec.deletedAt;
+          const check = validateTrip(rec);
+          if (!check.ok) continue;
+          await tx.put('trips', rec);
+          applied += 1;
+        } else {
+          const existing = await tx.get('visits', ch.id);
+          if (existing && Number(existing.serverRevision || 0) > srvRev) continue;
+          const base = (ch.data && typeof ch.data === 'object') ? { ...ch.data } : { ...(existing || {}) };
+          const rec = { ...base, id: ch.id, placeId: base.placeId || '_sync_tombstone', serverRevision: srvRev, createdAt: base.createdAt || now() };
+          const delAt = ch.deletedAt || (dataDeletedAt(ch.data));
+          if (delAt) rec.deletedAt = delAt; else delete rec.deletedAt;
+          const check = validateVisit(rec);
+          if (!check.ok) continue;
+          await tx.put('visits', rec);
+          applied += 1;
+        }
+      }
+      if (applied) notify('sync-remote', { count: applied });
+      return { ok: true, applied };
+    }));
+  }
+
+  // 本地成功 push 后仅更新 serverRevision（不动本地 revision、不触发 outbox 桥通知）
+  async function setServerRevision(entity, id, serverRevision) {
+    if (!Number.isInteger(serverRevision) || serverRevision < 0) return;
+    const storeName = entity === 'trip' ? 'trips' : (entity === 'visit' ? 'visits' : null);
+    if (!storeName) return;
+    await enqueueWrite(() => transact([storeName], async (tx) => {
+      const cur = await tx.get(storeName, id);
+      if (!cur) return;
+      await tx.put(storeName, { ...cur, serverRevision });
+    }));
+  }
+
+  // Outbox 持久化原语（不触发 'trips'/'visits' 通知，Outbox 状态由 sync-engine 自己订阅广播）
+  async function listOutbox() {
+    const rows = await driver.getAll('outbox');
+    return rows.sort((a, b) => (a.orderSeq || 0) - (b.orderSeq || 0) || String(a.id).localeCompare(String(b.id)));
+  }
+  async function putOutboxRecord(rec) {
+    await enqueueWrite(async () => { await driver.put('outbox', clone(rec)); });
+    return rec;
+  }
+  async function putOutboxRecords(recs) {
+    if (!Array.isArray(recs) || !recs.length) return;
+    await enqueueWrite(() => transact(['outbox'], async (tx) => {
+      for (const r of recs) await tx.put('outbox', clone(r));
+    }));
+  }
+  async function deleteOutboxRecord(id) {
+    await enqueueWrite(() => driver.delete('outbox', id));
+  }
+
   return {
     driver,
     clientId,
@@ -590,5 +717,11 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
     migrateLegacy,
     getMeta,
     setMeta,
+    listOutbox,
+    putOutboxRecord,
+    putOutboxRecords,
+    deleteOutboxRecord,
+    applyRemoteChanges,
+    setServerRevision,
   };
 }
