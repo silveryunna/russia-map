@@ -1,3 +1,4 @@
+import { installAppNav } from '../shared/app-nav.js';
 import '../shared/base.css';
 import './album.css';
 import { renderIcpFooter } from '../shared/icp-footer.js';
@@ -16,7 +17,7 @@ function render() {
     app.innerHTML = `
       <div class="album-empty">
         <p>📷 相册还是空的</p>
-        <p class="ae-tip">把照片放到 <code>photos/</code> 目录，<br>并在 <code>photos/index.json</code> 中登记即可展示。</p>
+        <p class="ae-tip">相册功能正在升级，即将支持网页直接上传与 NAS 照片库导入。</p>
       </div>`;
     return;
   }
@@ -80,7 +81,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 async function main() {
-  photos = await fetch('./photos/index.json').then(r => r.json());
+  photos = [];
   // 按日期倒序（无日期的排最后）
   photos.sort((a, b) => String(b.date || '9999').localeCompare(String(a.date || '9999')));
   render();
@@ -91,5 +92,6 @@ main().catch(err => {
   app.textContent = '⚠️ 加载失败，请刷新重试';
 });
 import { registerSW } from '../shared/sw-register.js';
+installAppNav();
 registerSW();
 renderIcpFooter();

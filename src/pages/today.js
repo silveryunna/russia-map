@@ -1,3 +1,4 @@
+import { installAppNav } from '../shared/app-nav.js';
 // 今日执行（M1）：行中看今天——当前/下一项、缓冲、到达/完成/跳过、核验任务、变更日志、离线包。
 // 全部读写走 Trip store（IndexedDB），天然离线可用；跨标签页变更经 BroadcastChannel 自动刷新。
 import '../shared/base.css';
@@ -485,4 +486,5 @@ async function openDefault() {
 
 window.addEventListener('beforeunload', () => { if (clockTimer) clearInterval(clockTimer); });
 
+installAppNav();
 registerSW();

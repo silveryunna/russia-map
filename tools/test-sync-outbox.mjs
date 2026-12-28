@@ -241,10 +241,10 @@ try {
     await engine.enqueueOfflineMoment({ pointId: 'p001', body: '离线短评二号', visibility: 'private' });
     await engine.enqueueOfflineMoment({ pointId: 'p002', body: '离线短评三号', visibility: 'public', rating: 4.5 });
 
-    assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM posts').get().c, 0);
+    assert.equal(app.niuma.db.prepare("SELECT COUNT(*) AS c FROM posts WHERE kind='moment'").get().c, 0);
     online = true;
     await engine.syncNow();
-    assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM posts').get().c, 3, '3 条离线短评全部上传');
+    assert.equal(app.niuma.db.prepare("SELECT COUNT(*) AS c FROM posts WHERE kind='moment'").get().c, 3, '3 条离线短评全部上传');
     const pub = await app.inject({ method: 'GET', url: '/api/v1/public/moments?pointId=p001' });
     assert.equal(pub.json().moments.length, 1, '公开聚合只含公开短评，不含 private 短评');
     assert.equal(pub.json().moments[0].body, '离线短评一号');

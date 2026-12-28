@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import { randomUUID } from 'node:crypto';
 import { readConfig } from './config.js';
 import { openDb } from './db/client.js';
+import { ensureSeedData } from './seed.js';
 import {
   createAuthService, hashPassword, parseCookies, SESSION_COOKIE,
 } from './plugins/auth.js';
@@ -59,6 +60,7 @@ export function createApp(opts = {}) {
   app.addHook('onClose', async () => { store.close(); });
 
   ensureBootstrapAdmin(db, config, (m) => app.log.info(m));
+  ensureSeedData(db, tx);
   if (!config.tokenhubKey) app.log.info('[niuma] TOKENHUB_API_KEY 未配置，站内 AI 端点将以 503 关闭');
 
   installSecurity(app, { config });

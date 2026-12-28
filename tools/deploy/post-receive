@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 生产部署钩子（装在 VPS bare 仓 hooks/post-receive，本文件为版本受控母本）
 # 工作方式：git push 直接同步触发；不在服务器跑 vite 构建，只把仓库中已构建的产物装配成白名单 public/
-# 布局（单软链 /srv/niuma/current 同时决定前端与后端版本，原子一致）：
+# 布局（单软链 /srv/niuma/current 同时决定前端与后端版本，原子一致；8 个 HTML 收敛页）：
 #   /srv/niuma/releases/<sha>/
 #     public/            ← nginx root（白名单静态 + 过渡期 legacy api/*.php；绝无 server/、src/、node_modules）
 #     server/            ← Node/Fastify 后端源码（来自 git，不含 node_modules）
@@ -39,7 +39,7 @@ while read -r oldrev newrev refname; do
   # ── 前端白名单装配（public 内绝不出现 server/src/node_modules/api/*.php/docs/tools）──
   cp "$TMP_DIR"/*.html "$PUB/"
   cp "$TMP_DIR/sw.js" "$PUB/sw.js"
-  for d in assets data content photos; do
+  for d in assets data photos; do
     [ -d "$TMP_DIR/$d" ] && cp -r "$TMP_DIR/$d" "$PUB/$d"
   done
   # 绝不把本机私钥或测试残留带进 public

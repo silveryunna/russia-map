@@ -15,6 +15,7 @@ import '../shared/leaflet-default-icon.js';
 import { renderIcpFooter } from '../shared/icp-footer.js';
 import { registerSW } from '../shared/sw-register.js';
 import { apiFetch } from '../shared/http.js';
+import { installAppNav } from '../shared/app-nav.js';
 import { showUndoToast } from '../shared/undo-toast.js';
 import { xy } from './map/coords.js';
 import { categoryIcon } from './map/icons.js';
@@ -203,42 +204,50 @@ function popupHtml(p) {
 }
 
 // 朋友心得：弹窗打开时按需拉取 Node /api/v1/public/moments（只回公开 moment 的白名单字段，私密永不出现）；
-// 无公开心得且无挂载笔记时该块保持空白（不显示空壳标题）。原 data/field.json 投稿快照已停用。
+// 无公开心得且无挂载笔记时该块保持空白（不显示空壳标题）。旧实况快照轨已停用，只读公开心得与成员评分。
 function fieldBlock(p) {
   return `<div data-moment-box="${esc(p.id)}"></div>`;
 }
 
-const momentCache = new Map(); // pointId -> { ts, items }（60s 内重复打开弹窗不重复请求）
+const momentCache = new Map(); // pointId -> { ts, items, mr }（60s 内重复打开弹窗不重复请求）
 async function onPopupOpenMoments(e) {
   const root = e.popup && e.popup.getElement && e.popup.getElement();
   const box = root && root.querySelector('[data-moment-box]');
   if (!box) return;
   const pid = box.getAttribute('data-moment-box');
   if (!pid) return;
-  const notes = (window.__notesIndex__ || []).filter((n) => (n.point_ids || []).includes(pid));
   let items = [];
+  let mr = null;
   const cached = momentCache.get(pid);
   try {
     if (cached && Date.now() - cached.ts < 60_000) {
       items = cached.items;
+      mr = cached.mr || null;
     } else {
       const j = await apiFetch(`/api/v1/public/moments?pointId=${encodeURIComponent(pid)}&limit=5`, { timeoutMs: 8000 });
       items = Array.isArray(j.moments) ? j.moments : [];
-      momentCache.set(pid, { ts: Date.now(), items });
+      mr = j.memberRating && j.memberRating.count > 0 ? j.memberRating : null;
+      momentCache.set(pid, { ts: Date.now(), items, mr });
     }
   } catch {
-    items = cached ? cached.items : []; // 离线/弱网时静默回退缓存，不打断弹窗主功能
+    if (cached) { items = cached.items; mr = cached.mr || null; }
   }
-  if (!box.isConnected) return; // 弹窗已关闭则丢弃迟到响应
-  if (!items.length && !notes.length) { box.innerHTML = ''; return; }
+  if (!box.isConnected) return;
+  if (!items.length && !mr) { box.innerHTML = ''; return; }
   let html = '<div style="margin-top:8px;padding-top:6px;font-size:12px;line-height:1.5">';
-  html += '<div style="font-size:12px;margin-bottom:4px"><b>朋友心得</b></div>';
+  if (mr && mr.count > 0) {
+    html += `<div style="font-size:12px;margin-bottom:4px"><b>成员评分 ★${esc(mr.overall)}</b>（${mr.count} 位成员公开评分）`;
+    const dims = Object.entries(mr.dims || {}).map(([k, v]) => `${esc(k)} ${v}`);
+    if (dims.length) html += `<div style="font-size:12px">${dims.join(' · ')}</div>`;
+    html += '</div>';
+  }
+  if (items.length) html += '<div style="font-size:12px;margin-bottom:4px"><b>朋友心得</b></div>';
   for (const m of items.slice(0, 3)) {
     const r = typeof m.rating === 'number' ? `（评分 ${m.rating}）` : '';
     html += `<div style="margin-bottom:4px"><b>${esc(m.author)}</b>${esc(r)}：${esc(m.body)}</div>`;
   }
-  html += `<a href="./friend.html?pointId=${encodeURIComponent(pid)}" style="font-size:12px;display:block;margin-top:4px">更多心得 / 写一条 ›</a>`;
-  if (notes.length) html += `<a href="./notes.html" style="font-size:12px;display:block;margin-top:4px">📖 ${notes.length} 篇相关笔记 ›</a>`;
+  html += `<a href="./notes.html?pointId=${encodeURIComponent(pid)}" style="font-size:12px;display:block;margin-top:4px">更多心得 / 写一条 ›</a>`;
+  html += `<a href="./notes.html?tab=footprint&place=${encodeURIComponent(pid)}" style="font-size:12px;display:block;margin-top:4px">去打卡评分 / 私人米其林 ›</a>`;
   html += '</div>';
   box.innerHTML = html;
 }
@@ -1209,9 +1218,8 @@ async function main() {
 
   // Visit repository 启动时会通过 legacy-import 做一次性迁移；之后打卡只读 IndexedDB 分区库内存投影
   let overlays = [];
-  // 跳过项（中国边界/评分/笔记索引）只通过 window 钩子消费，不参与解构；
-  // regionIndex 必须对准 loadRegions()（第 9 项），漏项会让板块配置变成别的对象 → 地图白屏
-  [visitRepo, points, routes, meta, overlays, , , , regionIndex] = await Promise.all([
+  // 全命名解构（不用跳逗号，避免漏项错位白屏）；所有页面离线预缓存由 SW 负责
+  const [rVisitRepo, rPoints, rRoutes, rMeta, rOverlays, chinaBoundaryData, ratingsData, rRegionIndex] = await Promise.all([
     openVisitRepository({
       onChange: (checkins) => {
         state.checked = new Set(Object.keys(checkins));
@@ -1222,11 +1230,14 @@ async function main() {
     fetch('./data/routes.json').then(r => r.json()),
     fetch('./data/meta.json').then(r => r.json()),
     fetch('./data/overlays.json').then(r => r.json()),
-    fetch('./data/china-boundary.json').then(r => r.json()).then(d => (window.__chinaBoundary__ = d)).catch(() => null),
-    fetch('./data/ratings.json').then(r => r.json()).catch(() => ({ items: {} })).then(d => (window.__ratings__ = d)),
-    fetch('./content/notes/index.json').then(r => r.json()).catch(() => []).then(d => (window.__notesIndex__ = d)),
+    fetch('./data/china-boundary.json').then(r => r.json()).catch(() => null),
+    fetch('./data/ratings.json').then(r => r.json()).catch(() => ({ items: {} })),
     loadRegions(),
   ]);
+  visitRepo = rVisitRepo; points = rPoints; routes = rRoutes; meta = rMeta; overlays = rOverlays;
+  regionIndex = rRegionIndex;
+  window.__chinaBoundary__ = chinaBoundaryData;
+  window.__ratings__ = ratingsData;
   // 关闭板块（enabled=false，例如 Gate-CN 未过的中国板块）的点位不进地图、不计入统计；数据文件本身保留
   points = filterVisiblePoints(points, regionIndex);
   if (meta && Array.isArray(meta.cities)) meta.cities = meta.cities.filter(c => points.some(p => p.city === c));
@@ -1237,6 +1248,7 @@ async function main() {
   pointByName = new Map(points.map(p => [p.name, p]));
   pointById = new Map(points.map(p => [p.id, p]));
 
+  installAppNav({ variant: 'sidebar' });
   await initMap();
   map.on('popupopen', onPopupOpenMoments);
   initPlayer({ map, state, markerById, routePoints, currentRoute, renderSidebar });

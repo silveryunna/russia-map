@@ -1,3 +1,4 @@
+import { installAppNav } from '../shared/app-nav.js';
 import '../shared/base.css';
 import './plan.css';
 import '../shared/layout-wide.css';
@@ -1204,4 +1205,5 @@ async function runMigration() {
   $app.innerHTML = `<div class="pl-empty">⚠️ 加载失败：${esc(err.message)}</div>`;
 });
 
+installAppNav();
 registerSW();

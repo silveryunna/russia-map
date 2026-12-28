@@ -75,9 +75,12 @@ try {
 
 // 入口 HTML 以 site-out 为准（site-out 是唯一事实源）
 HTML_FILES = readdirSync(join(ROOT, 'site-out')).filter((f) => f.endsWith('.html'));
+// 清理已删除页面遗留的旧根 HTML（防残留 HTML 引用已清除的旧 hash bundle）
+const staleHtml = readdirSync(ROOT).filter((f) => f.endsWith('.html') && !HTML_FILES.includes(f));
 
 // ── 4) 产物同步回仓库根（site-out → /） ──
 step(4, '同步 site-out → 仓库根');
+for (const f of staleHtml) { rmSync(join(ROOT, f)); console.log('已清理退役根 HTML：' + f); }
 for (const f of [...HTML_FILES, 'sw.js']) copyFileSync(join(ROOT, 'site-out', f), join(ROOT, f));
 // assets/：清掉旧哈希产物（豁免 tdt-key*），再拷新产物
 const assetsDir = join(ROOT, 'assets');
@@ -113,7 +116,7 @@ if (DRY) {
 // ── 6) commit（如有产物变更）+ push（含已存在未推送提交） ──
 if (trackedDiff) {
   step(6, 'commit + push');
-  git(['add', '-A', '--', ...HTML_FILES, 'sw.js', 'assets']);
+  git(['add', '-A', '--', ...HTML_FILES, ...staleHtml, 'sw.js', 'assets']);
   const sha = run('git', ['rev-parse', '--short', 'HEAD']);
   try {
     git(['commit', '-m', MSG || `publish: 构建产物同步（基于 ${sha}）`]);

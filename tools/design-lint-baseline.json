@@ -1,12 +1,6 @@
 {
  "updatedAt": "2026-12-28",
  "files": {
-  "src/pages/admin.css": {
-   "L7": 28,
-   "L6": 3,
-   "L1": 9,
-   "L2": 6
-  },
   "src/pages/album.css": {
    "L7": 8,
    "L1": 7,
@@ -90,10 +84,6 @@
    "L1JS": 30,
    "V1": 23
   },
-  "src/pages/notes2.js": {
-   "L1JS": 2,
-   "V1": 5
-  },
   "src/pages/plan.js": {
    "L1JS": 2,
    "V1": 37
@@ -107,14 +97,8 @@
   "src/pages/account.js": {
    "V1": 15
   },
-  "src/pages/admin.js": {
-   "V1": 13
-  },
   "src/pages/album.js": {
    "V1": 3
-  },
-  "src/pages/friend.js": {
-   "V1": 16
   },
   "src/pages/list.js": {
    "V1": 4

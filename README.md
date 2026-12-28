@@ -27,7 +27,7 @@
 ## 仓库结构速览
 
 ```
-index/map/list/notes/album/plan/today/friend/account/admin .html   十个页面（构建产物，源头在 src/）
+index/map/list/notes/album/plan/today/friend/account/admin .html   八个页面（构建产物，源头在 src/）
 src/               页面源码（pages/ 组装、modules/ 客户端模块、shared/ 浏览器适配、domain/ 前后端共用纯函数与契约）
 server/            Node/Fastify 后端源码（/api/v1，npm 依赖仅 fastify + zod 纯 JS）
 assets/            前端 JS/CSS（hash 命名的构建产物，禁止手改）

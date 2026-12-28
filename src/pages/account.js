@@ -1,3 +1,4 @@
+import { installAppNav } from '../shared/app-nav.js';
 import '../shared/base.css';
 import './friend.css';
 import './plan.css';
@@ -360,4 +361,5 @@ function renderMembers() {
   renderLogin();
 })();
 
+installAppNav();
 registerSW();

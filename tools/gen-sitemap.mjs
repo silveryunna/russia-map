@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ORIGIN = 'https://julyyunna.art';
-const PUBLIC = ['index.html', 'map.html', 'plan.html', 'today.html', 'list.html'];
+const PUBLIC = ['index.html', 'map.html', 'plan.html', 'today.html', 'list.html', 'notes.html'];
 
 const missing = PUBLIC.filter((p) => !existsSync(join(root, p)));
 if (missing.length) {

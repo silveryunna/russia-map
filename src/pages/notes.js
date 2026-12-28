@@ -1,104 +1,334 @@
 import '../shared/base.css';
-import './notes.css';
-import { renderMarkdown } from '../domain/markdown.js';
-import { renderIcpFooter } from '../shared/icp-footer.js';
+import './notes2.css';
+import './plan.css';
+import './friend.css';
+// 「笔记与心得」页（合并原朋友投稿心得流与旅行笔记打卡足迹/私人米其林）：
+// - 主 Tab 1「笔记与心得」：posts 流（公开/私人即发即见、离线短评 Outbox 自动补传）；
+// - 主 Tab 2「打卡足迹」：足迹仪表盘 + 打卡清单 + 私人米其林维度评分 + 一键公开为心得；
+// - 旧静态 Markdown 笔记轨与旧实况快照轨均已退役（只读服务端 posts 与本机打卡分区库）。
 
-// ===== 旅行笔记页：Markdown 博客，内容在 content/notes/（个人直接改文件即可更新）=====
+import { hasCheckin, totalVisits } from '../domain/trip/visit-projection.js';
+import { michelinDimsForPoint } from '../domain/rating-summary.js';
+import { dateInZone } from '../domain/local-date.js';
+import { openVisitRepository } from './visits/repository.js';
+import { createPostsSection } from '../client/ui/posts-section.js';
+import { getUserSyncEngine } from '../client/storage/runtime-sync.js';
+import { createPostsApi } from '../client/api/modules/posts.js';
+import { showDegradedBanner } from '../shared/degraded-banner.js';
+import { initDataSafety } from '../shared/data-safety.js';
+import { registerSW } from '../shared/sw-register.js';
+import { showUndoToast } from '../shared/undo-toast.js';
+import { installAppNav } from '../shared/app-nav.js';
+import { loadRegions, visiblePoints } from '../shared/regions.js';
 
-const app = document.getElementById('notes-app');
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $app = document.getElementById('notes-app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const COUNTRY = (c) => ({ '莫斯科': '俄罗斯', '莫斯科州/近郊': '俄罗斯', '圣彼得堡': '俄罗斯', '叶卡捷琳堡': '俄罗斯', '阿拉木图': '哈萨克斯坦', '哈尔滨': '中国', '伊宁': '中国', '三亚': '中国' }[c] || '其他');
+const COUNTRY_ORDER = { '中国': 0, '俄罗斯': 1, '哈萨克斯坦': 2, '其他': 3 };
 
-// 解析 --- front matter ---
-function parseMd(raw) {
-  const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  const meta = {};
-  let body = raw;
-  if (m) {
-    body = raw.slice(m[0].length);
-    for (const line of m[1].split(/\r?\n/)) {
-      const kv = line.match(/^([\w一-龥]+):\s*(.*)$/);
-      if (kv) meta[kv[1].trim()] = kv[2].trim();
+const params = new URLSearchParams(location.search);
+let mainTab = (params.get('tab') === 'footprint' || params.get('view') === 'checkins' || params.get('place')) ? 'footprint' : 'posts';
+const initialPointFilter = params.get('pointId') || '';
+const initialPlace = params.get('place') || '';
+
+let points = [];
+let meta = { cities: [], cityColors: {} };
+let visitRepo = null;
+let checked = {};
+let collapsed = new Set();
+let query = '';
+let editing = params.get('place') || null;
+let postsSection = null;
+let toastMsgTimer = null;
+
+function toast(msg) {
+  document.querySelectorAll('.notes-toast').forEach((n) => n.remove());
+  const t = document.createElement('div');
+  t.className = 'plan-toast notes-toast show';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  clearTimeout(toastMsgTimer);
+  toastMsgTimer = setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 400); }, 3600);
+}
+
+const nonPending = () => points.filter((p) => !p.pending);
+const ck = (id) => hasCheckin(checked, id);
+
+function dashboardHTML() {
+  const all = nonPending();
+  const done = all.filter((p) => ck(p.id));
+  const pend = points.length - all.length;
+  const visits = totalVisits(checked);
+  const byCountry = {};
+  for (const p of all) {
+    const cn = COUNTRY(p.city);
+    byCountry[cn] = byCountry[cn] || { total: 0, done: 0 };
+    byCountry[cn].total++;
+    if (ck(p.id)) byCountry[cn].done++;
+  }
+  const countries = Object.keys(byCountry).sort((a, b) => (COUNTRY_ORDER[a] ?? 9) - (COUNTRY_ORDER[b] ?? 9));
+  return `<section class="dash card">
+    <div class="dash-top">
+      <div class="ring-lbl">完成度 ${all.length ? Math.round(done.length / all.length * 100) : 0}%</div>
+      <div class="dash-nums">
+        <div class="dn-row"><b>${all.length}</b><span>点位</span></div>
+        <div class="dn-row"><b class="dn-done">${done.length}</b><span>已打卡</span></div>
+        <div class="dn-row"><b>${visits}</b><span>累计次数</span></div>
+        <div class="dn-row"><b>${pend}</b><span>待核</span></div>
+      </div>
+    </div>
+    <div class="dash-countries">${countries.map((cn) => `<span class="cc-chip">${esc(cn)} <b>${byCountry[cn].done}</b>/${byCountry[cn].total}</span>`).join('')}</div>
+    <div class="dash-cities">
+      ${[...meta.cities].filter((city) => all.some((p) => p.city === city)).map((city) => {
+        const list = all.filter((p) => p.city === city);
+        const d = list.filter((p) => ck(p.id)).length;
+        return `<div class="dc-row"><span class="dc-name">${esc(city)}</span><span class="dc-bar"><i style="width:${list.length ? Math.round(d / list.length * 100) : 0}%"></i></span><span class="dc-num">${d}/${list.length}</span></div>`;
+      }).join('')}
+    </div>
+  </section>`;
+}
+
+function ratingEditorHtml(p, info) {
+  const dims = michelinDimsForPoint(p);
+  const cur = info.rating && typeof info.rating === 'object' ? info.rating : {};
+  const numHint = typeof info.rating === 'number' ? `<div class="fr-note">已存总分：${info.rating}（可在下方改维度分）</div>` : '';
+  return `<div style="margin-top:6px">
+    <div class="fr-note">私人米其林评分（5 为最好，全部维度均可留空）：</div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:4px">
+      ${dims.map((d) => `<label style="display:flex;justify-content:space-between;align-items:center;gap:6px">${esc(d)}
+        <select data-rdim="${esc(d)}" style="min-width:76px">
+          <option value="">未评</option>
+          ${[5, 4, 3, 2, 1].map((n) => `<option value="${n}" ${Number(cur[d]) === n ? 'selected' : ''}>${n}</option>`).join('')}
+        </select>
+      </label>`).join('')}
+    </div>
+    ${numHint}
+  </div>`;
+}
+
+function checklistHTML() {
+  const q = query.toLowerCase();
+  const all = nonPending().filter((p) => !q || p.name.toLowerCase().includes(q) || (p.name_en || '').toLowerCase().includes(q) || p.type.includes(q));
+  const byCity = new Map();
+  for (const p of all) {
+    if (!byCity.has(p.city)) byCity.set(p.city, []);
+    byCity.get(p.city).push(p);
+  }
+  const cities = [...byCity.keys()].sort((a, b) => {
+    const ra = COUNTRY_ORDER[COUNTRY(a)], rb = COUNTRY_ORDER[COUNTRY(b)];
+    return ra !== rb ? ra - rb : meta.cities.indexOf(a) - meta.cities.indexOf(b);
+  });
+  let html = `<section class="card">
+    <div class="card-head"><h2>打卡清单与私人米其林</h2>
+      <input id="cl-search" class="cl-search" type="text" placeholder="搜索点位 / 类型…" value="${esc(query)}">
+    </div>
+    <div class="fr-note" style="padding:0 12px 8px">勾选即打卡（取消打卡为软删可撤销，历史记录保留）；点「评分」记录日期/次数/感想/私人米其林维度分，并可公开为点位心得。</div>`;
+  if (!all.length) html += '<div class="empty">无匹配点位</div>';
+
+  for (const city of cities) {
+    const list = byCity.get(city);
+    const d = list.filter((p) => ck(p.id)).length;
+    const isCol = collapsed.has(city);
+    html += `<div class="cl-city" data-toggle="${esc(city)}">
+      <span class="cl-arrow">${isCol ? '▶' : '▼'}</span>
+      <span class="cl-name">${esc(COUNTRY(city))} · ${esc(city)}</span>
+      <span class="cl-count">${d}/${list.length}</span>
+    </div>`;
+    if (!isCol) for (const p of list) {
+      const isDone = ck(p.id);
+      const info = checked[p.id] || {};
+      const sub = isDone ? [info.last, info.n > 1 ? `第 ${info.n} 次` : '', info.note].filter(Boolean).join(' · ') : '';
+      html += `<div class="cl-row${isDone ? ' done' : ''}">
+        <input type="checkbox" data-check="${esc(p.id)}" ${isDone ? 'checked' : ''} aria-label="打卡 ${esc(p.name)}">
+        <span class="cl-pname">${esc(p.name)}${sub ? `<span class="cl-ckinfo">${esc(sub)}</span>` : ''}</span>
+        <span class="cl-ptype">${esc(p.type)}</span>
+        <button type="button" class="pl-btn small" data-edit="${esc(p.id)}">评分/记录</button>
+      </div>`;
+      if (editing === p.id) {
+        html += `<div class="cl-editor card" data-editor="${esc(p.id)}">
+          <div class="fr-note">点位：<b>${esc(p.name)}</b>（${esc(p.city)}）</div>
+          <label>日期 <input type="date" data-f="last" value="${esc(info.last || dateInZone())}"></label>
+          <label>第几次 <input type="number" data-f="n" min="1" max="99" value="${info.n || 1}"></label>
+          <label>一句话感想 <input type="text" data-f="note" maxlength="200" placeholder="如：傍晚人很少，出片率高" value="${esc(info.note || '')}"></label>
+          ${ratingEditorHtml(p, info)}
+          <div class="cl-editor-ops" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="pl-btn primary small" data-save="${esc(p.id)}">保存到打卡</button>
+            <button type="button" class="pl-btn small" data-share-moment="${esc(p.id)}">公开为心得</button>
+            <button type="button" class="pl-btn small" data-cancel>收起</button>
+          </div>
+          <div class="fr-note">点「公开为心得」会把评分和感想发布到公开心得流（任何人可见），并计入地图弹窗「成员评分」。想只留自己看就只点「保存到打卡」。</div>
+        </div>`;
+      }
     }
   }
-  return { meta, html: renderMarkdown(body) };
+  return html + '</section>';
 }
 
-let index = [];      // index.json：[{ file, title, date, summary }]
-let current = null;  // 当前打开的文章 file
-
-function renderList() {
-  if (!index.length) {
-    app.innerHTML = `
-      <div class="notes-empty">
-        <p>📝 还没有笔记</p>
-        <p class="ne-tip">在 <code>content/notes/</code> 目录下新建 <code>.md</code> 文件，<br>并在 <code>index.json</code> 中登记即可发布。</p>
-      </div>`;
-    return;
-  }
-  app.innerHTML = `
-    <div class="notes-list">
-      ${index.map(n => `
-        <a class="note-card" data-file="${esc(n.file)}">
-          <div class="nc-title">${esc(n.title || n.file)}</div>
-          ${n.summary ? `<div class="nc-summary">${esc(n.summary)}</div>` : ''}
-          ${n.date ? `<div class="nc-date">📅 ${esc(n.date)}</div>` : ''}
-        </a>`).join('')}
-    </div>`;
-}
-
-async function renderArticle(file) {
-  const item = index.find(n => n.file === file);
-  app.innerHTML = '<div class="notes-empty">加载中…</div>';
-  try {
-    const raw = await fetch(`./content/notes/${encodeURIComponent(file)}`).then(r => {
-      if (!r.ok) throw new Error(String(r.status));
-      return r.text();
+function renderFootprint() {
+  const pane = document.getElementById('notes-foot-pane');
+  if (!pane) return;
+  pane.innerHTML = dashboardHTML() + checklistHTML();
+  const s = pane.querySelector('#cl-search');
+  if (s) {
+    s.addEventListener('input', () => {
+      query = s.value;
+      renderFootprint();
+      const s2 = document.getElementById('cl-search');
+      if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); }
     });
-    const { meta, html } = parseMd(raw);
-    const title = meta.title || item?.title || file;
-    const date = meta.date || item?.date || '';
-    app.innerHTML = `
-      <article class="note-article">
-        <a class="na-back" data-back>← 返回笔记列表</a>
-        <h1 class="na-title">${esc(title)}</h1>
-        ${date ? `<div class="na-date">📅 ${esc(date)}</div>` : ''}
-        <div class="na-body">${html}</div>
-      </article>`;
-    document.title = `${title} · 牛马打工人的旅行笔记`;
-  } catch {
-    app.innerHTML = `
-      <div class="notes-empty">
-        <p>⚠️ 文章加载失败</p>
-        <p class="ne-tip"><a data-back style="color:var(--accent);cursor:pointer">← 返回笔记列表</a></p>
-      </div>`;
+  }
+  if (editing && initialPlace === editing) {
+    // 初次从外链跳入自动滚到编辑器一次
+    pane.querySelector(`[data-editor="${CSS.escape(editing)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 }
 
-app.addEventListener('click', (e) => {
-  if (e.target.closest('[data-back]')) {
-    current = null;
-    document.title = '旅行笔记 · 牛马打工人的旅行笔记';
-    renderList();
+async function saveFootEditor(id, { share = false } = {}) {
+  const pane = document.getElementById('notes-foot-pane');
+  const box = pane?.querySelector(`[data-editor="${CSS.escape(id)}"]`);
+  if (!box) return null;
+  const get = (f) => box.querySelector(`[data-f="${f}"]`)?.value ?? '';
+  const rating = {};
+  box.querySelectorAll('[data-rdim]').forEach((sel) => {
+    if (sel.value !== '') rating[sel.dataset.rdim] = Number(sel.value);
+  });
+  const hasRating = Object.keys(rating).length > 0;
+  if (!ck(id)) {
+    // 还没打卡直接点保存/公开：先补一条打卡
+    await visitRepo.toggle(id);
+  }
+  await visitRepo.update(id, {
+    last: get('last'), n: get('n'), note: get('note'), rating: hasRating ? rating : null,
+  });
+  checked = visitRepo.getCheckins();
+  const info = checked[id] || {};
+
+  if (share) {
+    const noteBody = (get('note').trim() || (hasRating ? `私人米其林评分：${Object.entries(rating).map(([k, v]) => `${k} ${v}`).join('、')}` : ''));
+    if (!noteBody) { toast('请先填评分或一句感想，再公开为心得'); return info; }
+    // 未登录拦截
+    const postsApi = createPostsApi();
+    const onlineNow = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+    try {
+      if (!onlineNow) throw Object.assign(new Error('offline'), { status: 0 });
+      await postsApi.createPost({ kind: 'moment', visibility: 'public', title: '', body: noteBody, pointId: id, rating: hasRating ? rating : null });
+      toast('已公开为心得！地图弹窗「成员评分」同步计入');
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) {
+        toast('公开心得需要先登录，请先到「我的」或「笔记与心得」登录');
+        return info;
+      }
+      if (e.status === 0) {
+        const eng = await getUserSyncEngine().catch(() => null);
+        if (eng) {
+          await eng.enqueueOfflineMoment({ kind: 'moment', visibility: 'public', title: '', body: noteBody, pointId: id, rating: hasRating ? rating : null });
+          toast('当前离线：公开心得已存入本机队列，联网后自动发布');
+        } else {
+          toast('离线且未登录，请联网并登录后再公开');
+        }
+      } else {
+        toast('公开失败：' + e.message);
+      }
+    }
+  }
+  return info;
+}
+
+function switchMainTab(next) {
+  mainTab = next;
+  const foot = document.getElementById('notes-foot-pane');
+  const postPane = document.getElementById('notes-posts-pane');
+  if (foot) foot.style.display = mainTab === 'footprint' ? '' : 'none';
+  if (postPane) postPane.style.display = mainTab === 'posts' ? '' : 'none';
+  $app.querySelectorAll('[data-main-tab]').forEach((b) => b.classList.toggle('on', b.dataset.mainTab === mainTab));
+}
+
+function renderShell() {
+  $app.innerHTML = `
+    <div class="fr-tabs" style="margin-bottom:12px">
+      <button type="button" class="fr-tab ${mainTab === 'posts' ? 'on' : ''}" data-main-tab="posts">笔记与心得</button>
+      <button type="button" class="fr-tab ${mainTab === 'footprint' ? 'on' : ''}" data-main-tab="footprint">打卡足迹与私人米其林</button>
+    </div>
+    <div id="notes-posts-pane"></div>
+    <div id="notes-foot-pane"></div>`;
+  $app.querySelectorAll('[data-main-tab]').forEach((b) => { b.onclick = () => switchMainTab(b.dataset.mainTab); });
+  switchMainTab(mainTab);
+}
+
+// 事件委托（footprint 内部按钮/复选框/折叠）
+$app.addEventListener('click', async (e) => {
+  const pane = e.target.closest('#notes-foot-pane');
+  if (!pane) return;
+  const editBtn = e.target.closest('[data-edit]');
+  if (editBtn) {
+    e.preventDefault();
+    const id = editBtn.dataset.edit;
+    if (!ck(id)) {
+      try { await visitRepo.toggle(id); checked = visitRepo.getCheckins(); } catch { return toast('打卡失败'); }
+    }
+    editing = editing === id ? null : id;
+    renderFootprint();
     return;
   }
-  const card = e.target.closest('.note-card[data-file]');
-  if (card) {
-    current = card.dataset.file;
-    renderArticle(current);
+  if (e.target.closest('[data-cancel]')) { editing = null; renderFootprint(); return; }
+  const saveBtn = e.target.closest('[data-save]');
+  if (saveBtn) {
+    const info = await saveFootEditor(saveBtn.dataset.save).catch((err) => { toast('保存失败：' + err.message); return null; });
+    if (info) { editing = null; renderFootprint(); toast('已保存'); }
+    return;
+  }
+  const shareBtn = e.target.closest('[data-share-moment]');
+  if (shareBtn) {
+    shareBtn.disabled = true;
+    const info = await saveFootEditor(shareBtn.dataset.shareMoment, { share: true });
+    if (info) renderFootprint();
+    return;
+  }
+  const t = e.target.closest('[data-toggle]');
+  if (t) {
+    const k = t.dataset.toggle;
+    collapsed.has(k) ? collapsed.delete(k) : collapsed.add(k);
+    renderFootprint();
   }
 });
 
-async function main() {
-  index = await fetch('./content/notes/index.json').then(r => r.json());
-  // 按日期倒序
-  index.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-  renderList();
-}
-
-main().catch(err => {
-  console.error(err);
-  app.textContent = '⚠️ 加载失败，请刷新重试';
+$app.addEventListener('change', async (e) => {
+  const cb = e.target.closest('input[data-check]');
+  if (!cb || !visitRepo) return;
+  let added = false;
+  try { added = await visitRepo.toggle(cb.dataset.check); } catch { /* 配额横幅已处理 */ }
+  checked = visitRepo.getCheckins();
+  renderFootprint();
+  if (!added && visitRepo.undoable()) showUndoToast('已取消该点位打卡（历史记录保留）', () => visitRepo.undoDelete());
 });
-import { registerSW } from '../shared/sw-register.js';
+
+(async () => {
+  installAppNav();
+  renderShell();
+  const [repo, pts, mt, regions] = await Promise.all([
+    openVisitRepository({ onChange: (next) => { checked = next; if (points.length && mainTab === 'footprint') renderFootprint(); } }),
+    fetch('./data/points.json').then((r) => r.json()),
+    fetch('./data/meta.json').then((r) => r.json()),
+    loadRegions(),
+  ]);
+  visitRepo = repo;
+  checked = repo.getCheckins();
+  points = visiblePoints(pts, regions || null);
+  meta = mt;
+  if (initialPlace) {
+    const p0 = points.find((p) => p.id === initialPlace);
+    if (p0) collapsed.delete(p0.city);
+  }
+  renderFootprint();
+
+  postsSection = createPostsSection(document.getElementById('notes-posts-pane'), {
+    points, initialPointId: initialPointFilter, onToast: toast,
+  });
+  await postsSection.mount();
+  if (repo.degraded) showDegradedBanner('IndexedDB 不可用，打卡改动只会留在内存、刷新即丢；请关闭隐私模式或检查浏览器存储权限');
+  else void initDataSafety({ store: repo.store }).catch(() => {});
+})().catch((err) => {
+  $app.innerHTML = `<div class="empty">加载失败：${esc(err.message)}</div>`;
+});
+
 registerSW();
-renderIcpFooter();

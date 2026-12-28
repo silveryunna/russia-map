@@ -104,11 +104,14 @@ if (!policy) { console.error('❌ sw.js 未导出 __SW_POLICY__'); process.exit(
   const dataFiles = [
     './data/points.json', './data/meta.json', './data/routes.json',
     './data/transit-matrix.json', './data/ratings.json',
-    './data/facts/manifest.json', './content/notes/index.json',
+    './data/facts/manifest.json',
   ];
   const missing = dataFiles.filter(f => !policy.SHELL_ASSETS.includes(f));
   if (!missing.length) ok(`外壳预缓存 ${dataFiles.length} 个关键数据文件`);
   else fail(`外壳缺少离线数据：${missing.join('、')}（断网首开会是空页）`);
+  const retired = ['./content/notes/index.json', './data/field.json', './friend.html', './admin.html'].filter((x) => policy.SHELL_ASSETS.includes(x));
+  if (!retired.length) ok('外壳已剔除退役静态轨与已删页面');
+  else fail('外壳仍预缓存退役文件（会导致 cache.addAll 原子失败）：' + retired.join(', '));
   if (SRC.includes('data/facts/${f}')) ok('事实账本按 manifest 逐文件预缓存（浏览器不能列目录）');
   else fail('sw.js 未按 data/facts/manifest.json 预缓存事实账本');
   const stray = policy.SHELL_ASSETS.filter(a => a.startsWith('./data/') && !/\.(json|geojson)$/.test(a));

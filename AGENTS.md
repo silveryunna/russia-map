@@ -46,7 +46,7 @@ AI 助手在本仓库工作前必读。完整维护知识见 `MAINTENANCE.md`（
 
 ## 部署（2026-12-28 Phase 0 起：SSH 直推 VPS，不再依赖 GitHub 拉取）
 
-- **源码唯一事实来源：`src/`（vite 构建入口）+ `data/`（数据）。根目录 10 个 HTML 与 `assets/` 是构建产物，禁止手改**（手改会在下一次 publish 时被覆盖）
+- **源码唯一事实来源：`src/`（vite 构建入口）+ `data/`（数据）。根目录 8 个 HTML 与 `assets/` 是构建产物，禁止手改**（手改会在下一次 publish 时被覆盖）
 - **Git 远端约定（固定）**：`origin` = **腾讯云 VPS bare 仓**（`ssh://root@124.221.104.242/srv/niuma/git/russia-map.git`，SSH 直推，**不需要代理**）；`github` = GitHub 仓库（镜像备份，本机代理开启时可手动 `git push github main`）
 - **改数据或改源码统一发布**：`npm run publish`（`tools/publish.mjs`：体检 → check-data → vite build → assemble → 产物回写仓库根 → commit → **push origin 到 VPS** → **强制核验线上 `/version.json` 等于本次 HEAD sha**，未生效退出码 1）。仅改文档不触发产物变化时可手动 `git push origin main`
 - **线上工作方式**：VPS bare 仓 `post-receive`（母本 `tools/deploy/post-receive`，版本受控）收到 push 后同步执行：`git archive` 解包 → 白名单拷贝成 `public/`（只含 HTML、`assets`、`sw.js`、`data`、`content`、`photos`、图标与 `version.json`，**不含 PHP / server / src / node_modules / .md**）→ 把 `server/package.json`+`package-lock.json` 放到 release 根并 `npm ci --omit=dev`（纯 JS，npmmirror）并预检 `server/app.js` 可 import 且无原生 `.node` 二进制 → 校验 HTML 引用齐全 → **原子切换 `/srv/niuma/current` 软链** → `systemctl restart niuma-api`（Node 22 监听 `127.0.0.1:8787`）→ 自检 `version.json` sha 匹配 + 本机与 nginx `/api/v1/health` 200 + 冻结旧 PHP 401 → **任一失败自动切回 PREV 并按 PREV 恢复/停止后端**。后端数据在 `/srv/niuma/data/app.db`（每日 03:53 备份至 `/srv/niuma/backups/`），环境密钥在 `/etc/niuma-api.env`（`root:niuma 640`），不随发布改动。详见 `tools/deploy/README.md`

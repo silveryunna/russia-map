@@ -3,6 +3,7 @@
 // 核心红线：private 仅作者本人可读，admin 也不读他人 private 正文；公开实况接口只回 5 个白名单字段。
 import assert from 'node:assert/strict';
 import { createApp } from '../server/app.js';
+import { ensureSeedData, WELCOME_POST_ID } from '../server/seed.js';
 
 const app = createApp({
   dbPath: ':memory:',
@@ -17,7 +18,7 @@ const call = (method, url, { token, body } = {}) => {
   return app.inject({ method, url, headers, ...(body !== undefined ? { payload: body } : {}) });
 };
 
-const idsOf = (res) => res.json().posts.map((p) => p.id);
+const idsOf = (res) => res.json().posts.map((p) => p.id).filter((id) => id !== WELCOME_POST_ID);
 
 try {
   const adminTok = (await call('POST', '/api/v1/auth/login', { body: { username: 'admin', password: 'AdminSecret!2026' } })).json().token;
@@ -114,7 +115,30 @@ try {
   assert.equal((await call('GET', '/api/v1/auth/me', { token: tmpTok })).statusCode, 401);
   assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM posts WHERE owner_id = ?').get(tmpId).c, 0);
 
-  console.log('帖子可见性矩阵 / 公开实况白名单 / 级联删除测试通过');
+  // 8) 欢迎种子帖：自动种一次、公开 note、不进 moment 聚合、站长删除后不复活
+  const pubListAll = await call('GET', '/api/v1/posts');
+  assert(pubListAll.json().posts.some((p) => p.id === WELCOME_POST_ID && p.visibility === 'public'), '欢迎种子帖在公开流对游客可见');
+  assert(!(await call('GET', '/api/v1/public/moments')).json().moments.some((m) => m.id === WELCOME_POST_ID), '种子 note 不混入 moment 实况');
+  assert.equal((await call('DELETE', `/api/v1/posts/${WELCOME_POST_ID}`, { token: adminTok })).statusCode, 200);
+  assert.equal(ensureSeedData(app.niuma.db, app.niuma.tx), false, 'meta 标记已存在不再重复种');
+  assert.equal((await call('GET', `/api/v1/posts/${WELCOME_POST_ID}`)).statusCode, 404, '删除种子后重启种子检查不复活');
+
+  // 9) 成员评分聚合 memberRating：只统计公开 moment，删除后实时重算
+  await post(tokB, { kind: 'moment', visibility: 'public', pointId: 'p_mich_x', body: '公开评分1', rating: 5 });
+  await post(tokB, { kind: 'moment', visibility: 'public', pointId: 'p_mich_x', body: '公开评分2', rating: { 口味: 4, 性价比: 2 } });
+  await post(tokB, { kind: 'moment', visibility: 'private', pointId: 'p_mich_x', body: '私人秘密评分1分', rating: 1 });
+  const mr1 = await call('GET', '/api/v1/public/moments?pointId=p_mich_x');
+  assert.equal(mr1.json().moments.length, 2, '公开心得列表不含私密评分帖');
+  assert.equal(mr1.json().memberRating.count, 2, '成员评分只计公开 moment');
+  assert.equal(mr1.json().memberRating.overall, 4);
+  assert.equal(mr1.json().memberRating.dims['口味'], 4);
+  assert.ok(!JSON.stringify(mr1.json()).includes('私人秘密评分'));
+  const pubM = (await app.niuma.db.prepare("SELECT id FROM posts WHERE point_id='p_mich_x' AND visibility='public' LIMIT 1").get()).id;
+  await call('DELETE', `/api/v1/posts/${pubM}`, { token: tokB });
+  const mr2 = await call('GET', '/api/v1/public/moments?pointId=p_mich_x');
+  assert.equal(mr2.json().memberRating.count, 1, '删除一条公开评分后聚合并发实时减少');
+
+  console.log('帖子可见性矩阵 / 公开实况白名单 / 种子幂等 / 成员评分聚合 / 级联删除测试通过');
 } finally {
   await app.close();
 }

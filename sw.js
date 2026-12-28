@@ -28,9 +28,7 @@ const SHELL_ASSETS = [
   './album.html',
   './plan.html',
   './today.html',
-  './friend.html',
   './account.html',
-  './admin.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -42,7 +40,6 @@ const SHELL_ASSETS = [
   './data/transit-matrix.json',
   './data/ratings.json',
   './data/facts/manifest.json',
-  './content/notes/index.json',
 ];
 
 // 瓦片缓存白名单：WGS84 的 OSM 系与 Esri（世界底图）+ 同源 /tdt/ 天地图反代（中国底图）。

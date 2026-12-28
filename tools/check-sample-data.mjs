@@ -163,7 +163,7 @@ console.log(`   票价/预约已知 ${ticketKnown}/${scope.length}（${pct(ticke
     if (!/isPointVisible/.test(planSrc) || !/所在板块已隐藏/.test(planSrc)) err('计划页未标注隐藏板块的既有条目');
     if (!/cache\.visiblePts/.test(srcOf('pages/plan/generate.js'))) err('行程生成未使用可见点位（cache.visiblePts）');
     if (!/isPointVisible/.test(srcOf('pages/today.js'))) err('今日执行未接入板块可见性提示');
-    if (!/visiblePoints/.test(srcOf('pages/friend.js'))) err('好友页点库未按板块过滤');
+    if (!/visiblePoints/.test(srcOf('pages/notes.js'))) err('笔记与心得页点库未按板块过滤（原好友页已并入 notes）');
 
     // 板块级统计口径：regionStats 之和必须等于可见点位总数，覆盖率按已打卡数换算
     const stats = regionStats(visible, index, (id) => id === visible[0]?.id);

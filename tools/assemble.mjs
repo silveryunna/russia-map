@@ -29,7 +29,7 @@ mkdirSync(OUT, { recursive: true });
 cpSync(join(ROOT, 'dist'), OUT, { recursive: true, filter: s => !s.endsWith('.map') });
 
 // 2) 整目录直拷（api/ PHP 已退出新站点 public，仅服务器冻结旧目录做过渡期回滚兜底）
-for (const d of ['data', 'content', 'photos']) {
+for (const d of ['data', 'photos']) {
   if (existsSync(join(ROOT, d))) cpSync(join(ROOT, d), join(OUT, d), { recursive: true });
 }
 
@@ -57,7 +57,6 @@ for (const f of ['sw.js', 'manifest.json', 'favicon.png', 'icon-192.png', 'icon-
       'data/transit-matrix.json',
       'data/overlays.json',
       'data/ratings.json',
-      'data/field.json',
       'data/china-boundary.json',
     ];
     const dataAssets = DATA_ASSETS.filter((p) => existsSync(join(OUT, p))).map((p) => `./${p}`);

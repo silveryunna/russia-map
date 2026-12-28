@@ -5,6 +5,7 @@
 // 写权限：创建需登录；修改（PATCH）仅限作者本人；删除（DELETE）允许本人或 admin（admin 只有删除处置权、不读正文）。
 import { randomUUID } from 'node:crypto';
 import { PostCreateBodySchema, PostPatchBodySchema, PublicMomentSchema } from '../../src/domain/contracts/api.js';
+import { summarizeMemberRatings } from '../../src/domain/rating-summary.js';
 import { requireUser } from '../plugins/auth.js';
 import { parseZod } from './auth.js';
 
@@ -181,6 +182,14 @@ export function registerPostRoutes(app, { db }) {
       rating: parseJsonSafe(r.rating_json, null),
       createdAt: r.created_at,
     }));
-    return { moments };
+    // 成员评分聚合：全量公开 moment 的评分（不受分页 limit 截断影响；仅统计 visibility='public'）
+    const ratingRows = db.prepare(`
+      SELECT p.rating_json FROM posts p
+      WHERE p.kind = 'moment' AND p.visibility = 'public' AND p.rating_json IS NOT NULL
+      ${pointId ? 'AND p.point_id = ?' : ''}
+      LIMIT 10000
+    `).all(...(pointId ? [pointId] : []));
+    const memberRating = summarizeMemberRatings(ratingRows.map((r) => parseJsonSafe(r.rating_json, null)));
+    return { moments, memberRating };
   });
 }

@@ -1,3 +1,4 @@
+import { installAppNav } from '../shared/app-nav.js';
 import '../shared/base.css';
 import './list.css';
 import '../shared/layout-wide.css';
@@ -297,6 +298,7 @@ main().catch(err => {
 });
 import { registerSW } from '../shared/sw-register.js';
 import { mountShareButton } from '../shared/share.js';
+installAppNav();
 registerSW();
 renderIcpFooter();
 mountShareButton({ title: '旅行打卡清单 · 牛马打工人的旅行笔记', text: '想去的地方，一个个勾掉' });
