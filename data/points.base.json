@@ -8507,23 +8507,6 @@
     "country": "中国"
   },
   {
-    "id": "p471",
-    "name": "红专街25-1号老宅",
-    "name_en": "Hongzhuan Street 25-1 House, Harbin",
-    "city": "哈尔滨",
-    "cluster": "① 哈尔滨·中央大街-道里片区",
-    "type": "建筑",
-    "highlight": "1927年清水红砖老楼：竖向线条对称立面，铁艺曲线新艺术风格，50年代援建专家楼，现咖啡店",
-    "note": "道里区红专街25-1号；地铁2号线中央大街站步行900米",
-    "lat": 45.770366,
-    "lon": 126.608558,
-    "confidence": 75,
-    "estimatedDuration": 30,
-    "durationBasis": "estimate",
-    "region": "cn",
-    "country": "中国"
-  },
-  {
     "id": "p474",
     "name": "东和昶1917宽街文化复合体",
     "name_en": "Donghechang 1917 Complex, Harbin",
@@ -9282,23 +9265,6 @@
     "country": "中国"
   },
   {
-    "id": "p518",
-    "name": "赛里木湖东门",
-    "name_en": "Sayram Lake East Gate",
-    "city": "赛里木湖",
-    "cluster": "② 伊宁·赛里木湖线",
-    "type": "公园自然",
-    "highlight": "环湖主入口：游客中心与区间车起点，连霍高速果子沟方向进出",
-    "note": "G30 果子沟出口；坐标为入口区近似位置；坐标按高德「赛里木湖景区东门基地」校正（原值 44.530,81.442 在景区东南约 9km 的环湖路外）",
-    "lat": 44.602107,
-    "lon": 81.392615,
-    "confidence": 75,
-    "estimatedDuration": 60,
-    "durationBasis": "estimate",
-    "region": "cn",
-    "country": "中国"
-  },
-  {
     "id": "p519",
     "name": "果子沟大桥",
     "name_en": "Guozigou Bridge",
@@ -9605,26 +9571,6 @@
     ],
     "hours": "夜市晚间为主",
     "estimatedDuration": 90,
-    "durationBasis": "estimate",
-    "region": "cn",
-    "country": "中国"
-  },
-  {
-    "id": "p536",
-    "name": "回新村海鲜大排档",
-    "name_en": "Huixin Village Seafood Stalls",
-    "city": "三亚",
-    "cluster": "① 三亚·三亚湾-市区群",
-    "type": "餐饮",
-    "highlight": "本地人常去的海鲜大排档村，价格实惠性价比高",
-    "note": "三亚湾回新村排挡区（村域坐标）；环境排挡，吃氛围",
-    "lat": 18.284612,
-    "lon": 109.477336,
-    "confidence": 75,
-    "tags": [
-      "餐厅/咖啡"
-    ],
-    "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
     "country": "中国"
@@ -10192,23 +10138,6 @@
     "country": "中国"
   },
   {
-    "id": "p566",
-    "name": "三亚亚特兰蒂斯（水世界+水族馆）",
-    "name_en": "Atlantis Sanya (Aquaventure + Aquarium)",
-    "city": "三亚",
-    "cluster": "⑤ 三亚·海棠湾群",
-    "type": "公园自然",
-    "highlight": "海洋版游乐场：放手一搏/海神之跃刺激拉满，失落的空间水族馆拍照美，大使环礁湖吉尼斯人鱼秀",
-    "note": "门票贵，热门项目排队1小时起；亲子/年轻人向；住亚特兰蒂斯酒店客人按房型含畅玩权益（以官网为准）",
-    "lat": 18.358836,
-    "lon": 109.740904,
-    "confidence": 100,
-    "estimatedDuration": 240,
-    "durationBasis": "estimate",
-    "region": "cn",
-    "country": "中国"
-  },
-  {
     "id": "p567",
     "name": "海昌梦幻不夜城",
     "name_en": "Haichang Fantasy Sleepless City",
@@ -10507,21 +10436,22 @@
   },
   {
     "id": "p584",
-    "name": "三亚亚特兰蒂斯酒店",
-    "name_en": "Atlantis Sanya Hotel",
+    "name": "三亚亚特兰蒂斯（酒店+水世界+水族馆）",
+    "name_en": "Atlantis Sanya (Hotel, Aquaventure & Aquarium)",
     "city": "三亚",
     "cluster": "⑤ 三亚·海棠湾群",
     "type": "酒店住宿",
-    "highlight": "中国和环太平洋首家亚特兰蒂斯：一站式度假综合体，酒店+水世界+水族馆等八大业态；住客按房型享水世界与水族馆畅玩",
-    "note": "海棠北路36号；官网预订比价；亲子遛娃天花板，旺季价格高",
+    "highlight": "一站式度假综合体：酒店+水世界+水族馆等八大业态；水世界放手一搏/海神之跃，失落的空间水族馆拍照美，大使环礁湖人鱼秀；住客按房型享水世界与水族馆畅玩",
+    "note": "海棠北路36号；水世界门票贵、热门项目排队1小时起；住店客人按房型含畅玩权益（以酒店/官网为准）；官网预订比价，旺季价格高",
     "lat": 18.358836,
     "lon": 109.740904,
     "confidence": 100,
     "tags": [
-      "酒店/旅馆"
+      "酒店/旅馆",
+      "亲子"
     ],
     "url": "https://www.atlantissanya.cn/",
-    "estimatedDuration": 60,
+    "estimatedDuration": 240,
     "durationBasis": "estimate",
     "region": "cn",
     "country": "中国"
@@ -10903,25 +10833,6 @@
     "country": "中国"
   },
   {
-    "id": "p606",
-    "name": "海螺号海鲜店",
-    "city": "三亚",
-    "cluster": "① 三亚·三亚湾-市区群",
-    "type": "餐饮",
-    "highlight": "上过三亚本地美食节目，招牌香辣秘制和乐蟹（海南四大名菜之一）圈粉，口碑老店",
-    "note": "建议先电话确认营业",
-    "tags": [
-      "餐厅/咖啡"
-    ],
-    "mustOrder": "香辣秘制和乐蟹",
-    "pending": true,
-    "name_en": "Hailuohao Seafood Restaurant",
-    "estimatedDuration": 60,
-    "durationBasis": "estimate",
-    "region": "cn",
-    "country": "中国"
-  },
-  {
     "id": "p607",
     "name": "四川小胡子海鲜（海棠湾店）",
     "city": "三亚",
@@ -11018,25 +10929,6 @@
     "lon": 109.50615,
     "confidence": 100,
     "name_en": "Yucun Fried Chicken (Chunji)",
-    "estimatedDuration": 60,
-    "durationBasis": "estimate",
-    "region": "cn",
-    "country": "中国"
-  },
-  {
-    "id": "p612",
-    "name": "阿公烧烤",
-    "city": "三亚",
-    "cluster": "① 三亚·三亚湾-市区群",
-    "type": "餐饮",
-    "highlight": "本地人推荐的市井烧烤老店",
-    "note": "",
-    "tags": [
-      "餐厅/咖啡",
-      "本地体验"
-    ],
-    "pending": true,
-    "name_en": "Agong BBQ",
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
@@ -11268,25 +11160,6 @@
     "lon": 110.319624,
     "confidence": 100,
     "name_en": "Qiaohai Ranch (Wanning)",
-    "estimatedDuration": 60,
-    "durationBasis": "estimate",
-    "region": "cn",
-    "country": "中国"
-  },
-  {
-    "id": "p624",
-    "name": "山海浪人（万宁）",
-    "city": "三亚",
-    "cluster": "⑦ 三亚·周边延伸线",
-    "type": "餐饮",
-    "highlight": "海边木屋咖啡：木桌秋千听浪，爬上山顶俯瞰整片海湾玻璃海",
-    "note": "",
-    "tags": [
-      "拍照",
-      "餐厅/咖啡"
-    ],
-    "pending": true,
-    "name_en": "Shanhai Langren (Wanning)",
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",

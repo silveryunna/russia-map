@@ -28,26 +28,6 @@
     }
    ]
   },
-  "p536": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 3.7,
-     "count": 89,
-     "url": "https://www.dianping.com/shop/l2NeKJc48xQVnmqv",
-     "checked": "manual"
-    },
-    {
-     "src": "携程",
-     "score": 4.2,
-     "count": 4241,
-     "url": "https://you.ctrip.com/food/61/118838220.html",
-     "poiId": "118838220",
-     "checked": "2026-10-26",
-     "page": true
-    }
-   ]
-  },
   "p537": {
    "ratings": [
     {
@@ -466,19 +446,6 @@
      "score": 5,
      "count": 9,
      "url": "https://you.ctrip.com/sight/sanya61/5680362.html",
-     "poiId": "",
-     "checked": "2026-10-26",
-     "page": true
-    }
-   ]
-  },
-  "p566": {
-   "ratings": [
-    {
-     "src": "携程",
-     "score": 4.9,
-     "count": 47893,
-     "url": "http://m.ctrip.com/webapp/you/sight/sanya61/4277350.html",
      "poiId": "",
      "checked": "2026-10-26",
      "page": true
@@ -961,14 +928,6 @@
    "poiId": "",
    "matched": ""
   },
-  "p471": {
-   "url": "https://m.ctrip.com/webapp/hotel/HotelDetail/4375100.html",
-   "poiId": "",
-   "matched": "",
-   "reason": "unverified",
-   "llmScore": 4.6,
-   "llmCount": 133
-  },
   "p488": {
    "url": "https://hotels.corporatetravel.ctrip.com/hotels/114054922.html",
    "poiId": "",
@@ -976,11 +935,6 @@
   },
   "p494": {
    "url": "https://m.ctrip.com/webapp/you/gspoi/sight/151/0.html?poiId=145523056&seo=0&isHideNavBar=YES&poiType=3",
-   "poiId": "",
-   "matched": ""
-  },
-  "p518": {
-   "url": "https://m.ctrip.com/webapp/you/gspoi/sight/922/0.html?poiId=76744&seo=0&isHideNavBar=YES&poiType=3",
    "poiId": "",
    "matched": ""
   },
