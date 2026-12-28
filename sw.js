@@ -4,7 +4,7 @@
 //
 // 【更新发布流程】VERSION 由 tools/publish.mjs 在构建期自动注入当前 git short sha（tn-v<sha>），
 // 不要手改——手改也会在下次 publish 时被覆盖。用户打开页面时 SW 检测到新值即自动刷新缓存。
-const VERSION = 'tn-vb0a37db';
+const VERSION = 'tn-vf3a3f62';
 const SHELL_CACHE = 'tn-shell-' + VERSION;
 const RUNTIME_CACHE = 'tn-runtime-' + VERSION;
 const PHOTO_CACHE = 'tn-photos';       // 照片跨版本保留（审计 P1-2：更新不再清空离线相册）
@@ -19,7 +19,7 @@ const PHOTO_CACHE_MAX = 300;           // 照片缓存条数上限
 // 构建期注入：vite 产出的 JS/CSS（带内容哈希）+ 首屏必需的数据 JSON（points/routes/meta 等）。
 // 仓库里默认空数组，tools/assemble.mjs 按 site-out 实际清单注入。
 // 不预缓存这些 JS/CSS，用户首次访问后一断网就是白屏（只有 HTML 外壳能离线）。
-const BUILD_ASSETS = ["./assets/account-WasmH8WS.js","./assets/ai-DmW1qGiI.js","./assets/album-Cez7abKj.css","./assets/album-CMS7ioJJ.js","./assets/app-nav-C9IfL7-K.js","./assets/data-safety-BVCECsZF.js","./assets/degraded-banner-5sps3Gol.js","./assets/execution-DukoNBAK.js","./assets/friend-DZZiwGUb.css","./assets/http-BTANaY2n.js","./assets/icp-footer-Crs5Jn1v.js","./assets/leaflet.markercluster-src-BiCHDBXn.js","./assets/legacy-import-BhhHBNBN.js","./assets/list-Bk1d4Y_6.js","./assets/list-y62WYdWN.css","./assets/local-date-Bmtrni4G.js","./assets/main-8od2Qq_5.css","./assets/main-CXRkCVA4.js","./assets/map-D6l8nXmQ.css","./assets/map-DaBPmYOL.js","./assets/notes-DkOuAvjb.js","./assets/notes-z8K09Pu2.css","./assets/plan-BNupC7dM.js","./assets/plan-CYRgRJn8.css","./assets/plan-DaleZnho.css","./assets/repository-BYuszID1.js","./assets/runtime-sync-De0W5381.js","./assets/share-B9T0n3LD.js","./assets/shortcuts-BO-UWl-J.css","./assets/shortcuts-Dwg1N52X.js","./assets/store-yPRjiASz.js","./assets/sw-register-CzDJlKdK.js","./assets/sw-register-D9zrA0Hg.css","./assets/today-Ci9WZlWg.css","./assets/today-Dc8msjXv.js","./data/points.json","./data/regions.json","./data/routes.json","./data/meta.json","./data/site.json","./data/transit-matrix.json","./data/overlays.json","./data/ratings.json","./data/china-boundary.json"];
+const BUILD_ASSETS = ["./assets/account-WasmH8WS.js","./assets/ai-DmW1qGiI.js","./assets/album-BT2-APam.js","./assets/album-Cez7abKj.css","./assets/app-nav-C9IfL7-K.js","./assets/data-safety-BiDDfA6K.js","./assets/degraded-banner-5sps3Gol.js","./assets/execution-COWzwiA0.js","./assets/friend-DZZiwGUb.css","./assets/http-BTANaY2n.js","./assets/icp-footer-Crs5Jn1v.js","./assets/leaflet.markercluster-src-DP_DG0pP.js","./assets/legacy-import-DGW2jINW.js","./assets/list-CVcLDEiL.js","./assets/list-y62WYdWN.css","./assets/local-date-Bmtrni4G.js","./assets/main-8od2Qq_5.css","./assets/main-C9v_IiW_.js","./assets/map-D1xBAAiR.js","./assets/map-D6l8nXmQ.css","./assets/notes-BmA5Rthm.js","./assets/notes-z8K09Pu2.css","./assets/plan-B12ztgeD.js","./assets/plan-CYRgRJn8.css","./assets/plan-DaleZnho.css","./assets/repository-DDdd0Otx.js","./assets/runtime-sync--s2UWBxL.js","./assets/share-B9T0n3LD.js","./assets/shortcuts-BO-UWl-J.css","./assets/shortcuts-Dwg1N52X.js","./assets/store-BKGzyE8K.js","./assets/sw-register-CzDJlKdK.js","./assets/sw-register-D9zrA0Hg.css","./assets/today-Bkkj4SEH.js","./assets/today-Ci9WZlWg.css","./data/points.json","./data/regions.json","./data/routes.json","./data/meta.json","./data/site.json","./data/transit-matrix.json","./data/overlays.json","./data/ratings.json","./data/china-boundary.json"];
 
 // 应用外壳（HTML 入口 + 清单 + 图标 + 关键数据）
 const SHELL_ASSETS = [
