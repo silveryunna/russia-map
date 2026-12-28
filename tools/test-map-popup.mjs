@@ -19,8 +19,8 @@ const fnMatch = mapJs.match(/function selectMarkerOnMap\([\s\S]*?\n\}/);
 if (!fnMatch) fail('缺少 selectMarkerOnMap 函数');
 else {
   const body = fnMatch[0];
-  if (!body.includes('m.openPopup()')) fail('selectMarkerOnMap 未打开弹窗');
-  else ok('selectMarkerOnMap 显式调用 m.openPopup()');
+  if (/setPopupContent\(|bindPopup\(/.test(body)) fail('selectMarkerOnMap 重写弹窗内容（会抹掉 popupopen 绑定的按钮与心得 DOM）');
+  else ok('selectMarkerOnMap 不重写弹窗 DOM（保留 popupopen 已绑定的按钮与心得容器）');
   if (/refreshMarkers\(|\.flyTo\(|\.panTo\(|\.setView\(|zoomToShowLayer/.test(body)) fail('selectMarkerOnMap 含重建图层或移动视野调用');
   else ok('selectMarkerOnMap 不重建图层、不移动地图视野（autoPan:false）');
 }

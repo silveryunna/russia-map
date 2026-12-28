@@ -705,15 +705,12 @@ function syncRegionVisibility() {
 function reopenSelectedPopup() {
   if (!state.selected) return;
   const m = markerById.get(state.selected);
-  const g = groupByPoint.get(state.selected);
-  if (!m || !map.hasLayer(m)) return;
-  const p = pointById.get(state.selected);
-  if (p) m.setPopupContent(popupHtml(p));
-  m.openPopup();
+  if (!m || !map.hasLayer(m) || m.isPopupOpen()) return;
+  m.openPopup(); // 仅在重建后的新 marker（弹窗未开）上打开，触发 popupopen 绑定内部按钮
 }
 
-// 点击地图上的点位：原地更新选中样式 + 在当前 marker 上直接弹窗。
-// 绝不调用 refreshMarkers()/flyTo()/panTo()：既不移动地图视野，也不会因销毁 marker 把刚弹出的窗口关掉。
+// 点击地图上的点位：原地更新选中图标与侧栏高亮；弹窗交给 bindPopup 自带 click 打开（autoPan:false 不移地图）。
+// 红线：这里绝不调 setPopupContent / refreshMarkers —— popupopen 后重写 HTML 会把刚绑定好事件按钮与心得容器换掉。
 function selectMarkerOnMap(pid, m) {
   const prev = state.selected;
   state.selected = pid;
@@ -724,10 +721,7 @@ function selectMarkerOnMap(pid, m) {
   }
   const fn = iconMakerById.get(pid);
   if (fn) m.setIcon(fn(true));
-  const p = pointById.get(pid);
-  if (p) m.setPopupContent(popupHtml(p));
   renderSidebar();
-  m.openPopup();
 }
 
 function refreshMarkers() {
