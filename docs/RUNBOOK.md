@@ -70,7 +70,7 @@ scp build-android/niuma-travel.apk build-android/release.json russia-vps:/srv/ni
 # 2. 正常发版（或纯服务器验证后手动同步到当前 public/app，下次 publish 也会自动带上）
 npm run publish
 ```
-验证必须做两步：
+验证必须做两步（2026-12-28 首次上线 v1.0.1 (2) 已实测线上 APK sha256 与本机一致）：
 1. 下载线上 APK 比对 sha256 与本地完全一致：`curl -s https://julyyunna.art/app/niuma-travel.apk -o /tmp/x.apk` → sha256 对比 `release.json`；
 2. 再跑一次普通前端发布后，确认 `/app/niuma-travel.apk` 的 sha256 不变（验证跨发版持久性）。
 
