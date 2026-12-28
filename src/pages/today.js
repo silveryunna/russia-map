@@ -1,3 +1,5 @@
+import { buildHistory, formatHint } from '../domain/trip/history-prior.js';
+import { readUser } from '../shared/auth-session.js';
 import { installAppNav } from '../shared/app-nav.js';
 // 今日执行（M1）：行中看今天——当前/下一项、缓冲、到达/完成/跳过、核验任务、变更日志、离线包。
 // 全部读写走 Trip store（IndexedDB），天然离线可用；跨标签页变更经 BroadcastChannel 自动刷新。
@@ -14,6 +16,9 @@ import { pointDigest, tripChecklistMarkdown, tripToGeoJSON, tripToGPX, tripToKML
 import { indexTransitMatrix } from '../domain/plan/transit-matrix.js';
 import { formatMinutesCrossDay } from '../domain/plan/feasibility.js';
 import { loadRegions, isPointVisible } from '../shared/regions.js';
+import { loadFactLedger, indexFacts } from '../domain/plan/facts.js';
+import { planOfflineTiles, packingOptionsForPersistence, OFFLINE_TILE_SOURCE_IDS, OFFLINE_TILE_SOURCE_LABELS } from '../domain/offline-tiles.js';
+import { requestPersistence } from '../shared/storage-health.js';
 
 const $app = document.getElementById('today-app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -86,9 +91,16 @@ function entryRegionFor(i) {
   return '';
 }
 
+let factIndex = new Map();
+let historyPrior = new Map();
+async function refreshHistoryPrior() {
+  if (!store) { historyPrior = new Map(); return; }
+  const allLegs = await store.listLegs().catch(() => []);
+  historyPrior = buildHistory(allLegs, { userId: (readUser() || {}).id || 'guest', allowUntaggedUser: true });
+}
 function evalOptions(day) {
   return {
-    start: day.startTime, end: day.endTime, transportMode: day.transportMode || 'transit', matrix,
+    start: day.startTime, end: day.endTime, transportMode: day.transportMode || 'transit', matrix, prior: historyPrior,
     entryRegion: entryRegionFor(dayIndex), regionNames: regionNamesMap(),
   };
 }
@@ -126,6 +138,7 @@ function rowFlags(row) {
   if (row.unmodeled) flags.push('<span class="td-flag estimate">✈️ 长途未建模（需自行安排航班/长距离交通）</span>');
   if (row.transitSourceKind === 'model-estimate' && row.transitMinutes > 0) flags.push('<span class="td-flag estimate">交通为估算</span>');
   if (row.transitSourceKind === 'third-party-route') flags.push('<span class="td-flag">第三方路线</span>');
+  if (row.legAdjustment) flags.push(`<span class="td-flag">${esc(formatHint({ active: true, effective: row.legAdjustment.ratio, n: row.legAdjustment.sampleCount }))}</span>`);
   const pt = row.placeId ? pointsById.get(row.placeId) : null;
   if (pt && !isPointVisible(pt, regionIndex)) flags.push('<span class="td-flag">⛔ 该点位所在板块已隐藏</span>');
   return flags.join('');
@@ -218,7 +231,7 @@ function renderRow(row, cur) {
 }
 
 function renderTasks() {
-  const tasks = verificationTasks(current, pointsById, { today: localToday() });
+  const tasks = verificationTasks(current, pointsById, { today: localToday(), facts: factIndex });
   if (!tasks.length) return '';
   const label = { high: '🔴', medium: '🟡', low: '⚪' };
   return `
@@ -283,7 +296,84 @@ function renderOffline() {
         <button class="td-btn" data-dl="checklist">核验清单 MD</button>
         <button class="td-btn" data-dl="digest">点位摘要 MD</button>
       </div>
+      <div class="td-muted" style="margin-top:10px">行程离线地图瓦片（跨版本保留，不用 OSM 官方源批量下载）：</div>
+      <div class="td-actions" style="margin-top:6px">
+        <select id="td-tile-src" class="td-btn" aria-label="离线瓦片来源">${OFFLINE_TILE_SOURCE_IDS.map(id => `<option value="${id}"${id === defaultTileSource() ? ' selected' : ''}>${esc(OFFLINE_TILE_SOURCE_LABELS[id])}</option>`).join('')}</select>
+        <button class="td-btn" id="td-pack-tiles">打包行程离线地图</button>
+      </div>
+      <div id="td-tile-status" class="td-muted" style="margin-top:6px">点位周边与当日行程走廊一并打包；断网后在地图页切到对应底图即可离线查看。</div>
     </div>`;
+}
+
+// 国内点位占多数默认天地图，否则默认 OSM DE（避免国内坐标去拉境外慢源）
+function defaultTileSource() {
+  const coords = tripTileCoords();
+  if (!coords.length) return 'tdt';
+  const cn = coords.filter(c => c.lon >= 73 && c.lon <= 135 && c.lat >= 18 && c.lat <= 54).length;
+  return cn * 2 >= coords.length ? 'tdt' : 'osm-de';
+}
+
+function tripTileCoords() {
+  if (!current || !Array.isArray(current.days)) return [];
+  const out = [];
+  for (const day of current.days) {
+    const group = day.id || day.date || String(day.index || '');
+    for (const it of day.items || []) {
+      if (it.type !== 'visit' || !it.refId || it.plannedStatus === 'skipped') continue;
+      const p = pointsById.get(it.refId);
+      if (p && Number.isFinite(p.lat) && Number.isFinite(p.lon)) out.push({ lat: p.lat, lon: p.lon, group });
+    }
+  }
+  return out;
+}
+
+let tilePacking = false;
+async function doPackTiles() {
+  if (tilePacking) return;
+  const statusEl = document.getElementById('td-tile-status');
+  const btn = document.getElementById('td-pack-tiles');
+  const sel = document.getElementById('td-tile-src');
+  const say = (msg) => { if (statusEl) statusEl.textContent = msg; };
+  if (!current) { say('请先打开一份行程再打包。'); return; }
+  const coords = tripTileCoords();
+  if (!coords.length) { say('当前行程没有带坐标的点位，无法打包离线地图。'); return; }
+  if (!('serviceWorker' in navigator)) { say('当前浏览器不支持 Service Worker，无法后台预下载离线瓦片（iPhone 请把网站添加到主屏幕后再试）。'); return; }
+  tilePacking = true;
+  if (btn) btn.disabled = true;
+  try {
+    const source = (sel && OFFLINE_TILE_SOURCE_IDS.includes(sel.value)) ? sel.value : defaultTileSource();
+    say('正在申请持久化存储并计算瓦片清单…');
+    const persistRes = await requestPersistence();
+    const opts = packingOptionsForPersistence(persistRes);
+    const plan = planOfflineTiles(coords, { source, budget: opts.budget, maxZoom: opts.maxZoom, minZoom: 6 });
+    if (!plan.urls.length) { say('未计算出可打包的瓦片。'); return; }
+    const reg = await navigator.serviceWorker.ready;
+    const worker = navigator.serviceWorker.controller || reg.active;
+    if (!worker) { say('Service Worker 尚未接管本页，请刷新一次页面后再点打包。'); return; }
+    const requestId = `tp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    await new Promise((resolve) => {
+      const onMsg = (e) => {
+        const d = e.data;
+        if (!d || d.type !== 'trip-tile-progress' || d.requestId !== requestId) return;
+        const tail = d.failed ? `，失败 ${d.failed} 块（重打包会自动补缺口）` : '';
+        say(`${d.finished ? '离线瓦片打包完成' : '正在打包离线瓦片'}：已处理 ${d.done}/${d.total} 块（复用已缓存 ${d.cached} 块）${tail}。`);
+        if (d.finished) {
+          navigator.serviceWorker.removeEventListener('message', onMsg);
+          const extra = `${plan.truncated ? ` 候选共 ${plan.totalCandidateCount} 块，已达预算上限（覆盖至 ${plan.maxZoomIncluded} 级），已截断。` : ''}${opts.warning ? ` ${opts.warning}` : ''}`;
+          say(`离线瓦片打包完成：${plan.urls.length} 块瓦片已就绪（最高 ${plan.maxZoomIncluded} 级）。${d.failed ? `其中 ${d.failed} 块下载失败，联网后重打包可自动补齐。` : '全部成功或命中已有缓存。'}${extra}`);
+          toast('行程离线地图已打包');
+          resolve();
+        }
+      };
+      navigator.serviceWorker.addEventListener('message', onMsg);
+      worker.postMessage({ type: 'trip-tile-precache', requestId, urls: plan.urls });
+    });
+  } catch (err) {
+    say('打包中断：' + ((err && err.message) || '网络或服务不可用') + '（已下载部分保留，可重试续传）');
+  } finally {
+    tilePacking = false;
+    if (btn) btn.disabled = false;
+  }
 }
 
 function renderPicker() {
@@ -329,6 +419,7 @@ async function reloadFacts() {
     store.listEvents({ tripId: current.id }),
     store.listLegs({ tripId: current.id }),
   ]);
+  await refreshHistoryPrior();
 }
 
 async function reloadTrip() {
@@ -385,10 +476,18 @@ async function doArrive(itemId) {
   if (input === null) return;
   const actual = Number(input);
   if (!Number.isFinite(actual) || actual < 0) { toast('分钟数无效'); return; }
+  const stateRows = state.rows || [];
+  const rIdx = stateRows.findIndex((r) => r.itemId === row.itemId);
+  const prevRow = rIdx > 0 ? [...stateRows.slice(0, rIdx)].reverse().find((r) => r.placeId) : null;
   const result = recordArrival(current, day, row.item, {
     plannedMinutes: planned, mode: row.mode, actualMinutes: actual, at: Date.now(),
+    fromPlaceId: prevRow ? prevRow.placeId : '', toPlaceId: row.placeId || '', fromItemId: prevRow ? prevRow.itemId : '',
+    planBasis: row.transitSourceKind === 'third-party-route' ? 'third-party-route' : 'model-estimate',
+    userId: (readUser() || {}).id || 'guest',
   });
   await applyExecution({ ok: true, trip: null, leg: result.leg, event: result.event }, `已记录：路上 ${Math.round(actual)} 分钟`);
+  await refreshHistoryPrior();
+  render();
 }
 
 function download(name, text, type = 'text/plain;charset=utf-8') {
@@ -405,7 +504,7 @@ async function doDownload(kind) {
   const stamp = localToday();
   const opts = { options: evalOptions(current.days[dayIndex] || {}) };
   // 板块开关策略：导出保留行程中已存在的条目（即使其板块已隐藏），不静默删除；隐藏状态只在 UI 标注
-  const tasks = verificationTasks(current, pointsById, { today: stamp });
+  const tasks = verificationTasks(current, pointsById, { today: stamp, facts: factIndex });
   if (kind === 'json') {
     const payload = await store.exportAll();
     download(`trip-backup-${stamp}.json`, JSON.stringify(payload, null, 2), 'application/json');
@@ -440,6 +539,8 @@ function bind() {
   $app.querySelectorAll('[data-dl]').forEach(btn => {
     btn.onclick = () => doDownload(btn.getAttribute('data-dl'));
   });
+  const packBtn = document.getElementById('td-pack-tiles');
+  if (packBtn) packBtn.onclick = () => { void doPackTiles(); };
 }
 
 /* ---------- 启动 ---------- */
@@ -477,6 +578,7 @@ async function openDefault() {
       reloadTrip();
     }
   });
+  loadFactLedger().then(doc => { if (doc) { factIndex = indexFacts(doc); render(); } }).catch(() => {});
   renderIcpFooter();
   await openDefault();
   clockTimer = setInterval(() => { if (current) render(); }, 30000);

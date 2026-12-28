@@ -28,17 +28,6 @@
     }
    ]
   },
-  "p535": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.8,
-     "count": 1878,
-     "url": "https://www.dianping.com/shop/l78QfenE3WKHcoJe",
-     "checked": "manual"
-    }
-   ]
-  },
   "p536": {
    "ratings": [
     {
@@ -81,17 +70,6 @@
      "poiId": "4383639",
      "matched": "三亚海旅免税城",
      "checked": "2026-10-10"
-    }
-   ]
-  },
-  "p539": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.4,
-     "count": 9548,
-     "url": "https://www.dianping.com/shop/la30976SD2tqKsD9",
-     "checked": "manual"
     }
    ]
   },
@@ -348,149 +326,6 @@
      "poiId": "",
      "checked": "2026-10-26",
      "page": true
-    }
-   ]
-  },
-  "p540": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.4,
-     "count": 6727,
-     "url": "https://www.dianping.com/shop/H56cHseb47opPKF2",
-     "checked": "manual"
-    }
-   ]
-  },
-  "p545": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.8,
-     "count": 2364,
-     "url": "https://www.dianping.com/shop/E7rXyexAyvNpoHQL",
-     "checked": "manual"
-    }
-   ]
-  },
-  "p546": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.1,
-     "count": 4958,
-     "url": "https://www.dianping.com/shop/k4ZzSnoBu5HYD9IM",
-     "checked": "manual"
-    }
-   ]
-  },
-  "p547": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.9,
-     "count": 1277,
-     "url": "https://www.dianping.com/shop/GauZJusSjZE7ZTBO",
-     "checked": "manual"
-    }
-   ]
-  },
-  "p548": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.8,
-     "count": 2588,
-     "url": "https://www.dianping.com/shop/G127AL0VKcSgiPH0",
-     "checked": "manual"
-    }
-   ]
-  },
-  "p549": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.8,
-     "count": 8103,
-     "url": "https://www.dianping.com/shop/G7pLEt09E1RW4msz",
-     "checked": "manual"
-    }
-   ]
-  },
-  "p553": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 3.7,
-     "count": 219,
-     "url": "https://www.dianping.com/shop/k53oy7cqnzIA3UU6",
-     "checked": "manual"
-    }
-   ]
-  },
-  "p571": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.7,
-     "count": 2697,
-     "url": "https://www.dianping.com/shop/jSd9r7GsVcSuOcTx",
-     "checked": "manual"
-    }
-   ]
-  },
-  "p572": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.8,
-     "count": 9955,
-     "url": "https://www.dianping.com/shop/k5N8BlDqXeuHh2YK",
-     "checked": "manual"
-    }
-   ]
-  },
-  "p573": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.7,
-     "count": 788,
-     "url": "https://www.dianping.com/shop/l3bolFXIPgbzAijy",
-     "checked": "manual"
-    }
-   ]
-  },
-  "p574": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.7,
-     "count": 1737,
-     "url": "https://www.dianping.com/shop/H8RuyEQpPU08aGru",
-     "checked": "manual"
-    }
-   ]
-  },
-  "p575": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.2,
-     "count": 952,
-     "url": "https://www.dianping.com/shop/G6zzETKpo5WXOTzC",
-     "checked": "manual"
-    }
-   ]
-  },
-  "p576": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.1,
-     "count": 3859,
-     "url": "https://www.dianping.com/shop/H4Pvm3QIy3spk2zf",
-     "checked": "manual"
     }
    ]
   },
@@ -755,17 +590,6 @@
     }
    ]
   },
-  "p474": {
-   "ratings": [
-    {
-     "src": "大众点评",
-     "score": 4.4,
-     "count": 3,
-     "url": "https://www.dianping.com/shop/G4g7FPXJHfoDVznt",
-     "checked": "manual"
-    }
-   ]
-  },
   "p478": {
    "ratings": [
     {
@@ -931,6 +755,182 @@
      "matched": "",
      "checked": "2026-11-03",
      "page": true
+    }
+   ]
+  },
+  "p535": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.8,
+     "count": 1878,
+     "url": "https://www.dianping.com/shop/l78QfenE3WKHcoJe",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p539": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.4,
+     "count": 9548,
+     "url": "https://www.dianping.com/shop/la30976SD2tqKsD9",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p540": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.4,
+     "count": 6727,
+     "url": "https://www.dianping.com/shop/H56cHseb47opPKF2",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p545": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.8,
+     "count": 2364,
+     "url": "https://www.dianping.com/shop/E7rXyexAyvNpoHQL",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p546": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.1,
+     "count": 4958,
+     "url": "https://www.dianping.com/shop/k4ZzSnoBu5HYD9IM",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p547": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.9,
+     "count": 1277,
+     "url": "https://www.dianping.com/shop/GauZJusSjZE7ZTBO",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p548": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.8,
+     "count": 2588,
+     "url": "https://www.dianping.com/shop/G127AL0VKcSgiPH0",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p549": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.8,
+     "count": 8103,
+     "url": "https://www.dianping.com/shop/G7pLEt09E1RW4msz",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p553": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 3.7,
+     "count": 219,
+     "url": "https://www.dianping.com/shop/k53oy7cqnzIA3UU6",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p571": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.7,
+     "count": 2697,
+     "url": "https://www.dianping.com/shop/jSd9r7GsVcSuOcTx",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p572": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.8,
+     "count": 9955,
+     "url": "https://www.dianping.com/shop/k5N8BlDqXeuHh2YK",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p573": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.7,
+     "count": 788,
+     "url": "https://www.dianping.com/shop/l3bolFXIPgbzAijy",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p574": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.7,
+     "count": 1737,
+     "url": "https://www.dianping.com/shop/H8RuyEQpPU08aGru",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p575": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.2,
+     "count": 952,
+     "url": "https://www.dianping.com/shop/G6zzETKpo5WXOTzC",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p576": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.1,
+     "count": 3859,
+     "url": "https://www.dianping.com/shop/H4Pvm3QIy3spk2zf",
+     "checked": "manual"
+    }
+   ]
+  },
+  "p474": {
+   "ratings": [
+    {
+     "src": "大众点评",
+     "score": 4.4,
+     "count": 3,
+     "url": "https://www.dianping.com/shop/G4g7FPXJHfoDVznt",
+     "checked": "manual"
     }
    ]
   }

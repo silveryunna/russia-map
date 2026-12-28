@@ -3,6 +3,7 @@
 // 落库由调用方（页面）经 Trip store 完成，便于测试与撤销。
 
 import { createChangeEvent, createTransitLeg, createVisit, isDateString } from './schema.js';
+import { factKey, factState } from '../plan/facts.js';
 import { evaluateDay } from '../plan/feasibility.js';
 import { dateInZone } from '../local-date.js';
 
@@ -201,18 +202,29 @@ const LEG_MODE_MAP = { walk: 'walk', transit: 'transit', taxi: 'taxi', metro: 't
 
 // 到达打点：为「上一项 → 本项」回收一条实际 TransitLeg（第一方实测通行数据）。
 // plannedMinutes/mode 由调用方从 evaluateDay 的 timeline 行传入，保证与计划口径一致。
-export function recordArrival(trip, day, item, { plannedMinutes = null, mode = 'other', actualMinutes, at, idFn, now } = {}) {
+export function recordArrival(trip, day, item, { plannedMinutes = null, mode = 'other', actualMinutes, at, idFn, now, fromPlaceId = '', toPlaceId = '', prevPlaceId = '', fromItemId = '', planBasis = 'estimate', userId = '' } = {}) {
   if (!item) return { ok: false, error: '找不到该条目' };
   const stamp = Number.isFinite(at) ? at : (typeof now === 'function' ? now() : Date.now());
   if (!Number.isFinite(actualMinutes) || actualMinutes < 0) return { ok: false, error: '缺少实际通行分钟数' };
+  const siblings = day && Array.isArray(day.items) ? day.items : [];
+  const idx = siblings.findIndex((x) => x && x.id === item.id);
+  const prevStop = idx > 0 ? siblings.slice(0, idx).reverse().find((x) => x && x.refId) : null;
+  const fPlace = fromPlaceId || prevPlaceId || (prevStop && prevStop.refId) || '';
+  const tPlace = toPlaceId || item.refId || '';
+  const fItem = fromItemId || (prevStop ? prevStop.id : '') || '';
   const leg = createTransitLeg({
     tripId: trip.id,
     dayId: day ? day.id : '',
+    fromItemId: fItem,
     toItemId: item.id,
     mode: LEG_MODE_MAP[mode] || 'other',
     plannedMinutes,
     actualMinutes: Math.round(actualMinutes),
     at: stamp,
+    ...(fPlace ? { fromPlaceId: fPlace } : {}),
+    ...(tPlace ? { toPlaceId: tPlace } : {}),
+    ...(planBasis ? { planBasis: String(planBasis) } : {}),
+    ...(userId ? { userId: String(userId) } : {}),
   }, idFn, stamp);
   const event = createChangeEvent({
     tripId: trip.id,
@@ -299,8 +311,14 @@ export function summarizeDiff(diff) {
 const IMPACT_ORDER = { high: 0, medium: 1, low: 2 };
 
 // pointsById: Map 或普通对象 {id: point}；today 用于判断资料是否过期
-export function verificationTasks(trip, pointsById, { today = '' } = {}) {
+export function verificationTasks(trip, pointsById, { today = '', facts = null } = {}) {
   const getPoint = id => (pointsById instanceof Map ? pointsById.get(id) : (pointsById || {})[id]) || null;
+  // 来源账本过期项（reviewAfter < today 的 verified/estimated/conflict 断言）也列入核验清单，不伪造复核日期
+  const factList = facts instanceof Map ? [...facts.values()]
+    : Array.isArray(facts) ? facts
+    : (facts && Array.isArray(facts.facts)) ? facts.facts : [];
+  const factByKey = new Map();
+  for (const f of factList) if (f && f.pointId && f.field) factByKey.set(factKey(f.pointId, f.field), f);
   const tasks = [];
   const seen = new Set();
   const push = (key, task) => {
@@ -342,6 +360,19 @@ export function verificationTasks(trip, pointsById, { today = '' } = {}) {
           ...base, field: 'sources', impact: 'low',
           question: `复核「${name}」的资料（${stalest.reviewAfter} 到期，来源 ${stalest.type || '未知'}）`,
         });
+      }
+      if (factByKey.size) {
+        for (const field of ['openCalendar', 'ticket']) {
+          const f = factByKey.get(factKey(item.refId, field));
+          if (!f) continue;
+          const st = today ? factState(f, { today }) : factState(f);
+          if (!st.stale) continue;
+          const labelField = field === 'openCalendar' ? '开放时间' : '门票信息';
+          push(`${item.refId}:${field}`, {
+            ...base, field, impact: must ? 'medium' : 'low',
+            question: `复核「${name}」的${labelField}（账本复核日 ${st.reviewAfter} 已过，事实已降级为过期，不能当已验证信息）`,
+          });
+        }
       }
     });
   });

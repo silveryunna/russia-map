@@ -9,6 +9,7 @@ import { TAXI_FARES } from './fare-table.js';
 import { lookupTransitLeg } from './transit-matrix.js';
 import { factKey, factState, indexFacts } from './facts.js';
 import { dateInZone } from '../local-date.js';
+import { adjustLeg, lookupPriorSample } from '../trip/history-prior.js';
 
 export const TRANSIT = {
   walkSpeedMPerMin: 80,      // 4.8 km/h，城市步行含找路
@@ -66,7 +67,7 @@ export function distanceMeters(a, b) {
 }
 
 // 两站之间的通行估算；options.mode='taxi' 时用打车口径（省进出站时间，费用未知）
-export function estimateLeg(from, to, options = {}) {
+function estimateLegBase(from, to, options = {}) {
   if (!from || !to) return null;
   if (from.id && to.id && from.id === to.id) return { meters: 0, minutes: 0, mode: 'walk', source: 'estimate', sourceKind: 'model-estimate' };
   const cross = isCrossRegionLeg(from, to);
@@ -129,6 +130,18 @@ export function estimateLeg(from, to, options = {}) {
     source: 'estimate',
     sourceKind: 'model-estimate',
   };
+}
+
+// 个人历史先验调整层：只在显式传入 options.prior 且样本 n>=3 生效时附加 minutesAdjusted/adjustment；
+// 原 minutes、source、sourceKind、evidence 计数一律不动（D1 裁决）。
+function applyPersonalPrior(leg, from, to, options) {
+  if (!leg || leg.unmodeled || !options || !options.prior) return leg;
+  const sample = lookupPriorSample(options.prior, from && from.id, to && to.id, leg.mode);
+  return adjustLeg(leg, sample);
+}
+
+export function estimateLeg(from, to, options = {}) {
+  return applyPersonalPrior(estimateLegBase(from, to, options), from, to, options);
 }
 
 // 'Mo-Su' / 'Mo,Tu,Fr' / ['Mo','Tu'] 三种写法都接受
@@ -357,9 +370,9 @@ export function evaluateDay({ day = {}, items = [], places = null, options = {} 
       const closesLoop = item === lastResolvable && firstResolvable && seen.size >= 2
         && placeOf(places, firstResolvable.refId)?.id === place.id;
       if (closesLoop) {
-        const leg = prevPlace ? estimateLeg(prevPlace, place, { mode: transportMode, fare: taxiFareOption, matrix: options.matrix }) : null;
+        const leg = prevPlace ? estimateLeg(prevPlace, place, { mode: transportMode, fare: taxiFareOption, matrix: options.matrix, prior: options.prior }) : null;
         if (leg) {
-          transit += leg.minutes;
+          transit += (leg.minutesAdjusted ?? leg.minutes);
           if (leg.mode === 'taxi') {
             taxiCost += leg.cost || 0;
             taxiCurrency = leg.currency || taxiCurrency;
@@ -372,7 +385,7 @@ export function evaluateDay({ day = {}, items = [], places = null, options = {} 
           });
         }
         push('loop-closure', 'warn', item.id, `「${name}」是回到起点的闭合回路，只计通行不计停留`, {
-          backMinutes: leg ? leg.minutes : 0,
+          backMinutes: leg ? (leg.minutesAdjusted ?? leg.minutes) : 0,
         });
       } else {
         push('duplicate-place', 'error', item.id, `「${name}」在这天出现了不止一次`, { duplicateOf: seen.get(place.id) });
@@ -394,12 +407,12 @@ export function evaluateDay({ day = {}, items = [], places = null, options = {} 
       continue;
     }
 
-    const leg = place && prevPlace ? estimateLeg(prevPlace, place, { mode: transportMode, fare: taxiFareOption, matrix: options.matrix }) : null;
+    const leg = place && prevPlace ? estimateLeg(prevPlace, place, { mode: transportMode, fare: taxiFareOption, matrix: options.matrix, prior: options.prior }) : null;
     if (place && prevPlace && !leg) {
       push('missing-coords', 'error', item.id, `「${name}」或上一站没有坐标，无法估算通行时间`);
       continue;
     }
-    const legMinutes = leg ? leg.minutes : 0;
+    const legMinutes = leg ? (leg.minutesAdjusted ?? leg.minutes) : 0;
     if (leg) {
       transit += legMinutes;
       if (leg.mode === 'taxi') {
@@ -488,6 +501,7 @@ export function evaluateDay({ day = {}, items = [], places = null, options = {} 
       end,
       duration,
       transitMinutes: legMinutes,
+      ...(leg && leg.adjustment ? { legAdjustment: leg.adjustment, baseTransitMinutes: leg.minutes } : {}),
       mode: leg ? leg.mode : 'none',
       transitSource: leg ? leg.source : 'none',
       transitSourceKind: leg ? leg.sourceKind : 'none',

@@ -19,6 +19,8 @@ import { createIdbDriver, createMemoryDriver, openTripStore } from './trip/store
 import { createChangeEvent, tripItemCount } from '../domain/trip/schema.js';
 import { diffTrips, summarizeDiff } from '../domain/trip/execution.js';
 import { isValidTimeZone, todayInZone } from '../domain/local-date.js';
+import { buildHistory, formatHint } from '../domain/trip/history-prior.js';
+import { readUser } from '../shared/auth-session.js';
 import { checkStorageHealth, deviceNotice } from '../shared/storage-health.js';
 import { runLegacyImport, META_LEGACY_CORRUPT_BACKUP } from '../client/storage/legacy-import.js';
 import { getUserSyncEngine } from '../client/storage/runtime-sync.js';
@@ -74,6 +76,13 @@ let tlDragged = false;
 let lastBlockTap = { id: '', at: 0 };
 
 let legacyCorruptNotice = '';
+let priorMap = new Map();
+async function refreshHistoryPrior() {
+  if (!store || typeof store.listLegs !== 'function') { priorMap = new Map(); return; }
+  const legs = await store.listLegs().catch(() => []);
+  const uid = (readUser() || {}).id || 'guest';
+  priorMap = buildHistory(legs, { userId: uid, allowUntaggedUser: true });
+}
 
 /* ---------- PlannerAI（站内通道 + 会话级自定义覆盖，实现见 plan/ai.js） ---------- */
 let generating = false;
@@ -275,8 +284,16 @@ function feasibilityLine(d, res) {
   return `<div class="tr-feas ${errs.length ? 'is-bad' : warns.length || conditional ? 'is-warn' : ''}">
       <span>⏱ 预计 ${start}–${end} · 停留 ${dwell}h · 通行 ${res.stats.transitMinutes}m</span>
       <span>${verdict}</span>
+      ${priorChip(res)}
       ${chips ? `<div class="tr-feas-chips">${chips}</div>` : ''}
     </div>`;
+}
+
+function priorChip(res) {
+  const rows = (res.timeline || []).filter((r) => r.legAdjustment);
+  if (!rows.length) return '';
+  const tip = formatHint({ active: true, effective: rows[0].legAdjustment.ratio, n: rows[0].legAdjustment.sampleCount });
+  return `<span class="tr-chip" title="${esc(tip)}">已按你的历史节奏调整 ${rows.length} 段通行</span>`;
 }
 
 function planBAlternatives(it, limit = 2) {
@@ -541,7 +558,7 @@ function renderEditor() {
     day: { id: d.id, date: d.date }, items: d.items, places: pointsById,
     options: {
       start: d.startTime, end: d.endTime, transportMode: d.transportMode || 'transit',
-      taxiFare: dayFare(d), matrix: cache.matrix, facts: cache.facts,
+      taxiFare: dayFare(d), matrix: cache.matrix, facts: cache.facts, prior: priorMap,
       entryRegion: transferFromRegion(t, di), regionNames: regionNamesMap(),
     },
   })]));
@@ -1174,6 +1191,7 @@ async function runMigration() {
   meta = mt;
   pointsById = new Map(cache.pts.map(p => [p.id, p]));
   await bootStore();
+  await refreshHistoryPrior().catch(() => {});
   backupLast = String(await store.getMeta('backup:lastExportAt').catch(() => '')) || '';
   // 申请持久化存储 + 看配额水位：失败只提示，不影响使用；iOS/安卓再补一条设备专属的清理风险说明
   const health = await checkStorageHealth();
@@ -1186,8 +1204,9 @@ async function runMigration() {
     let syncUiTimer = null;
     store.subscribe((change) => {
       if (!change || change.area !== 'sync-remote') return;
+      void refreshHistoryPrior().catch(() => {});
       if (syncUiTimer) clearTimeout(syncUiTimer);
-      syncUiTimer = setTimeout(() => { refreshTrips().then(() => { if (view.mode === 'list') render(); }).catch(() => {}); }, 300);
+      syncUiTimer = setTimeout(() => { refreshTrips().then(() => { render(); }).catch(() => {}); }, 300);
     });
     void getUserSyncEngine().catch(() => {});
   }

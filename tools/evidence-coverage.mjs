@@ -164,7 +164,7 @@ for (const city of report.cities) {
   }
   if (city.stale.length) {
     console.log(`\n已过复核日（${city.stale.length} 条，不能继续当已验证事实）：`);
-    for (const item of city.stale.slice(0, 10)) {
+    for (const item of city.stale) {
       console.log(`  ${pad(item.pointId, 6)}${pad(item.field, 14)}复核日 ${item.reviewAfter}（已过 ${-item.daysUntilReview} 天）`);
     }
   }

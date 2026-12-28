@@ -54,7 +54,9 @@ try {
 }
 
 // ── 2) 数据校验 ──
-step(2, 'check-data');
+step(2, 'build:data + check-data');
+run('node', ['tools/build-points.mjs'], { stdio: 'inherit' });
+run('node', ['tools/build-ratings.mjs'], { stdio: 'inherit' });
 run('node', ['tools/check-data.mjs', './data'], { stdio: 'inherit' });
 
 // ── 3) 构建 + 组装（assemble 内注入 sw.js VERSION = git short sha） ──
@@ -116,7 +118,7 @@ if (DRY) {
 // ── 6) commit（如有产物变更）+ push（含已存在未推送提交） ──
 if (trackedDiff) {
   step(6, 'commit + push');
-  git(['add', '-A', '--', ...HTML_FILES, ...staleHtml, 'sw.js', 'assets']);
+  git(['add', '-A', '--', ...HTML_FILES, ...staleHtml, 'sw.js', 'assets', 'data/points.json', 'data/ratings.json']);
   const sha = run('git', ['rev-parse', '--short', 'HEAD']);
   try {
     git(['commit', '-m', MSG || `publish: 构建产物同步（基于 ${sha}）`]);

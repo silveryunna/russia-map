@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { buildHistory, adjustLeg, legKey, normalizeLegMode, RATIO_MIN, RATIO_MAX } from '../src/domain/trip/history-prior.js';
 // P2 可行性引擎质量门：硬约束（闭馆/最后入场/超时/重叠/跨日/重复/缺时长）+ 修复建议 + 确定性
 // 用法: node tools/test-feasibility.mjs
 import {
@@ -621,5 +622,60 @@ const it = (id, refId, extra = {}) => ({
   assert(legacy.unmodeledLegs.length === 0, '旧点位无 region 字段 → 不误标跨板块');
 }
 
+// ===== D1 个人历史先验 adjustment 层（history-prior + estimateLeg 附加层） =====
+{
+  const uLeg = (o = {}) => ({ fromPlaceId: 'A', toPlaceId: 'B', mode: 'walk', plannedMinutes: 20, actualMinutes: 24, planBasis: 'model-estimate', userId: 'userA', ...o });
+  // 双常量已收敛统一为 [0.6,1.8]
+  assert(RATIO_MIN === 0.6 && RATIO_MAX === 1.8, '常量统一收敛为 RATIO_MIN=0.6 / RATIO_MAX=1.8（无双套常量）');
+
+  // 5 条同段：w=5/(5+5)=0.5，ratio 中位数 1.2 → effective = 1.1
+  const h5 = buildHistory(Array.from({ length: 5 }, () => uLeg()), { userId: 'userA' });
+  const s5 = h5.get('A>B:walk');
+  assert(s5 && s5.n === 5 && s5.active && Math.abs(s5.effective - 1.1) < 1e-9, `5 条样本 n=5 effective=1.1：${JSON.stringify(s5)}`);
+
+  // n<3 不生效且 estimateLeg 不附加 adjustment
+  const h2 = buildHistory([uLeg(), uLeg()], { userId: 'userA' });
+  const pA = { id: 'A', lat: 55.75, lon: 37.62, city: '莫斯科' }, pB = { id: 'B', lat: 55.752, lon: 37.625, city: '莫斯科' };
+  const noAdj = estimateLeg(pA, pB, { prior: h2 });
+  assert(noAdj.adjustment === undefined && noAdj.minutesAdjusted === undefined, 'n<3 estimateLeg 不附加 adjustment');
+  const yesAdj = estimateLeg(pA, pB, { prior: h5 });
+  assert(yesAdj && yesAdj.adjustment && yesAdj.adjustment.sampleCount === 5 && yesAdj.minutesAdjusted > yesAdj.minutes, 'n>=3 estimateLeg 附加 minutesAdjusted 与 adjustment');
+  assert(yesAdj.source === noAdj.source && yesAdj.sourceKind === noAdj.sourceKind && yesAdj.minutes === noAdj.minutes, 'adjustment 不改原 minutes/source/sourceKind（证据轴不污染）');
+
+  // userId 隔离：B 用户自己的样本再快也不影响 A；未打标旧 leg 默认也不混入严格模式
+  const mixed = [
+    ...Array.from({ length: 6 }, () => uLeg({ actualMinutes: 10, userId: 'userB' })), // B 走得快（10 分钟 vs 计划 20）
+    ...Array.from({ length: 4 }, () => uLeg({ actualMinutes: 24, userId: 'userA' })), // A 走得慢（24 分钟）
+    uLeg({ userId: undefined }), // 无 userId 旧 leg
+  ];
+  const onlyA = buildHistory(mixed, { userId: 'userA' });
+  assert(onlyA.get('A>B:walk') && onlyA.get('A>B:walk').n === 4, 'userId=userA 只统计 A 的样本（不含 B 与未打标 leg）');
+  const aEval = estimateLeg(pA, pB, { prior: onlyA });
+  assert(aEval.adjustment.ratio > 1, 'A 的先验体现 A 走得更慢而不是 B 的速度');
+
+  // 方向保留与 metro/transit 归一：A→B 与 B→A 不同键；estimateLeg mode='metro' 能命中 recorded 'transit'
+  assert(legKey({ fromPlaceId: 'A', toPlaceId: 'B', mode: 'metro' }) === legKey({ fromPlaceId: 'A', toPlaceId: 'B', mode: 'transit' }), 'metro/transit 归一到同一桶');
+  assert(legKey({ fromPlaceId: 'A', toPlaceId: 'B', mode: 'walk' }) !== legKey({ fromPlaceId: 'B', toPlaceId: 'A', mode: 'walk' }), 'A→B 与 B→A 方向键不同');
+
+  // 极端快慢截断上限 [0.6,1.8]、中位数抗离群、缺字段旧 leg 跳过
+  const fast = buildHistory(Array.from({ length: 12 }, () => uLeg({ actualMinutes: 1 })), { userId: 'userA' }).get('A>B:walk');
+  assert(fast.effective >= 0.6 && fast.effective <= 1.0, '极快样本 effective 不低于 0.6 且向 1 收缩');
+  const slow = buildHistory(Array.from({ length: 20 }, () => uLeg({ actualMinutes: 500 })), { userId: 'userA' }).get('A>B:walk');
+  assert(slow.effective <= 1.8 + 1e-9, '极慢样本 effective 封顶 1.8');
+  const outlier = buildHistory([uLeg({ actualMinutes: 22 }), uLeg({ actualMinutes: 22 }), uLeg({ actualMinutes: 24 }), uLeg({ actualMinutes: 22 }), uLeg({ actualMinutes: 200 })], { userId: 'userA' }).get('A>B:walk');
+  assert(Math.abs(outlier.ratio - 1.1) < 1e-9, '中位数抗离群（ratio=1.1）');
+  const legacySkip = buildHistory([uLeg({ fromPlaceId: '' }), uLeg({ planBasis: 'unknown' }), uLeg({ plannedMinutes: null })], { userId: 'userA' });
+  assert(legacySkip.size === 0, '缺点位对/planBasis unknown/缺计划分钟的 leg 不聚合');
+  assert(adjustLeg({ minutes: 0, source: 'estimate' }, s5).adjustment === undefined, '0 分钟同点不调整');
+
+  // evaluateDay 显式传 prior 时使用 minutesAdjusted 排程且统计包含调整，但不改 evidence source
+  const farA = { id: 'A', lat: 55.7500, lon: 37.6000 }, farB = { id: 'B', lat: 55.7600, lon: 37.6100 };
+  const legSlow = buildHistory(Array.from({ length: 6 }, () => uLeg({ actualMinutes: 40 })), { userId: 'userA' });
+  const baseDay = evaluateDay({ day: { id: 'd1', date: '' }, items: [it('i1', 'A', { estimatedDuration: 60, order: 0 }), it('i2', 'B', { estimatedDuration: 60, order: 1 })], places: new Map([['A', farA], ['B', farB]]) });
+  const priorDay = evaluateDay({ day: { id: 'd1', date: '' }, items: [it('i1', 'A', { estimatedDuration: 60, order: 0 }), it('i2', 'B', { estimatedDuration: 60, order: 1 })], places: new Map([['A', farA], ['B', farB]]), options: { prior: legSlow } });
+  assert(priorDay.timeline[1].transitMinutes >= baseDay.timeline[1].transitMinutes, 'priorDay 第二站通行分钟使用调整值');
+}
+
+if (bad)
 if (bad) { console.error(`\n${bad} 项可行性测试失败`); process.exit(1); }
 console.log('\n可行性引擎质量门通过');

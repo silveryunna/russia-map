@@ -16,10 +16,6 @@
     ],
     "estimatedDuration": 45,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "alwaysOpen": true
-    },
-    "ticket": "免费（开放广场，无需门票）",
     "sources": [
       {
         "type": "curated",
@@ -30,7 +26,11 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "alwaysOpen": true
+    },
+    "ticket": "免费（开放广场，无需门票）"
   },
   {
     "id": "p002",
@@ -46,13 +46,6 @@
     "lon": 37.618122,
     "estimatedDuration": 180,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo,Tu,We,Fr,Sa,Su",
-      "open": "10:00",
-      "close": "17:00",
-      "lastEntry": "16:30"
-    },
-    "ticket": "教堂广场博物馆成人 1100 ₽、优惠 600 ₽；军械库成人 1400 ₽、优惠 800 ₽",
     "sources": [
       {
         "type": "curated",
@@ -77,7 +70,14 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo,Tu,We,Fr,Sa,Su",
+      "open": "10:00",
+      "close": "17:00",
+      "lastEntry": "16:30"
+    },
+    "ticket": "教堂广场博物馆成人 1100 ₽、优惠 600 ₽；军械库成人 1400 ₽、优惠 800 ₽"
   },
   {
     "id": "p003",
@@ -96,22 +96,6 @@
     ],
     "estimatedDuration": 40,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "11:00",
-      "close": "17:00",
-      "lastEntry": "16:00",
-      "exceptions": [
-        {
-          "type": "nth-weekday",
-          "weekday": "We",
-          "nth": 1,
-          "action": "closed",
-          "note": "每月第一个周三闭馆"
-        }
-      ]
-    },
-    "ticket": "俄/欧亚经济联盟成人 700 ₽，外国公民 2000 ₽；7–17 岁 350 ₽（外国 1000 ₽）",
     "sources": [
       {
         "type": "curated",
@@ -136,7 +120,23 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "11:00",
+      "close": "17:00",
+      "lastEntry": "16:00",
+      "exceptions": [
+        {
+          "type": "nth-weekday",
+          "weekday": "We",
+          "nth": 1,
+          "action": "closed",
+          "note": "每月第一个周三闭馆"
+        }
+      ]
+    },
+    "ticket": "俄/欧亚经济联盟成人 700 ₽，外国公民 2000 ₽；7–17 岁 350 ₽（外国 1000 ₽）"
   },
   {
     "id": "p004",
@@ -152,30 +152,6 @@
     "lon": 37.617882,
     "estimatedDuration": 30,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo,We,Th,Fr,Sa,Su",
-      "open": "10:00",
-      "close": "19:00",
-      "lastEntry": "18:00",
-      "weekly": {
-        "Th": {
-          "open": "10:00",
-          "close": "21:00",
-          "lastEntry": "20:00"
-        },
-        "Fr": {
-          "open": "10:00",
-          "close": "21:00",
-          "lastEntry": "20:00"
-        },
-        "Sa": {
-          "open": "10:00",
-          "close": "21:00",
-          "lastEntry": "20:00"
-        }
-      }
-    },
-    "ticket": "成人票 700 ₽ 起（不同展览/票种至 2000 ₽）",
     "sources": [
       {
         "type": "curated",
@@ -200,7 +176,31 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo,We,Th,Fr,Sa,Su",
+      "open": "10:00",
+      "close": "19:00",
+      "lastEntry": "18:00",
+      "weekly": {
+        "Th": {
+          "open": "10:00",
+          "close": "21:00",
+          "lastEntry": "20:00"
+        },
+        "Fr": {
+          "open": "10:00",
+          "close": "21:00",
+          "lastEntry": "20:00"
+        },
+        "Sa": {
+          "open": "10:00",
+          "close": "21:00",
+          "lastEntry": "20:00"
+        }
+      }
+    },
+    "ticket": "成人票 700 ₽ 起（不同展览/票种至 2000 ₽）"
   },
   {
     "id": "p005",
@@ -216,12 +216,6 @@
     "lon": 37.621438,
     "estimatedDuration": 60,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "10:00",
-      "close": "22:00"
-    },
-    "ticket": "免费进入（百货商场，无需门票）",
     "sources": [
       {
         "type": "curated",
@@ -246,7 +240,13 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "10:00",
+      "close": "22:00"
+    },
+    "ticket": "免费进入（百货商场，无需门票）"
   },
   {
     "id": "p006",
@@ -324,10 +324,6 @@
     ],
     "estimatedDuration": 90,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "alwaysOpen": true
-    },
-    "ticket": "免费（开放步行街，无需门票）",
     "sources": [
       {
         "type": "curated",
@@ -338,7 +334,11 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "alwaysOpen": true
+    },
+    "ticket": "免费（开放步行街，无需门票）"
   },
   {
     "id": "p009",
@@ -357,22 +357,6 @@
     ],
     "estimatedDuration": 40,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "07:00",
-      "close": "20:00",
-      "weekly": {
-        "We": {
-          "open": "07:00",
-          "close": "19:00"
-        },
-        "Sa": {
-          "open": "07:00",
-          "close": "19:00"
-        }
-      }
-    },
-    "ticket": "免费（团体导览免费需预约；音乐会另购票）",
     "sources": [
       {
         "type": "curated",
@@ -390,7 +374,23 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "07:00",
+      "close": "20:00",
+      "weekly": {
+        "We": {
+          "open": "07:00",
+          "close": "19:00"
+        },
+        "Sa": {
+          "open": "07:00",
+          "close": "19:00"
+        }
+      }
+    },
+    "ticket": "免费（团体导览免费需预约；音乐会另购票）"
   },
   {
     "id": "p010",
@@ -406,6 +406,31 @@
     "lon": 37.605423,
     "estimatedDuration": 150,
     "durationBasis": "estimate",
+    "sources": [
+      {
+        "type": "curated",
+        "note": "俄文原名与名称对照站内整理；停留时长为类型估算，待实测修正",
+        "collectedAt": "2026-10-29",
+        "reviewAfter": "2027-04-29"
+      },
+      {
+        "type": "official",
+        "url": "https://pushkinmuseum.art/visitors/opening_hours/index.php?lang=ru",
+        "collectedAt": "2026-10-31",
+        "reviewAfter": "2027-01-29",
+        "note": "普希金博物馆官网；周一闭馆；官网周二/三 11–20、周四/五 11–21、周六 10–21、周日 10–20，此处保守取 11–20"
+      },
+      {
+        "type": "official",
+        "url": "https://pushkinmuseum.art/visitors/tickets/index.php?lang=ru",
+        "collectedAt": "2026-10-31",
+        "reviewAfter": "2026-11-30",
+        "note": "普希金博物馆票务；主馆全价票"
+      }
+    ],
+    "confidence": 75,
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "11:00",
@@ -434,32 +459,7 @@
         }
       }
     },
-    "ticket": "成人 700 ₽，优惠 500 ₽",
-    "sources": [
-      {
-        "type": "curated",
-        "note": "俄文原名与名称对照站内整理；停留时长为类型估算，待实测修正",
-        "collectedAt": "2026-10-29",
-        "reviewAfter": "2027-04-29"
-      },
-      {
-        "type": "official",
-        "url": "https://pushkinmuseum.art/visitors/opening_hours/index.php?lang=ru",
-        "collectedAt": "2026-10-31",
-        "reviewAfter": "2027-01-29",
-        "note": "普希金博物馆官网；周一闭馆；官网周二/三 11–20、周四/五 11–21、周六 10–21、周日 10–20，此处保守取 11–20"
-      },
-      {
-        "type": "official",
-        "url": "https://pushkinmuseum.art/visitors/tickets/index.php?lang=ru",
-        "collectedAt": "2026-10-31",
-        "reviewAfter": "2026-11-30",
-        "note": "普希金博物馆票务；主馆全价票"
-      }
-    ],
-    "confidence": 75,
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "成人 700 ₽，优惠 500 ₽"
   },
   {
     "id": "p011",
@@ -475,6 +475,31 @@
     "lon": 37.599814,
     "estimatedDuration": 90,
     "durationBasis": "estimate",
+    "sources": [
+      {
+        "type": "curated",
+        "note": "俄文原名与名称对照站内整理；停留时长为类型估算，待实测修正",
+        "collectedAt": "2026-10-29",
+        "reviewAfter": "2027-04-29"
+      },
+      {
+        "type": "official",
+        "url": "https://www.domgogolya.ru/info/contacts/",
+        "collectedAt": "2026-10-31",
+        "reviewAfter": "2027-01-29",
+        "note": "果戈里故居官网；周一闭馆；周二/三/五 12–19，周四 14–21，周六/日 12–18；最后一个周二卫生日闭馆"
+      },
+      {
+        "type": "official",
+        "url": "https://www.domgogolya.ru/museum/services",
+        "collectedAt": "2026-11-01",
+        "reviewAfter": "2027-01-29",
+        "note": "官网价目：常设展全票 400 ₽、优惠 200 ₽；常设展+1 个临展联票 500/250 ₽；每月第三个周日「莫斯科博物馆周」免费"
+      }
+    ],
+    "confidence": 75,
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "12:00",
@@ -503,32 +528,7 @@
         }
       ]
     },
-    "ticket": "成人 400 ₽，优惠 200 ₽；联票（常设展+1 个临展）500 ₽／250 ₽",
-    "sources": [
-      {
-        "type": "curated",
-        "note": "俄文原名与名称对照站内整理；停留时长为类型估算，待实测修正",
-        "collectedAt": "2026-10-29",
-        "reviewAfter": "2027-04-29"
-      },
-      {
-        "type": "official",
-        "url": "https://www.domgogolya.ru/info/contacts/",
-        "collectedAt": "2026-10-31",
-        "reviewAfter": "2027-01-29",
-        "note": "果戈里故居官网；周一闭馆；周二/三/五 12–19，周四 14–21，周六/日 12–18；最后一个周二卫生日闭馆"
-      },
-      {
-        "type": "official",
-        "url": "https://www.domgogolya.ru/museum/services",
-        "collectedAt": "2026-11-01",
-        "reviewAfter": "2027-01-29",
-        "note": "官网价目：常设展全票 400 ₽、优惠 200 ₽；常设展+1 个临展联票 500/250 ₽；每月第三个周日「莫斯科博物馆周」免费"
-      }
-    ],
-    "confidence": 75,
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "成人 400 ₽，优惠 200 ₽；联票（常设展+1 个临展）500 ₽／250 ₽"
   },
   {
     "id": "p012",
@@ -544,20 +544,6 @@
     "lon": 37.596349,
     "estimatedDuration": 90,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "We,Th,Fr,Sa,Su",
-      "open": "10:00",
-      "close": "18:00",
-      "exceptions": [
-        {
-          "type": "nth-weekday",
-          "weekday": "Th",
-          "nth": "last",
-          "action": "closed",
-          "note": "每月最后一个周四卫生日"
-        }
-      ]
-    },
     "ticket": "unknown",
     "sources": [
       {
@@ -576,7 +562,21 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "We,Th,Fr,Sa,Su",
+      "open": "10:00",
+      "close": "18:00",
+      "exceptions": [
+        {
+          "type": "nth-weekday",
+          "weekday": "Th",
+          "nth": "last",
+          "action": "closed",
+          "note": "每月最后一个周四卫生日"
+        }
+      ]
+    }
   },
   {
     "id": "p013",
@@ -592,6 +592,25 @@
     "lon": 37.585925,
     "estimatedDuration": 75,
     "durationBasis": "estimate",
+    "ticket": "unknown",
+    "sources": [
+      {
+        "type": "curated",
+        "note": "俄文原名与名称对照站内整理；停留时长为类型估算，待实测修正",
+        "collectedAt": "2026-10-29",
+        "reviewAfter": "2027-04-29"
+      },
+      {
+        "type": "official",
+        "url": "https://tolstoymuseum.ru/contacts/addresses-and-schedule/",
+        "collectedAt": "2026-10-31",
+        "reviewAfter": "2027-01-29",
+        "note": "托尔斯泰博物馆官网；周一闭馆；周二/四 12–20，周三/五/六/日 10–18；最后一个周五闭馆"
+      }
+    ],
+    "confidence": 75,
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "12:00",
@@ -623,26 +642,7 @@
           "note": "每月最后一个周五闭馆"
         }
       ]
-    },
-    "ticket": "unknown",
-    "sources": [
-      {
-        "type": "curated",
-        "note": "俄文原名与名称对照站内整理；停留时长为类型估算，待实测修正",
-        "collectedAt": "2026-10-29",
-        "reviewAfter": "2027-04-29"
-      },
-      {
-        "type": "official",
-        "url": "https://tolstoymuseum.ru/contacts/addresses-and-schedule/",
-        "collectedAt": "2026-10-31",
-        "reviewAfter": "2027-01-29",
-        "note": "托尔斯泰博物馆官网；周一闭馆；周二/四 12–20，周三/五/六/日 10–18；最后一个周五闭馆"
-      }
-    ],
-    "confidence": 75,
-    "region": "ru",
-    "country": "俄罗斯"
+    }
   },
   {
     "id": "p014",
@@ -658,12 +658,6 @@
     "lon": 37.565489,
     "estimatedDuration": 150,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "13:00",
-      "close": "23:30"
-    },
-    "ticket": "成人 2400–2700 ₽，儿童 1900–2200 ₽（主厅）",
     "sources": [
       {
         "type": "curated",
@@ -688,7 +682,13 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "13:00",
+      "close": "23:30"
+    },
+    "ticket": "成人 2400–2700 ₽，儿童 1900–2200 ₽（主厅）"
   },
   {
     "id": "p015",
@@ -707,10 +707,6 @@
     ],
     "estimatedDuration": 15,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "alwaysOpen": true
-    },
-    "ticket": "免费（建筑外观，无需门票）",
     "sources": [
       {
         "type": "curated",
@@ -721,7 +717,11 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "alwaysOpen": true
+    },
+    "ticket": "免费（建筑外观，无需门票）"
   },
   {
     "id": "p016",
@@ -740,10 +740,6 @@
     ],
     "estimatedDuration": 30,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "alwaysOpen": true
-    },
-    "ticket": "免费（开放广场，无需门票）",
     "sources": [
       {
         "type": "curated",
@@ -754,7 +750,11 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "alwaysOpen": true
+    },
+    "ticket": "免费（开放广场，无需门票）"
   },
   {
     "id": "p017",
@@ -774,26 +774,6 @@
     ],
     "estimatedDuration": 120,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "10:00",
-      "close": "19:00",
-      "weekly": {
-        "Th": {
-          "open": "10:00",
-          "close": "21:00"
-        },
-        "Sa": {
-          "open": "10:00",
-          "close": "21:00"
-        },
-        "Su": {
-          "open": "10:00",
-          "close": "21:00"
-        }
-      }
-    },
-    "ticket": "全票 500 ₽（优惠票另计，需带证明）",
     "sources": [
       {
         "type": "curated",
@@ -818,7 +798,27 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "10:00",
+      "close": "19:00",
+      "weekly": {
+        "Th": {
+          "open": "10:00",
+          "close": "21:00"
+        },
+        "Sa": {
+          "open": "10:00",
+          "close": "21:00"
+        },
+        "Su": {
+          "open": "10:00",
+          "close": "21:00"
+        }
+      }
+    },
+    "ticket": "全票 500 ₽（优惠票另计，需带证明）"
   },
   {
     "id": "p018",
@@ -837,10 +837,6 @@
     ],
     "estimatedDuration": 180,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "alwaysOpen": true
-    },
-    "ticket": "免费进入园区；园内展馆/博物馆单独售票",
     "sources": [
       {
         "type": "curated",
@@ -858,7 +854,11 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "alwaysOpen": true
+    },
+    "ticket": "免费进入园区；园内展馆/博物馆单独售票"
   },
   {
     "id": "p019",
@@ -877,10 +877,6 @@
     ],
     "estimatedDuration": 75,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "alwaysOpen": true
-    },
-    "ticket": "免费（公园与纪念区，无需门票）",
     "sources": [
       {
         "type": "curated",
@@ -891,7 +887,11 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "alwaysOpen": true
+    },
+    "ticket": "免费（公园与纪念区，无需门票）"
   },
   {
     "id": "p020",
@@ -910,8 +910,6 @@
     ],
     "estimatedDuration": 30,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
-    "ticket": "免费（教堂参观无需门票）",
     "sources": [
       {
         "type": "curated",
@@ -922,7 +920,9 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": "unknown",
+    "ticket": "免费（教堂参观无需门票）"
   },
   {
     "id": "p021",
@@ -941,10 +941,6 @@
     ],
     "estimatedDuration": 20,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "alwaysOpen": true
-    },
-    "ticket": "免费（室外纪念建筑，无需门票）",
     "sources": [
       {
         "type": "curated",
@@ -955,7 +951,11 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "alwaysOpen": true
+    },
+    "ticket": "免费（室外纪念建筑，无需门票）"
   },
   {
     "id": "p022",
@@ -975,22 +975,6 @@
     ],
     "estimatedDuration": 150,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Tu,We,Th,Fr,Sa,Su",
-      "open": "10:00",
-      "close": "18:00",
-      "weekly": {
-        "Fr": {
-          "open": "10:00",
-          "close": "20:00"
-        },
-        "Sa": {
-          "open": "10:00",
-          "close": "20:00"
-        }
-      }
-    },
-    "ticket": "宫殿博物馆成人 900 ₽，优惠 540 ₽；公园免费",
     "sources": [
       {
         "type": "curated",
@@ -1015,7 +999,23 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Tu,We,Th,Fr,Sa,Su",
+      "open": "10:00",
+      "close": "18:00",
+      "weekly": {
+        "Fr": {
+          "open": "10:00",
+          "close": "20:00"
+        },
+        "Sa": {
+          "open": "10:00",
+          "close": "20:00"
+        }
+      }
+    },
+    "ticket": "宫殿博物馆成人 900 ₽，优惠 540 ₽；公园免费"
   },
   {
     "id": "p023",
@@ -1034,8 +1034,6 @@
     ],
     "estimatedDuration": 20,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
-    "ticket": "免费（教堂参观无需门票）",
     "sources": [
       {
         "type": "curated",
@@ -1046,7 +1044,9 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": "unknown",
+    "ticket": "免费（教堂参观无需门票）"
   },
   {
     "id": "p024",
@@ -1082,13 +1082,6 @@
     ],
     "estimatedDuration": 150,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Tu-Su",
-      "open": "10:00",
-      "close": "21:00",
-      "lastEntry": "20:00"
-    },
-    "ticket": "成人 700 ₽；优惠票 0／350／400 ₽（主楼单独售票）",
     "sources": [
       {
         "type": "curated",
@@ -1106,7 +1099,14 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Tu-Su",
+      "open": "10:00",
+      "close": "21:00",
+      "lastEntry": "20:00"
+    },
+    "ticket": "成人 700 ₽；优惠票 0／350／400 ₽（主楼单独售票）"
   },
   {
     "id": "p026",
@@ -1126,12 +1126,6 @@
     ],
     "estimatedDuration": 120,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "08:00",
-      "close": "21:00"
-    },
-    "ticket": "免费（教堂与博物馆「Дорога памяти」入场免费；导览/登塔等另收费）",
     "sources": [
       {
         "type": "curated",
@@ -1156,7 +1150,13 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "08:00",
+      "close": "21:00"
+    },
+    "ticket": "免费（教堂与博物馆「Дорога памяти」入场免费；导览/登塔等另收费）"
   },
   {
     "id": "p027",
@@ -1226,6 +1226,8 @@
     ],
     "estimatedDuration": 240,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "11:00",
@@ -1245,9 +1247,7 @@
         }
       }
     },
-    "ticket": "1200 ₽（11:00–16:00 场次）／700 ₽（16:00 起场次）／500 ₽（18:00 起场次，仅周二/五/六）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "1200 ₽（11:00–16:00 场次）／700 ₽（16:00 起场次）／500 ₽（18:00 起场次，仅周二/五/六）"
   },
   {
     "id": "p031",
@@ -1262,6 +1262,8 @@
     "lon": 30.315587,
     "estimatedDuration": 120,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "11:00",
@@ -1281,9 +1283,7 @@
         }
       }
     },
-    "ticket": "700 ₽（与主馆门票分开购买）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "700 ₽（与主馆门票分开购买）"
   },
   {
     "id": "p032",
@@ -1298,15 +1298,15 @@
     "lon": 30.303677,
     "estimatedDuration": 90,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "10:00",
       "close": "18:00",
       "lastEntry": "17:00"
     },
-    "ticket": "500 ₽（成人票）／300 ₽（学生、пенсионеры）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "500 ₽（成人票）／300 ₽（学生、пенсионеры）"
   },
   {
     "id": "p033",
@@ -1324,10 +1324,10 @@
     ],
     "estimatedDuration": 45,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
-    "ticket": "免费",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": "unknown",
+    "ticket": "免费"
   },
   {
     "id": "p034",
@@ -1345,14 +1345,14 @@
     ],
     "estimatedDuration": 30,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "09:00",
       "close": "23:00"
     },
-    "ticket": "免费（书店自由进出）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "免费（书店自由进出）"
   },
   {
     "id": "p035",
@@ -1367,15 +1367,15 @@
     "lon": 30.328828,
     "estimatedDuration": 60,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo,Tu,Th,Fr,Sa,Su",
       "open": "10:00",
       "close": "18:00",
       "lastEntry": "17:30"
     },
-    "ticket": "700 ₽（成人票）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "700 ₽（成人票）"
   },
   {
     "id": "p036",
@@ -1393,12 +1393,12 @@
     ],
     "estimatedDuration": 30,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（城市广场）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "免费（城市广场）"
   },
   {
     "id": "p037",
@@ -1413,15 +1413,15 @@
     "lon": 30.306142,
     "estimatedDuration": 90,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo,Tu,Th,Fr,Sa,Su",
       "open": "10:00",
       "close": "18:00",
       "lastEntry": "17:30"
     },
-    "ticket": "700 ₽（参观）＋700 ₽（登顶观景台，无优惠）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "700 ₽（参观）＋700 ₽（登顶观景台，无优惠）"
   },
   {
     "id": "p038",
@@ -1439,12 +1439,12 @@
     ],
     "estimatedDuration": 30,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（广场纪念碑外观）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "免费（广场纪念碑外观）"
   },
   {
     "id": "p039",
@@ -1462,6 +1462,8 @@
     ],
     "estimatedDuration": 120,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo,Tu,Th,Fr,Sa,Su",
       "open": "10:00",
@@ -1481,9 +1483,7 @@
         }
       }
     },
-    "ticket": "1500 ₽（3 日联票含大教堂与监狱）／大教堂单买 1000 ₽／登岛免费",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "1500 ₽（3 日联票含大教堂与监狱）／大教堂单买 1000 ₽／登岛免费"
   },
   {
     "id": "p040",
@@ -1501,12 +1501,12 @@
     ],
     "estimatedDuration": 60,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（岸边外观拍照；登舰博物馆另购票）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "免费（岸边外观拍照；登舰博物馆另购票）"
   },
   {
     "id": "p041",
@@ -1524,9 +1524,9 @@
     ],
     "estimatedDuration": 120,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": "unknown"
   },
   {
     "id": "p042",
@@ -1541,9 +1541,9 @@
     "lon": 30.295836,
     "estimatedDuration": 150,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": "unknown"
   },
   {
     "id": "p043",
@@ -1577,6 +1577,8 @@
     "lon": 29.909235,
     "estimatedDuration": 240,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "09:00",
@@ -1595,9 +1597,7 @@
         }
       ]
     },
-    "ticket": "2000 ₽ 起（外国游客全价，按日期浮动，官网观测 2000–2500）／900 ₽ 起（俄与欧亚联盟公民，观测 900–1100）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "2000 ₽ 起（外国游客全价，按日期浮动，官网观测 2000–2500）／900 ₽ 起（俄与欧亚联盟公民，观测 900–1100）"
   },
   {
     "id": "p045",
@@ -1612,15 +1612,15 @@
     "lon": 30.395458,
     "estimatedDuration": 240,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo,We,Th,Fr,Sa,Su",
       "open": "10:00",
       "close": "18:00",
       "lastEntry": "17:00"
     },
-    "ticket": "2200 ₽（外国游客基准价，含叶卡捷琳娜公园门票）／1200 ₽（俄与欧亚经济联盟公民优惠价）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "2200 ₽（外国游客基准价，含叶卡捷琳娜公园门票）／1200 ₽（俄与欧亚经济联盟公民优惠价）"
   },
   {
     "id": "p046",
@@ -1635,13 +1635,13 @@
     "lon": 28.728866,
     "estimatedDuration": 300,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "We,Th,Fr,Sa,Su",
       "open": "10:00",
       "close": "18:00"
-    },
-    "region": "ru",
-    "country": "俄罗斯"
+    }
   },
   {
     "id": "p047",
@@ -1726,6 +1726,8 @@
     "lon": 30.35068,
     "estimatedDuration": 90,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "11:00",
@@ -1747,9 +1749,7 @@
           "note": "官网公告 2026-11-12 起闭馆维修，预告至 2026-12-14（可能延长，出行前复核）"
         }
       ]
-    },
-    "region": "ru",
-    "country": "俄罗斯"
+    }
   },
   {
     "id": "p052",
@@ -1764,6 +1764,8 @@
     "lon": 30.385649,
     "estimatedDuration": 30,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "09:30",
@@ -1775,9 +1777,7 @@
         }
       }
     },
-    "ticket": "200 ₽（优惠票 150 ₽）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "200 ₽（优惠票 150 ₽）"
   },
   {
     "id": "p053",
@@ -1807,6 +1807,8 @@
     "note": "需克里姆林宫博物馆联票",
     "lat": 55.7508,
     "lon": 37.6172,
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "10:00",
@@ -1824,9 +1826,7 @@
           "note": "夏季（5月1日–9月30日）延长至 18:00、кассы 9:30 起；冬季（10月1日起）10:00–17:00"
         }
       ]
-    },
-    "region": "ru",
-    "country": "俄罗斯"
+    }
   },
   {
     "id": "p055",
@@ -1839,6 +1839,8 @@
     "note": "需克里姆林宫博物馆联票",
     "lat": 55.7502,
     "lon": 37.618,
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "10:00",
@@ -1856,9 +1858,7 @@
           "note": "夏季（5月1日–9月30日）延长至 18:00、кассы 9:30 起；冬季（10月1日起）10:00–17:00"
         }
       ]
-    },
-    "region": "ru",
-    "country": "俄罗斯"
+    }
   },
   {
     "id": "p056",
@@ -1871,6 +1871,8 @@
     "note": "需克里姆林宫博物馆联票",
     "lat": 55.7504,
     "lon": 37.6198,
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "10:00",
@@ -1888,9 +1890,7 @@
           "note": "夏季（5月1日–9月30日）延长至 18:00、кассы 9:30 起；冬季（10月1日起）10:00–17:00"
         }
       ]
-    },
-    "region": "ru",
-    "country": "俄罗斯"
+    }
   },
   {
     "id": "p057",
@@ -1909,13 +1909,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:30",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -1940,7 +1933,14 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:30",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p058",
@@ -1959,13 +1959,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:20",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -1990,7 +1983,14 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:20",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p059",
@@ -2009,13 +2009,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:30",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -2026,7 +2019,14 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:30",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p060",
@@ -2045,13 +2045,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:30",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -2076,7 +2069,14 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:30",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p061",
@@ -2095,13 +2095,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:30",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -2112,7 +2105,14 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:30",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p062",
@@ -2131,13 +2131,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:30",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -2148,7 +2141,14 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:30",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p063",
@@ -2167,13 +2167,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:30",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -2184,7 +2177,14 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:30",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p064",
@@ -2367,14 +2367,14 @@
     "tags": [
       "免费"
     ],
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "05:30",
       "close": "23:00"
     },
-    "ticket": "公园免费；展馆单票 200 ₽ 起（各馆单独购票）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "公园免费；展馆单票 200 ₽ 起（各馆单独购票）"
   },
   {
     "id": "p075",
@@ -2387,15 +2387,15 @@
     "note": "Юности ул., 2；周一二闭馆",
     "lat": 55.7341,
     "lon": 37.8241,
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "10:00",
       "close": "18:00",
       "lastEntry": "17:30"
     },
-    "ticket": "公园 100 ₽（优惠 50 ₽）；宫殿与展馆另购 300–1700 ₽",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "公园 100 ₽（优惠 50 ₽）；宫殿与展馆另购 300–1700 ₽"
   },
   {
     "id": "p076",
@@ -2424,25 +2424,6 @@
     "lon": 37.592,
     "estimatedDuration": 60,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Tu,We,Th,Fr,Sa,Su",
-      "open": "11:00",
-      "close": "18:00",
-      "lastEntry": "17:30",
-      "weekly": {
-        "We": {
-          "open": "11:00",
-          "close": "21:00",
-          "lastEntry": "20:30"
-        },
-        "Th": {
-          "open": "11:00",
-          "close": "21:00",
-          "lastEntry": "20:30"
-        }
-      }
-    },
-    "ticket": "成人 300 ₽，优惠 200 ₽",
     "sources": [
       {
         "type": "official",
@@ -2459,21 +2440,7 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
-  },
-  {
-    "id": "p078",
-    "name": "阿列克谢·托尔斯泰故居博物馆",
-    "name_en": "Malaya Nikitskaya Street, 20с2",
-    "city": "莫斯科",
-    "cluster": "⑬ 故居博物馆群（补充）",
-    "type": "博物馆",
-    "highlight": "《苦难的历程》作者（注意：非列夫·托尔斯泰）",
-    "note": "Спиридоновка, 2с1",
-    "lat": 55.7591,
-    "lon": 37.5889,
-    "estimatedDuration": 60,
-    "durationBasis": "estimate",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "11:00",
@@ -2492,7 +2459,21 @@
         }
       }
     },
-    "ticket": "成人 400 ₽，优惠 300 ₽",
+    "ticket": "成人 300 ₽，优惠 200 ₽"
+  },
+  {
+    "id": "p078",
+    "name": "阿列克谢·托尔斯泰故居博物馆",
+    "name_en": "Malaya Nikitskaya Street, 20с2",
+    "city": "莫斯科",
+    "cluster": "⑬ 故居博物馆群（补充）",
+    "type": "博物馆",
+    "highlight": "《苦难的历程》作者（注意：非列夫·托尔斯泰）",
+    "note": "Спиридоновка, 2с1",
+    "lat": 55.7591,
+    "lon": 37.5889,
+    "estimatedDuration": 60,
+    "durationBasis": "estimate",
     "sources": [
       {
         "type": "official",
@@ -2509,21 +2490,7 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
-  },
-  {
-    "id": "p079",
-    "name": "白银时代博物馆",
-    "name_en": "Bolshaya Sukharevskaya Square, 3с11",
-    "city": "莫斯科",
-    "cluster": "⑬ 故居博物馆群（补充）",
-    "type": "博物馆",
-    "highlight": "白银时代文学与艺术，勃留索夫故居",
-    "note": "Проспект Мира, 30с1",
-    "lat": 55.7743,
-    "lon": 37.6341,
-    "estimatedDuration": 60,
-    "durationBasis": "estimate",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "11:00",
@@ -2542,7 +2509,21 @@
         }
       }
     },
-    "ticket": "成人 400 ₽，优惠 300 ₽",
+    "ticket": "成人 400 ₽，优惠 300 ₽"
+  },
+  {
+    "id": "p079",
+    "name": "白银时代博物馆",
+    "name_en": "Bolshaya Sukharevskaya Square, 3с11",
+    "city": "莫斯科",
+    "cluster": "⑬ 故居博物馆群（补充）",
+    "type": "博物馆",
+    "highlight": "白银时代文学与艺术，勃留索夫故居",
+    "note": "Проспект Мира, 30с1",
+    "lat": 55.7743,
+    "lon": 37.6341,
+    "estimatedDuration": 60,
+    "durationBasis": "estimate",
     "sources": [
       {
         "type": "official",
@@ -2559,7 +2540,26 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Tu,We,Th,Fr,Sa,Su",
+      "open": "11:00",
+      "close": "18:00",
+      "lastEntry": "17:30",
+      "weekly": {
+        "We": {
+          "open": "11:00",
+          "close": "21:00",
+          "lastEntry": "20:30"
+        },
+        "Th": {
+          "open": "11:00",
+          "close": "21:00",
+          "lastEntry": "20:30"
+        }
+      }
+    },
+    "ticket": "成人 400 ₽，优惠 300 ₽"
   },
   {
     "id": "p080",
@@ -2770,11 +2770,6 @@
     "lon": 37.5238,
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "00:00",
-      "close": "23:59"
-    },
     "sources": [
       {
         "type": "curated",
@@ -2787,7 +2782,12 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "00:00",
+      "close": "23:59"
+    }
   },
   {
     "id": "p094",
@@ -3110,15 +3110,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "05:30",
       "close": "00:55",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
   },
   {
     "id": "p113",
@@ -3243,12 +3243,12 @@
     "lon": 76.94542,
     "estimatedDuration": 30,
     "durationBasis": "estimate",
+    "region": "kz",
+    "country": "哈萨克斯坦",
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（共和国广场开放空间）",
-    "region": "kz",
-    "country": "哈萨克斯坦"
+    "ticket": "免费（共和国广场开放空间）"
   },
   {
     "id": "p121",
@@ -3279,15 +3279,15 @@
     "lon": 76.95072,
     "estimatedDuration": 120,
     "durationBasis": "estimate",
+    "region": "kz",
+    "country": "哈萨克斯坦",
     "openCalendar": {
       "days": "Mo,We,Th,Fr,Sa,Su",
       "open": "09:00",
       "close": "18:00",
       "lastEntry": "17:30"
     },
-    "ticket": "1500 ₸（本国成人主展）／5000 ₸（外国游客主展）／10000 ₸（外国游客全馆）／学生、пенсионеры 700 ₸",
-    "region": "kz",
-    "country": "哈萨克斯坦"
+    "ticket": "1500 ₸（本国成人主展）／5000 ₸（外国游客主展）／10000 ₸（外国游客全馆）／学生、пенсионеры 700 ₸"
   },
   {
     "id": "p123",
@@ -3302,9 +3302,9 @@
     "lon": 76.94579,
     "estimatedDuration": 150,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "openCalendar": "unknown"
   },
   {
     "id": "p124",
@@ -3383,6 +3383,8 @@
     "lon": 76.95887,
     "estimatedDuration": 15,
     "durationBasis": "estimate",
+    "region": "kz",
+    "country": "哈萨克斯坦",
     "openCalendar": {
       "days": "Mo,Tu,We,Th,Fr,Sa,Su",
       "open": "10:00",
@@ -3402,9 +3404,7 @@
         }
       }
     },
-    "ticket": "缆车 6000 ₸（单程）／10000 ₸（往返）；6–12 岁 3000／5000 ₸；公园本身免费、游乐项目另计",
-    "region": "kz",
-    "country": "哈萨克斯坦"
+    "ticket": "缆车 6000 ₸（单程）／10000 ₸（往返）；6–12 岁 3000／5000 ₸；公园本身免费、游乐项目另计"
   },
   {
     "id": "p129",
@@ -3499,10 +3499,10 @@
     "lon": 76.95355,
     "estimatedDuration": 45,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
-    "ticket": "免费（教堂参观自由捐献）",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "openCalendar": "unknown",
+    "ticket": "免费（教堂参观自由捐献）"
   },
   {
     "id": "p135",
@@ -3533,9 +3533,9 @@
     "lon": 76.9556,
     "estimatedDuration": 90,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "openCalendar": "unknown"
   },
   {
     "id": "p137",
@@ -3553,15 +3553,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "kz",
+    "country": "哈萨克斯坦",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "06:20",
       "close": "00:00",
       "crossDay": true
     },
-    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）",
-    "region": "kz",
-    "country": "哈萨克斯坦"
+    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）"
   },
   {
     "id": "p138",
@@ -3579,15 +3579,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "kz",
+    "country": "哈萨克斯坦",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "06:20",
       "close": "00:00",
       "crossDay": true
     },
-    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）",
-    "region": "kz",
-    "country": "哈萨克斯坦"
+    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）"
   },
   {
     "id": "p139",
@@ -3605,15 +3605,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "kz",
+    "country": "哈萨克斯坦",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "06:20",
       "close": "00:00",
       "crossDay": true
     },
-    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）",
-    "region": "kz",
-    "country": "哈萨克斯坦"
+    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）"
   },
   {
     "id": "p140",
@@ -3631,15 +3631,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "kz",
+    "country": "哈萨克斯坦",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "06:20",
       "close": "00:00",
       "crossDay": true
     },
-    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）",
-    "region": "kz",
-    "country": "哈萨克斯坦"
+    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）"
   },
   {
     "id": "p141",
@@ -3657,15 +3657,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "kz",
+    "country": "哈萨克斯坦",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "06:20",
       "close": "00:00",
       "crossDay": true
     },
-    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）",
-    "region": "kz",
-    "country": "哈萨克斯坦"
+    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）"
   },
   {
     "id": "p142",
@@ -6250,12 +6250,6 @@
     ],
     "estimatedDuration": 150,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Tu,We,Th,Fr,Sa,Su",
-      "open": "10:00",
-      "close": "21:00",
-      "lastEntry": "20:00"
-    },
     "ticket": "unknown",
     "sources": [
       {
@@ -6273,7 +6267,13 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Tu,We,Th,Fr,Sa,Su",
+      "open": "10:00",
+      "close": "21:00",
+      "lastEntry": "20:00"
+    }
   },
   {
     "id": "p318",
@@ -6362,6 +6362,8 @@
     "tags": [
       "周一闭馆"
     ],
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "10:00",
@@ -6377,9 +6379,7 @@
         }
       }
     },
-    "ticket": "500 ₽（全票；与科罗廖夫故居联票另计）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "500 ₽（全票；与科罗廖夫故居联票另计）"
   },
   {
     "id": "p323",
@@ -6635,13 +6635,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:25",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -6665,7 +6658,14 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:25",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p338",
@@ -6703,13 +6703,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:30",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -6719,7 +6712,14 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:30",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p340",
@@ -6739,13 +6739,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:25",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -6755,7 +6748,14 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:25",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p341",
@@ -6847,13 +6847,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:25",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -6863,7 +6856,14 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:25",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p346",
@@ -6883,13 +6883,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:30",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -6899,7 +6892,14 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:30",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p347",
@@ -6919,13 +6919,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:30",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -6935,7 +6928,14 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:30",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p348",
@@ -6955,13 +6955,6 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Mo-Su",
-      "open": "05:30",
-      "close": "01:00",
-      "crossDay": true
-    },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
     "sources": [
       {
         "type": "curated",
@@ -6971,7 +6964,14 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Mo-Su",
+      "open": "05:30",
+      "close": "01:00",
+      "crossDay": true
+    },
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
   },
   {
     "id": "p349",
@@ -7081,18 +7081,6 @@
     ],
     "estimatedDuration": 90,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Tu-Su",
-      "open": "12:00",
-      "close": "19:00",
-      "weekly": {
-        "Th": {
-          "open": "14:00",
-          "close": "21:00"
-        }
-      }
-    },
-    "ticket": "成人 500 ₽，优惠 250 ₽",
     "sources": [
       {
         "type": "curated",
@@ -7109,7 +7097,19 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Tu-Su",
+      "open": "12:00",
+      "close": "19:00",
+      "weekly": {
+        "Th": {
+          "open": "14:00",
+          "close": "21:00"
+        }
+      }
+    },
+    "ticket": "成人 500 ₽，优惠 250 ₽"
   },
   {
     "id": "p355",
@@ -7129,18 +7129,6 @@
     ],
     "estimatedDuration": 90,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Tu-Su",
-      "open": "12:00",
-      "close": "19:00",
-      "weekly": {
-        "Th": {
-          "open": "12:00",
-          "close": "21:00"
-        }
-      }
-    },
-    "ticket": "成人 400 ₽，优惠 200 ₽",
     "sources": [
       {
         "type": "curated",
@@ -7157,7 +7145,19 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Tu-Su",
+      "open": "12:00",
+      "close": "19:00",
+      "weekly": {
+        "Th": {
+          "open": "12:00",
+          "close": "21:00"
+        }
+      }
+    },
+    "ticket": "成人 400 ₽，优惠 200 ₽"
   },
   {
     "id": "p356",
@@ -7208,22 +7208,6 @@
     "lon": 37.586131,
     "estimatedDuration": 90,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "Tu-Su",
-      "open": "11:00",
-      "close": "18:00",
-      "weekly": {
-        "We": {
-          "open": "11:00",
-          "close": "21:00"
-        },
-        "Th": {
-          "open": "11:00",
-          "close": "21:00"
-        }
-      }
-    },
-    "ticket": "成人 450 ₽，优惠 350 ₽",
     "sources": [
       {
         "type": "curated",
@@ -7244,7 +7228,23 @@
       "文学"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "Tu-Su",
+      "open": "11:00",
+      "close": "18:00",
+      "weekly": {
+        "We": {
+          "open": "11:00",
+          "close": "21:00"
+        },
+        "Th": {
+          "open": "11:00",
+          "close": "21:00"
+        }
+      }
+    },
+    "ticket": "成人 450 ₽，优惠 350 ₽"
   },
   {
     "id": "p359",
@@ -7300,18 +7300,6 @@
     ],
     "estimatedDuration": 90,
     "durationBasis": "estimate",
-    "openCalendar": {
-      "days": "We-Su",
-      "open": "10:00",
-      "close": "18:00",
-      "weekly": {
-        "Th": {
-          "open": "13:00",
-          "close": "21:00"
-        }
-      }
-    },
-    "ticket": "成人 400 ₽，优惠 200 ₽",
     "sources": [
       {
         "type": "curated",
@@ -7335,7 +7323,19 @@
       }
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": {
+      "days": "We-Su",
+      "open": "10:00",
+      "close": "18:00",
+      "weekly": {
+        "Th": {
+          "open": "13:00",
+          "close": "21:00"
+        }
+      }
+    },
+    "ticket": "成人 400 ₽，优惠 200 ₽"
   },
   {
     "id": "p362",
@@ -7354,6 +7354,8 @@
     ],
     "estimatedDuration": 60,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "10:30",
@@ -7367,9 +7369,7 @@
         }
       }
     },
-    "ticket": "550 ₽（纪念公寓）／850 ₽（含语音导览）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "550 ₽（纪念公寓）／850 ₽（含语音导览）"
   },
   {
     "id": "p363",
@@ -7388,6 +7388,8 @@
     ],
     "estimatedDuration": 60,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo,Tu,We,Th,Fr,Sa",
       "open": "10:00",
@@ -7416,9 +7418,7 @@
         }
       ]
     },
-    "ticket": "400 ₽（成人）／500 ₽（含俄语语音导览）／550 ₽（含英语语音导览）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "400 ₽（成人）／500 ₽（含俄语语音导览）／550 ₽（含英语语音导览）"
   },
   {
     "id": "p364",
@@ -7438,14 +7438,14 @@
     ],
     "estimatedDuration": 60,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "12:00",
       "close": "23:00"
     },
-    "ticket": "无门票（餐饮消费自理）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "无门票（餐饮消费自理）"
   },
   {
     "id": "p365",
@@ -7465,14 +7465,14 @@
     ],
     "estimatedDuration": 60,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "11:30",
       "close": "23:00"
     },
-    "ticket": "无门票（演出/餐饮另计）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "无门票（演出/餐饮另计）"
   },
   {
     "id": "p366",
@@ -7491,6 +7491,8 @@
     ],
     "estimatedDuration": 90,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo,Tu,Th,Fr,Sa,Su",
       "open": "11:00",
@@ -7504,9 +7506,7 @@
         }
       }
     },
-    "ticket": "250 ₽（成人）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "250 ₽（成人）"
   },
   {
     "id": "p367",
@@ -7525,12 +7525,12 @@
     ],
     "estimatedDuration": 30,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（露天雕像外观）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "免费（露天雕像外观）"
   },
   {
     "id": "p393",
@@ -7549,15 +7549,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "05:43",
       "close": "00:50",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
   },
   {
     "id": "p369",
@@ -7576,15 +7576,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "05:30",
       "close": "00:57",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
   },
   {
     "id": "p370",
@@ -7603,15 +7603,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "05:40",
       "close": "00:45",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
   },
   {
     "id": "p371",
@@ -7630,15 +7630,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "05:34",
       "close": "00:50",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
   },
   {
     "id": "p372",
@@ -7657,15 +7657,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "05:38",
       "close": "00:50",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
   },
   {
     "id": "p373",
@@ -7684,15 +7684,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "05:35",
       "close": "00:45",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
   },
   {
     "id": "p374",
@@ -7711,15 +7711,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "05:29",
       "close": "00:50",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
   },
   {
     "id": "p375",
@@ -7758,15 +7758,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "05:36",
       "close": "00:51",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
   },
   {
     "id": "p377",
@@ -7785,15 +7785,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "05:35",
       "close": "00:42",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
   },
   {
     "id": "p378",
@@ -8446,6 +8446,8 @@
     "lat": 55.744524,
     "lon": 37.605511,
     "confidence": 100,
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "10:00",
@@ -8457,9 +8459,7 @@
         }
       }
     },
-    "ticket": "免费（教堂自由捐献；登顶与博物馆另购）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "免费（教堂自由捐献；登顶与博物馆另购）"
   },
   {
     "id": "p413",
@@ -8473,14 +8473,14 @@
     "lat": 55.726028,
     "lon": 37.555771,
     "confidence": 100,
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "We,Th,Fr,Sa,Su",
       "open": "09:30",
       "close": "17:00"
     },
-    "ticket": "博物馆展 500 ₽；外国游客（含入园）1000 ₽；讲解 1000 ₽（外国游客 1500 ₽）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "博物馆展 500 ₽；外国游客（含入园）1000 ₽；讲解 1000 ₽（外国游客 1500 ₽）"
   },
   {
     "id": "p414",
@@ -8599,12 +8599,12 @@
     "lat": 55.708383,
     "lon": 37.542432,
     "confidence": 75,
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（露天观景台）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "免费（露天观景台）"
   },
   {
     "id": "p422",
@@ -8752,14 +8752,14 @@
     "tags": [
       "地堡"
     ],
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "10:00",
       "close": "21:00"
     },
-    "ticket": "按讲解场次 1300–4500 ₽（无自由参观；学生、пенсионеры 750–2000 ₽）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "按讲解场次 1300–4500 ₽（无自由参观；学生、пенсионеры 750–2000 ₽）"
   },
   {
     "id": "p431",
@@ -8828,14 +8828,14 @@
     "confidence": 100,
     "estimatedDuration": 120,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "10:00",
       "close": "19:00"
     },
-    "ticket": "700 ₽（单一展馆成人票）／300 ₽（露天展区）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "700 ₽（单一展馆成人票）／300 ₽（露天展区）"
   },
   {
     "id": "p435",
@@ -8911,12 +8911,12 @@
     "confidence": 75,
     "estimatedDuration": 60,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（城市干道街景）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "免费（城市干道街景）"
   },
   {
     "id": "p439",
@@ -9023,13 +9023,13 @@
     "confidence": 100,
     "estimatedDuration": 90,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Fr",
       "open": "09:00",
       "close": "19:00"
-    },
-    "region": "ru",
-    "country": "俄罗斯"
+    }
   },
   {
     "id": "p445",
@@ -9048,15 +9048,15 @@
     ],
     "estimatedDuration": 10,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "06:00",
       "close": "00:00",
       "crossDay": true
     },
-    "ticket": "42 ₽（单程，QR／Екарта／银行卡／生物识别）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "42 ₽（单程，QR／Екарта／银行卡／生物识别）"
   },
   {
     "id": "p446",
@@ -9089,15 +9089,15 @@
     "confidence": 100,
     "estimatedDuration": 120,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "10:00",
       "close": "21:00",
       "lastEntry": "20:30"
     },
-    "ticket": "400 ₽（博物馆）／500 ₽（博物馆＋艺术画廊）／300 ₽（画廊）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "400 ₽（博物馆）／500 ₽（博物馆＋艺术画廊）／300 ₽（画廊）"
   },
   {
     "id": "p448",
@@ -9113,10 +9113,10 @@
     "confidence": 100,
     "estimatedDuration": 45,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
-    "ticket": "免费（教堂参观自由捐献）",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": "unknown",
+    "ticket": "免费（教堂参观自由捐献）"
   },
   {
     "id": "p449",
@@ -9203,10 +9203,10 @@
     "confidence": 75,
     "estimatedDuration": 30,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
-    "ticket": "免费（教堂参观自由捐献）",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": "unknown",
+    "ticket": "免费（教堂参观自由捐献）"
   },
   {
     "id": "p454",
@@ -9222,12 +9222,12 @@
     "confidence": 100,
     "estimatedDuration": 60,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（开放式街区公园）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "免费（开放式街区公园）"
   },
   {
     "id": "p455",
@@ -9260,12 +9260,12 @@
     "confidence": 100,
     "estimatedDuration": 30,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（露天纪念碑外观）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "免费（露天纪念碑外观）"
   },
   {
     "id": "p457",
@@ -9301,9 +9301,9 @@
     "confidence": 100,
     "estimatedDuration": 150,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "openCalendar": "unknown"
   },
   {
     "id": "p459",
@@ -9336,15 +9336,15 @@
     "confidence": 100,
     "estimatedDuration": 45,
     "durationBasis": "estimate",
+    "region": "ru",
+    "country": "俄罗斯",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "11:00",
       "close": "21:00",
       "lastEntry": "20:30"
     },
-    "ticket": "600 ₽（成人）／500 ₽（学生、пенсионеры）／400 ₽（儿童 5–12 岁）",
-    "region": "ru",
-    "country": "俄罗斯"
+    "ticket": "600 ₽（成人）／500 ₽（学生、пенсионеры）／400 ₽（儿童 5–12 岁）"
   },
   {
     "id": "p461",
@@ -9400,14 +9400,14 @@
     "confidence": 100,
     "estimatedDuration": 60,
     "durationBasis": "estimate",
+    "region": "cn",
+    "country": "中国",
     "openCalendar": {
       "days": "Mo-Su",
       "open": "08:30",
       "close": "21:00"
     },
-    "ticket": "广场免费；教堂内部参观约 20 元（美团/抖音「索菲亚景区」或入口扫码购票）",
-    "region": "cn",
-    "country": "中国"
+    "ticket": "广场免费；教堂内部参观约 20 元（美团/抖音「索菲亚景区」或入口扫码购票）"
   },
   {
     "id": "p464",
@@ -9423,12 +9423,12 @@
     "confidence": 100,
     "estimatedDuration": 120,
     "durationBasis": "estimate",
+    "region": "cn",
+    "country": "中国",
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（步行街）",
-    "region": "cn",
-    "country": "中国"
+    "ticket": "免费（步行街）"
   },
   {
     "id": "p465",
@@ -9444,12 +9444,12 @@
     "confidence": 100,
     "estimatedDuration": 30,
     "durationBasis": "estimate",
+    "region": "cn",
+    "country": "中国",
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（江畔纪念塔广场）",
-    "region": "cn",
-    "country": "中国"
+    "ticket": "免费（江畔纪念塔广场）"
   },
   {
     "id": "p466",
@@ -9777,15 +9777,15 @@
     "confidence": 100,
     "estimatedDuration": 120,
     "durationBasis": "estimate",
+    "region": "cn",
+    "country": "中国",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "09:00",
       "close": "16:30",
       "lastEntry": "15:30"
     },
-    "ticket": "免费（官网/微信公众号实名预约，可提前 7 日）",
-    "region": "cn",
-    "country": "中国"
+    "ticket": "免费（官网/微信公众号实名预约，可提前 7 日）"
   },
   {
     "id": "p487",
@@ -10008,9 +10008,9 @@
     "confidence": 100,
     "estimatedDuration": 60,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "openCalendar": "unknown"
   },
   {
     "id": "p500",
@@ -10117,14 +10117,14 @@
     "confidence": 100,
     "estimatedDuration": 60,
     "durationBasis": "estimate",
+    "region": "kz",
+    "country": "哈萨克斯坦",
     "openCalendar": {
       "days": "Tu,We,Th,Fr,Sa,Su",
       "open": "10:00",
       "close": "19:00"
     },
-    "ticket": "1000 ₸（成人，地方价目观测）／500 ₸（学生）／300 ₸（пенсионеры）",
-    "region": "kz",
-    "country": "哈萨克斯坦"
+    "ticket": "1000 ₸（成人，地方价目观测）／500 ₸（学生）／300 ₸（пенсионеры）"
   },
   {
     "id": "p506",
@@ -10140,10 +10140,10 @@
     "confidence": 100,
     "estimatedDuration": 30,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
-    "ticket": "免费（清真寺；非穆斯林注意着装与礼拜时段）",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "openCalendar": "unknown",
+    "ticket": "免费（清真寺；非穆斯林注意着装与礼拜时段）"
   },
   {
     "id": "p507",
@@ -10310,12 +10310,12 @@
     "confidence": 100,
     "estimatedDuration": 120,
     "durationBasis": "estimate",
+    "region": "cn",
+    "country": "中国",
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（历史街区漫游）",
-    "region": "cn",
-    "country": "中国"
+    "ticket": "免费（历史街区漫游）"
   },
   {
     "id": "p517",
@@ -11593,9 +11593,9 @@
     "confidence": 100,
     "estimatedDuration": 90,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "openCalendar": "unknown"
   },
   {
     "id": "p586",
@@ -11629,10 +11629,10 @@
     "confidence": 100,
     "estimatedDuration": 60,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
-    "ticket": "10元/人",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "openCalendar": "unknown",
+    "ticket": "10元/人"
   },
   {
     "id": "p588",
@@ -11682,10 +11682,10 @@
     "confidence": 100,
     "estimatedDuration": 30,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
-    "ticket": "免费（教堂参观）",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "openCalendar": "unknown",
+    "ticket": "免费（教堂参观）"
   },
   {
     "id": "p592",
@@ -11718,10 +11718,10 @@
     "confidence": 100,
     "estimatedDuration": 45,
     "durationBasis": "estimate",
-    "openCalendar": "unknown",
-    "ticket": "30元/人（含免费讲解与现场手风琴演奏）",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "openCalendar": "unknown",
+    "ticket": "30元/人（含免费讲解与现场手风琴演奏）"
   },
   {
     "id": "p595",

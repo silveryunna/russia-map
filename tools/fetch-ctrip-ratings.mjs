@@ -14,11 +14,14 @@
 //
 // 产物：data/ratings.json（静态快照 + 采集日期）。token 只从环境变量读，不落盘、不进仓库、不上服务器。
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ratingCategory, PREF, isTransPoint, buildRatingsData, MANUAL_SOURCES } from './build-ratings.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DATA = resolve(ROOT, 'data');
+const BASE_OUT = resolve(DATA, 'ratings.base.json');
 const OUT = resolve(DATA, 'ratings.json');
 const ENDPOINT = 'https://externalcallback.ctrip.com/skills/api/crew/workbuddy/searchInfo';
 const TOKENS = (process.env.WENDAO_API_KEY || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
@@ -31,13 +34,7 @@ const TRANS = new Set(['机场', '火车站', '地铁站', '交通枢纽', '水�
 const isTrans = p => TRANS.has(p.type) || (p.tags || []).some(t => TRANS.has(t));
 
 /* ---------- 评分路由策略（站长决议 2026-10-26）：酒店优先携程，餐饮优先点评+小红书，景点随缘 ---------- */
-const FOOD_TAG = '餐厅/咖啡', HOTEL_TAG = '酒店/旅馆';
-const HOTEL_TYPE = /酒店|民宿|宾馆|住宿/;   // type 自由文本兜底（tags 为主路由）
-const ratingCategory = p => (p.tags || []).includes(FOOD_TAG) ? 'food'
-  : (p.tags || []).includes(HOTEL_TAG) || HOTEL_TYPE.test(p.type || '') ? 'hotel' : 'sight';
-const PREF = { hotel: ['携程', '大众点评', '小红书'], food: ['大众点评', '小红书', '携程'], sight: [] };
-// 第一方评分维度集（DESIGN-第一方评分卡.md）：全部正向计分，5=最好
-const DIMS = { food: ['口味', '性价比', '等位', '环境'], hotel: ['位置', '景观', '服务', '性价比'], sight: ['出片', '清净', '可达', '票价'] };
+// ratingCategory / PREF / DIMS / 人工合并规则统一收口在 tools/build-ratings.mjs（单一事实源）
 
 /* ---------- 匹配门（策略5：非精准对应宁可空置）：LLM 自称的 POI 名与点名相似度不足 → 人工队列 ---------- */
 const normName = s => String(s || '').toLowerCase().replace(/[\s（）()·\-—「」《》]/g, '');
@@ -64,80 +61,17 @@ const targets = points.filter(p => !p.pending && CN_CITIES.has(p.city) && !isTra
   .filter(p => !CITY || p.city === CITY)
   .filter(p => !ONLY.size || ONLY.has(p.id));
 
-const state = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8'))
-  : { updated: '', source: '携程/大众点评', items: {}, resolved: {}, nodata: [] };
+// 只读写 base（联网采集源）；人工来源统一由 build-ratings.mjs 在保存后合并，防止双写污染 base
+const baseRaw = existsSync(BASE_OUT)
+  ? JSON.parse(readFileSync(BASE_OUT, 'utf8'))
+  : (existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : null);
+const state = baseRaw || { updated: '', source: '携程/大众点评', items: {}, resolved: {}, nodata: [] };
 state.items ||= {}; state.resolved ||= {}; state.nodata ||= [];
 state.source ||= '携程/大众点评';
-// 旧版扁平结构 → 多来源结构 { ratings: [ {src,...} ] }
 for (const [id, v] of Object.entries(state.items)) {
   if (!v.ratings) state.items[id] = { ratings: [{ src: v.src || '携程', score: v.score, count: v.count, url: v.url, poiId: v.poiId, matched: v.matched, checked: v.checked, page: v.page, unverified: v.unverified }] };
-}
-// 人工录入（data/dianping-manual.json）：{ "p470": {score,count?,url?, xhs:{verdict:好|一般|避雷, note?, url?}} }
-// score>0 → 大众点评分；xhs.verdict → 小红书素人口碑（定性，不量化）。两者可只给其一
-const MANUAL = resolve(DATA, 'dianping-manual.json');
-if (existsSync(MANUAL)) {
-  try {
-    const man = JSON.parse(readFileSync(MANUAL, 'utf8'));
-    const pointsById = new Map(points.map(p => [p.id, p]));
-    let n = 0, nx = 0;
-    for (const [id, m] of Object.entries(man)) {
-      if (!m) continue;
-      // 先判断这条人工数据是否真的有内容：score<=0 且无小红书口碑的条目是空占位
-      // （如 p570 的 {score:0,count:0,url:""}）。若仍为它建壳，会留下 ratings:[] 的空条目，
-      // 被 check-data 判为「缺少 ratings 数组」。空占位直接跳过，不建条目。
-      const hasScore = m.score > 0;
-      const hasXhs = !!(m.xhs && ['好', '一般', '避雷'].includes(m.xhs.verdict));
-      if (!hasScore && !hasXhs) continue;
-      const rec = state.items[id] || (state.items[id] = { ratings: [] });
-      if (hasScore) {
-        const entry = { src: '大众点评', score: +Number(m.score).toFixed(1), count: Number(m.count) || 0, url: String(m.url || `https://www.dianping.com/search/keyword/0/0_${encodeURIComponent(m.name || '')}`), checked: m.checked || 'manual' };
-        rec.ratings = rec.ratings.filter(r => r.src !== '大众点评');
-        rec.ratings.push(entry);
-        state.nodata = state.nodata.filter(x => x !== id);
-        n++;
-      }
-      if (m.xhs && ['好', '一般', '避雷'].includes(m.xhs.verdict)) {
-        const pname = pointsById.get(id)?.name || m.name || id;
-        const entry = { src: '小红书', verdict: m.xhs.verdict, note: String(m.xhs.note || '').replace(/[<>]/g, '').slice(0, 80), url: String(m.xhs.url || `https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(pname)}`), checked: m.xhs.checked || 'manual' };
-        rec.ratings = rec.ratings.filter(r => r.src !== '小红书');
-        rec.ratings.push(entry);
-        nx++;
-      }
-    }
-    if (n) console.log(`已并入人工录入的大众点评分数 ${n} 条`);
-    if (nx) console.log(`已并入人工录入的小红书口碑 ${nx} 条`);
-  } catch (e) { console.warn('dianping-manual.json 解析失败：' + e.message); }
-}
-// 站长第一方评分（data/michelin-manual.json）：{ "p535": {dims:{口味:5,...}, overall:5, note?, visited:"YYYY-MM"} }
-// 私人米其林体系的站长录入通道（朋友评分走 API 投稿，见 UNIFIED-内容体系统一.md）
-const MICHELIN = resolve(DATA, 'michelin-manual.json');
-if (existsSync(MICHELIN)) {
-  try {
-    const mm = JSON.parse(readFileSync(MICHELIN, 'utf8'));
-    const byId = new Map(points.map(p => [p.id, p]));
-    let n = 0;
-    for (const [id, m] of Object.entries(mm)) {
-      if (!m || !(Number.isInteger(m.overall) && m.overall >= 1 && m.overall <= 5)) { if (m) console.warn(`michelin-manual: ${id} overall 缺失或非法（须整数 1-5），跳过`); continue; }
-      const p = byId.get(id);
-      if (!p) { console.warn(`michelin-manual: ${id} 不存在于 points.json，跳过`); continue; }
-      const allow = DIMS[ratingCategory(p)];
-      const dims = {};
-      for (const [d, v] of Object.entries(m.dims || {})) {
-        if (!allow.includes(d)) { console.warn(`michelin-manual: ${id} 维度「${d}」不属于该点位类型（可用：${allow.join('/')}），跳过`); continue; }
-        if (!(Number.isInteger(v) && v >= 1 && v <= 5)) { console.warn(`michelin-manual: ${id} 维度「${d}」分值非法（须整数 1-5），跳过`); continue; }
-        dims[d] = v;
-      }
-      const visited = String(m.visited || '');
-      if (visited && !/^\d{4}-\d{2}$/.test(visited)) { console.warn(`michelin-manual: ${id} visited 格式须为 YYYY-MM，跳过`); continue; }
-      const entry = { src: '站长', dims, overall: m.overall, note: String(m.note || '').replace(/[<>]/g, '').slice(0, 80), visited, checked: today() };
-      const rec = state.items[id] || (state.items[id] = { ratings: [] });
-      rec.ratings = rec.ratings.filter(r => r.src !== '站长');
-      rec.ratings.push(entry);
-      state.nodata = state.nodata.filter(x => x !== id);
-      n++;
-    }
-    if (n) console.log(`已并入站长评分 ${n} 条`);
-  } catch (e) { console.warn('michelin-manual.json 解析失败：' + e.message); }
+  else v.ratings = v.ratings.filter(r => !MANUAL_SOURCES.has(r.src));
+  if (!state.items[id].ratings.length) delete state.items[id];
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const today = () => new Date().toISOString().slice(0, 10);
@@ -266,7 +200,11 @@ function save() {
     const pref = p ? PREF[ratingCategory(p)] : [];
     if (pref.length && rec.ratings) rec.ratings.sort((a, b) => (pref.indexOf(a.src) + 9) - (pref.indexOf(b.src) + 9));
   }
-  if (!DRY) writeFileSync(OUT, JSON.stringify(state, null, 1) + '\n');
+  if (!DRY) {
+    writeFileSync(BASE_OUT, JSON.stringify(state, null, 1) + '\n');
+    // 写回 base 后立刻跑确定性合并生成 ratings.json，保证产物不漂移
+    execFileSync(process.execPath, [resolve(ROOT, 'tools/build-ratings.mjs')], { stdio: 'inherit' });
+  }
 }
 
 /* ---------- 模式 A：只用页面刷新数值（零配额） ---------- */
@@ -296,7 +234,7 @@ if (PAGES_ONLY) {
     await sleep(300);
   }
   save();
-  console.log(`页面刷新：命中 ${ok} / 未命中 ${miss} / 携程无评分 ${noScoreN}（共 ${ids.length}）→ ${OUT}`);
+  console.log(`页面刷新：命中 ${ok} / 未命中 ${miss} / 携程无评分 ${noScoreN}（共 ${ids.length}）→ ${BASE_OUT}（合并产物 → ${OUT}）`);
   process.exit(0);
 }
 
@@ -379,5 +317,5 @@ if (PAGES_ONLY) {
   }
   save();
   console.log(`\n本次：调用 ${calls} 次；取到数值 ${got}，仅链接 ${urlOnly}，未找到 ${noData}，跳过 ${skipped}，失败 ${failed}`);
-  console.log(`累计：${Object.keys(state.items).length} 条评分，${Object.keys(state.resolved).length} 条仅链接，${state.nodata.length} 条未找到 → ${OUT}`);
+  console.log(`累计：${Object.keys(state.items).length} 条评分，${Object.keys(state.resolved).length} 条仅链接，${state.nodata.length} 条未找到 → ${BASE_OUT}（合并产物 → ${OUT}）`);
 })();

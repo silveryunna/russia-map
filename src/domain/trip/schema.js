@@ -205,6 +205,11 @@ export function createTransitLeg(input = {}, idFn = defaultId, now = Date.now())
     plannedMinutes: Number.isFinite(input.plannedMinutes) && input.plannedMinutes >= 0 ? Math.round(input.plannedMinutes) : null,
     actualMinutes: Number.isFinite(input.actualMinutes) && input.actualMinutes >= 0 ? Math.round(input.actualMinutes) : null,
     at: Number.isFinite(input.at) ? input.at : now,
+    // D1 误差回流可选字段（旧数据缺失不升 schemaVersion；点位对缺失的 leg 不进入历史先验聚合）
+    ...(input.fromPlaceId ? { fromPlaceId: String(input.fromPlaceId) } : {}),
+    ...(input.toPlaceId ? { toPlaceId: String(input.toPlaceId) } : {}),
+    ...(input.planBasis ? { planBasis: String(input.planBasis) } : {}),
+    ...(input.userId ? { userId: String(input.userId) } : {}),
   };
 }
 
@@ -368,6 +373,9 @@ export function validateTransitLeg(leg) {
     errors.push({ path: 'actualMinutes', code: 'type', message: 'actualMinutes 必须是非负整数或 null' });
   }
   if (!Number.isFinite(leg.at)) errors.push({ path: 'at', code: 'type', message: 'at 必须是时间戳' });
+  for (const f of ['fromPlaceId', 'toPlaceId', 'planBasis', 'userId']) {
+    if (leg[f] !== undefined && leg[f] !== null && typeof leg[f] !== 'string') errors.push({ path: f, code: 'type', message: `${f} 必须是字符串` });
+  }
   return { ok: errors.length === 0, errors };
 }
 

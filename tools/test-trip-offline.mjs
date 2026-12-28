@@ -141,5 +141,39 @@ const trip = makeTrip();
   else fail('核验清单静默删除了既有隐藏板块条目');
 }
 
+
+// 行程离线瓦片打包纯规划（Phase 3，非 OSM 官方源）
+{
+  const { planOfflineTiles, packingOptionsForPersistence, lonLatToTile, isAllowedOfflineTileUrl, MAX_TRIP_TILES } = await import('../src/domain/offline-tiles.js');
+  // 1. 持久化降级
+  const pNo = packingOptionsForPersistence({ granted: false, supported: true });
+  const pYes = packingOptionsForPersistence({ granted: true });
+  if (pNo.budget === 300 && pNo.maxZoom === 12 && pNo.warning && pYes.budget === 1500 && pYes.maxZoom === 14) ok('未授权持久化自动降级 300 块 / z12 并给提示');
+  else fail('持久化降级参数错误：' + JSON.stringify({ pNo, pYes }));
+  // 2. 硬上限与禁用 OSM 官方源
+  const dense = Array.from({ length: 80 }, (_, i) => ({ lat: 55.75 + i * 0.01, lon: 37.62 + i * 0.01, group: 'd1' }));
+  const plan = planOfflineTiles(dense, { source: 'osm-de', minZoom: 10, maxZoom: 15, budget: 500 });
+  if (plan.tiles <= 500 && plan.urls.length === plan.tiles && !plan.urls.some(u => u.includes('tile.openstreetmap.org'))) ok('离线瓦片硬上限 1500 生效，永不产出 OSM 官方 URL');
+  else fail('离线瓦片上限或源白名单失效：' + plan.tiles);
+  if (plan.truncated && plan.totalCandidateCount > plan.tiles && plan.maxZoomIncluded < 15) ok(`超预算按低缩放优先截断并如实报告（maxZoomIncluded=${plan.maxZoomIncluded} < 15，候选 ${plan.totalCandidateCount}）`);
+  else fail('超预算截断信息不准确：' + JSON.stringify({ truncated: plan.truncated, total: plan.totalCandidateCount, z: plan.maxZoomIncluded }));
+  // 3. group 不同不拉走廊、>150km 无 group 也不拉走廊
+  const twoFar = [{ lat: 55.75, lon: 37.62, group: 'a' }, { lat: 59.93, lon: 30.33, group: 'b' }];
+  const pFar = planOfflineTiles(twoFar, { source: 'tdt', minZoom: 13, maxZoom: 13, budget: 1500 });
+  const onlyPts = planOfflineTiles([twoFar[0], twoFar[0]], { source: 'tdt', minZoom: 13, maxZoom: 13, budget: 1500 });
+  const closeA = { lat: 55.75, lon: 37.62 }, closeB = { lat: 55.79, lon: 37.66 };
+  const sameG = planOfflineTiles([{ ...closeA, group: 'g' }, { ...closeB, group: 'g' }], { source: 'tdt', minZoom: 14, maxZoom: 14, budget: 1500 });
+  const diffG = planOfflineTiles([{ ...closeA, group: 'g1' }, { ...closeB, group: 'g2' }], { source: 'tdt', minZoom: 14, maxZoom: 14, budget: 1500 });
+  if (pFar.tiles === 18 && sameG.tiles > diffG.tiles) ok('跨组/长途点之间不拉假走廊（远距离仅各自邻域 18 块，近距同组走廊多于跨组）');
+  else fail(`跨组长途错误拉了走廊：pFar=${pFar.tiles} sameG=${sameG.tiles} diffG=${diffG.tiles}`);
+  // 4. 确定性 + tdt URL 格式 + 白名单函数
+  const pA = planOfflineTiles(dense, { source: 'tdt', minZoom: 6, maxZoom: 12, budget: 200 });
+  const pB = planOfflineTiles(dense, { source: 'tdt', minZoom: 6, maxZoom: 12, budget: 200 });
+  if (JSON.stringify(pA) === JSON.stringify(pB) && pA.urls[0].startsWith('/tdt/DataServer?')) ok('planOfflineTiles 输出确定且天地图走同源 /tdt/');
+  else fail('planOfflineTiles 不确定或 URL 错误');
+  if (isAllowedOfflineTileUrl('https://tile.openstreetmap.de/5/1/1.png') && !isAllowedOfflineTileUrl('https://tile.openstreetmap.org/5/1/1.png') && !isAllowedOfflineTileUrl('https://evil.com/tdt/x', 'https://julyyunna.art') && isAllowedOfflineTileUrl('/tdt/DataServer?x=1')) ok('isAllowedOfflineTileUrl 白名单判定准确');
+  else fail('isAllowedOfflineTileUrl 判定错误');
+}
+
 console.log(bad ? `\n${bad} 项失败` : '\nM1 离线包质量门全部通过');
 process.exit(bad ? 1 : 0);

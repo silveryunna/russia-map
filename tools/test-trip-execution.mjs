@@ -1,12 +1,9 @@
 #!/usr/bin/env node
 // M1 行中执行质量门：Today 计算、到达/完成/跳过、ChangeEvent/TransitLeg 存储、Diff、核验任务
 // 用法: node tools/test-trip-execution.mjs
-import { createDay, createItem, createTrip, createVisit, validateChangeEvent, validateTransitLeg, validateVisit } from '../src/domain/trip/schema.js';
+import { createDay, createItem, createTrip, createVisit, validateChangeEvent, validateTransitLeg, validateTrip, validateVisit } from '../src/domain/trip/schema.js';
 import { createMemoryDriver, openTripStore } from '../src/pages/trip/store.js';
-import {
-  completeItem, dayExecution, diffTrips, executionReport, findTodayDay, nearestDay,
-  recordArrival, skipItem, summarizeDiff, verificationTasks,
-} from '../src/domain/trip/execution.js';
+import { completeItem, dayExecution, diffTrips, executionReport, findTodayDay, nearestDay, recordArrival, skipItem, summarizeDiff, verificationTasks } from '../src/domain/trip/execution.js';
 import { projectVisits } from '../src/pages/visits/repository.js';
 
 let bad = 0;
@@ -262,6 +259,16 @@ function makeTrip() {
   const keys = tasks.map(t => `${t.pointId}:${t.field}`);
   if (new Set(keys).size === keys.length) ok('核验任务去重');
   else fail('核验任务存在重复');
+  const ledgerFacts = [
+    { pointId: 'p3', field: 'openCalendar', status: 'verified', sourceType: 'official', value: { days: 'daily', open: '10:00', close: '22:00' }, reviewAfter: '2026-06-01' },
+    { pointId: 'p2', field: 'ticket', status: 'verified', sourceType: 'official', value: 'free', reviewAfter: '2026-12-01' },
+    { pointId: 'p1', field: 'openCalendar', status: 'unknown', value: 'unknown', reviewAfter: '2026-01-01' },
+  ];
+  const tWithFacts = verificationTasks(trip, POINTS, { today: '2026-07-01', facts: ledgerFacts });
+  const staleHours = tWithFacts.find(t => t.pointId === 'p3' && t.field === 'openCalendar');
+  const freshTicket = tWithFacts.find(t => t.pointId === 'p2' && t.field === 'ticket' && /账本复核日/.test(t.question));
+  if (staleHours && /2026-06-01/.test(staleHours.question) && !freshTicket) ok('来源账本过期事实进入核验清单，未过期与 unknown 不误报');
+  else fail('账本过期核验任务判定错误：' + JSON.stringify(tWithFacts));
 }
 
 // 8) executionReport：实际 vs 计划，误差只报告不改原始记录
@@ -311,4 +318,21 @@ function makeTrip() {
 }
 
 console.log(bad ? `\n${bad} 项失败` : '\nM1 行中执行质量门全部通过');
-process.exit(bad ? 1 : 0);
+process.exit(bad ? 1 : 0);// D1 recordArrival 写入 fromPlaceId/toPlaceId/planBasis/userId；fromItemId 自动取上一点位条目
+{
+  const d = createDay({ id: 'dArr', index: 1 });
+  d.items = [
+    createItem({ id: 'it1', dayId: 'dArr', refId: 'p001', order: 0 }),
+    createItem({ id: 'it2', dayId: 'dArr', refId: 'p002', order: 1 }),
+  ];
+  const t = createTrip({ id: 'tArr', title: '到达测试', days: [d] });
+  t.days = [d];
+  const r = recordArrival(t, d, d.items[1], { plannedMinutes: 18, mode: 'metro', actualMinutes: 25, at: 1700000000000, planBasis: 'model-estimate', userId: 'u9' });
+  assert(r.ok && r.leg.fromPlaceId === 'p001' && r.leg.toPlaceId === 'p002', 'recordArrival 写入点位对 p001→p002');
+  assert(r.leg.fromItemId === 'it1' && r.leg.toItemId === 'it2' && r.leg.mode === 'transit' && r.leg.planBasis === 'model-estimate' && r.leg.userId === 'u9', 'recordArrival 写 fromItemId/metro 映射 transit/planBasis/userId');
+  const chk = validateTransitLeg(r.leg);
+  assert(chk.ok, '带点位对字段的 TransitLeg 通过 validateTransitLeg');
+}
+
+
+
