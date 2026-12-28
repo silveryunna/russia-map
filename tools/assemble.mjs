@@ -61,11 +61,12 @@ for (const f of ['sw.js', 'manifest.json', 'favicon.png', 'icon-192.png', 'icon-
       'data/china-boundary.json',
     ];
     const dataAssets = DATA_ASSETS.filter((p) => existsSync(join(OUT, p))).map((p) => `./${p}`);
-    let out = src.replace(/const VERSION = '[^']*'/, `const VERSION = 'tn-v${sha}'`);
-    if (out === src) { console.error('sw.js VERSION 注入失败：未匹配 const VERSION 行'); process.exit(1); }
-    const beforeAssets = out;
-    out = out.replace(/const BUILD_ASSETS = \[[^\]]*\];/, `const BUILD_ASSETS = ${JSON.stringify([...buildAssets, ...dataAssets])};`);
-    if (out === beforeAssets) { console.error('sw.js BUILD_ASSETS 注入失败：未匹配 const BUILD_ASSETS 行'); process.exit(1); }
+    // 注意：判断「是否匹配到」必须测正则存在，不能比替换前后字符串是否相等——产物无变化时两者相等会误报未匹配
+    if (!/const VERSION = '[^']*'/.test(src)) { console.error('sw.js VERSION 注入失败：未匹配 const VERSION 行'); process.exit(1); }
+    if (!/const BUILD_ASSETS = \[[^\]]*\];/.test(src)) { console.error('sw.js BUILD_ASSETS 注入失败：未匹配 const BUILD_ASSETS 行'); process.exit(1); }
+    const out = src
+      .replace(/const VERSION = '[^']*'/, `const VERSION = 'tn-v${sha}'`)
+      .replace(/const BUILD_ASSETS = \[[^\]]*\];/, `const BUILD_ASSETS = ${JSON.stringify([...buildAssets, ...dataAssets])};`);
     writeFileSync(join(OUT, f), out);
     console.log(`sw.js VERSION → tn-v${sha}；预缓存 ${buildAssets.length} 个 JS/CSS + ${dataAssets.length} 个数据 JSON`);
   } else {
