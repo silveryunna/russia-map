@@ -151,10 +151,17 @@ console.log(`   票价/预约已知 ${ticketKnown}/${scope.length}（${pct(ticke
     ok(`板块开关生效：${points.length} → ${visible.length} 个可见点位（关闭：${(doc.regions || []).filter((r) => r.enabled === false).map((r) => r.id).join('/') || '无'}）；归属 ${(doc.regions || []).map((r) => `${r.id}=${points.filter((p) => p.region === r.id).length}`).join(' ')}`);
 
     // 可见性判定本身：关闭板块不可见、启用板块可见
-    const cnPt = points.find((p) => p.region === 'cn');
-    const ruPt = points.find((p) => p.region === 'ru');
-    if (cnPt && isPointVisible(cnPt, index)) err(`${cnPt.id} 属关闭板块 cn，不应通过可见性判断`);
-    if (ruPt && !isPointVisible(ruPt, index)) err(`${ruPt.id} 属启用板块 ru，应通过可见性判断`);
+    for (const r of doc.regions || []) {
+      const sample = points.find((pt) => pt.region === r.id);
+      if (!sample) continue;
+      const want = r.enabled !== false;
+      if (isPointVisible(sample, index) !== want) err(`${sample.id} 属板块 ${r.id}（enabled=${r.enabled}），可见性判断结果不符`);
+    }
+    // 站主裁决 2026-12-29：中国点位必须在首页/地图/清单/笔记/行程候选可见，cn 板块不得默认关闭
+    const cnRegion = (doc.regions || []).find((r) => r.id === 'cn');
+    if (!cnRegion || cnRegion.enabled !== true) err('cn（中国）板块必须保持 enabled=true（141 个中国点位默认可见）');
+    const cnPts = points.filter((pt) => pt.region === 'cn');
+    if (cnPts.some((pt) => !isPointVisible(pt, index))) err('仍有中国板块点位被可见性过滤隐藏');
 
     // 消费方贯通：候选点位必须走 shared/regions.js；既有行程条目保留并标注
     const srcOf = (f) => readFileSync(resolve(dir, '..', 'src', f), 'utf8');

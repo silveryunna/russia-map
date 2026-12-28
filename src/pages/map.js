@@ -1275,7 +1275,7 @@ async function main() {
   regionIndex = rRegionIndex;
   window.__chinaBoundary__ = chinaBoundaryData;
   window.__ratings__ = ratingsData;
-  // 关闭板块（enabled=false，例如 Gate-CN 未过的中国板块）的点位不进地图、不计入统计；数据文件本身保留
+  // 关闭板块（enabled=false）的点位不进地图、不计入统计；数据文件本身保留（当前全部板块含中国 cn 均已启用）
   points = filterVisiblePoints(points, regionIndex);
   if (meta && Array.isArray(meta.cities)) meta.cities = meta.cities.filter(c => points.some(p => p.city === c));
   state.checked = new Set(Object.keys(visitRepo.getCheckins()));

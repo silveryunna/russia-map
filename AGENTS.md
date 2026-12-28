@@ -85,6 +85,7 @@ AI 助手在本仓库工作前必读。完整维护知识见 `MAINTENANCE.md`（
 ## 数据结构速查
 
 - `data/points.json` 点位：id/name/city/cluster/type/highlight/note/lat/lon/confidence(100精确/75待核)/tags；无坐标用 `pending: true`。排程字段（样板城市强制）：`name_local` / `estimatedDuration`(分钟) / `durationBasis`(estimate|measured) / `openCalendar`（`"unknown"` 或对象：`days/open/close/lastEntry/closed`，可选 `weekly` 按星期覆盖（只能改 `days` 里已开放的星期）、`exceptions` 支持 date/date-range/nth-weekday(1–5 或 last)、`crossDay: true` 表示营业跨到次日（此时 `close` 可早于 `open`）；或 `{ "alwaysOpen": true }` 表示 24 小时开放，不得再写 days/open/close）/ `ticket`（未知也写 `"unknown"`）/ `sources[{type,collectedAt,reviewAfter}]`
+- `data/regions.json` 板块开关：`enabled=false` 的板块点位会被 `src/shared/regions.js` 的 `visiblePoints` 在首页/地图/清单/笔记/行程候选中全局隐藏；**`cn`（中国）板块已于 2026-12-29 起开启**（141 个中国点位全部默认可见，`check-sample-data.mjs` 守护 cn 必须启用；中国底图方案用 WGS 天地图 `/tdt/` 反代，不做 GCJ 偏移）
 - `data/routes.json` 动线：steps[] 以 `pointId`（`pNNN`）索引点位，`point` 只是展示快照；缺 pointId / id 不存在 / 名称不一致由 check-data 报错。改名或加点后跑 `node tools/migrate-routes-pointid.mjs`（幂等，`--check` 只校验），解析顺序 pointId → 名称兜底
 - `data/ratings.json` 评分：多来源 `{items:{id:{ratings:[...]}}}`；携程来源=问道API环境变量 `WENDAO_API_KEY`（每日30次/令牌）；交通类点位不显示评分
 - 第一方评分（私人米其林）：站长录入写 `data/michelin-manual.json`（`{id:{dims,overall,note,visited}}`），跑 fetch 脚本合并入 ratings.json；维度集按类型：餐饮 口味/性价比/等位/环境，酒店 位置/景观/服务/性价比，景点 出片/清净/可达/票价（全部正向，5=最好）

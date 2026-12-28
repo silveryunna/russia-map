@@ -17,7 +17,7 @@ const REGION_CONF = [
 
 let activeReg = 'world';
 let regionMode = 'auto';
-// 板块开关：中国板块 enabled=false 时（Gate-CN 未过），不提供中国底图方案、不自动切到 GCJ
+// 板块开关：regions.json 中 enabled=false 的板块不提供其专属底图方案（中国板块当前已启用，走 WGS 天地图不做 GCJ 偏移）
 let cnRegionEnabled = true;
 // 中国板块启用后的默认底图：天地图（CGCS2000≈WGS84），不做 GCJ 偏移
 const CN_WGS_LAYER = '天地图';
