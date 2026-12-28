@@ -4,7 +4,7 @@ AI 助手在本仓库工作前必读。完整维护知识见 `MAINTENANCE.md`（
 
 ## 项目
 
-静态旅行站（Leaflet 地图 PWA + PHP/SQLite 小 API）。本仓库是唯一事实来源（main 分支），同时是部署源：GitHub Pages + 腾讯云双节点。
+互动旅行网站（Leaflet 地图 PWA + PHP/SQLite API；后续向 ≤20 人团体互动平台演进）。本仓库 `main` 是唯一源码事实来源；日常上线经 SSH 直推 VPS 触发 post-receive 部署，GitHub 仅作镜像备份。
 
 ## 本地开发 / 质量门
 
@@ -43,15 +43,15 @@ AI 助手在本仓库工作前必读。完整维护知识见 `MAINTENANCE.md`（
 2. `git add -A && git commit`
 3. 部署（见下）
 
-## 部署（2026-10-28 P4 起：单仓构建发布）
+## 部署（2026-12-28 Phase 0 起：SSH 直推 VPS，不再依赖 GitHub 拉取）
 
 - **源码唯一事实来源：`src/`（vite 构建入口）+ `data/`（数据）。根目录 10 个 HTML 与 `assets/` 是构建产物，禁止手改**（手改会在下一次 publish 时被覆盖）
-- 改数据（`data/*.json`）：check-data → commit → push 即上线（服务器 cron ≤2 分钟拉取），无需构建
-- 改源码（`src/`、`tools/`、`sw.js` 模板等）：`npm run publish`（= `tools/publish.mjs`：体检 → check-data → vite build → assemble → 产物回写仓库根 → commit → push；加 `--wait` 可等服务器追平）
-- 腾讯云（唯一线上节点）：webroot 是 git 工作区，root crontab 每 2 分钟跑 `/root/update-russia-map.sh`（`git fetch` + `git reset --hard origin/main` + 关键资源 200 自检，失败自动回滚上一版并暂停）。**push 到 main 即自动上线，≤2 分钟生效**
-- ⚠️ 因此**不要再用 scp 热修**：手改 webroot 里的文件会在 2 分钟内被 reset 覆盖。确需临时改线上文件，先 `crontab -e` 注释掉那一行，改完再恢复
-- GitHub：既是 git 备份 + CI/监控载体，也是**实际部署源**；Pages 备节点已放弃维护（push 仍会触发 Pages 自动构建，但坏了不用修）
-- 每次部署后必验：`git rev-parse HEAD` 与服务端 `cd /www/wwwroot/julyyunna.art && git rev-parse HEAD` 一致（≤2 分钟会追平）
+- **Git 远端约定（固定）**：`origin` = **腾讯云 VPS bare 仓**（`ssh://root@124.221.104.242/srv/niuma/git/russia-map.git`，SSH 直推，**不需要代理**）；`github` = GitHub 仓库（镜像备份，本机代理开启时可手动 `git push github main`）
+- **改数据或改源码统一发布**：`npm run publish`（`tools/publish.mjs`：体检 → check-data → vite build → assemble → 产物回写仓库根 → commit → **push origin 到 VPS** → **强制核验线上 `/version.json` 等于本次 HEAD sha**，未生效退出码 1）。仅改文档不触发产物变化时可手动 `git push origin main`
+- **线上工作方式**：VPS bare 仓 `post-receive`（母本 `tools/deploy/post-receive`，版本受控）收到 push 后同步执行：`git archive` 解包 → 白名单拷贝成 `public/`（不含 `.md`/`src`/`docs`/`tools`）→ 校验 HTML 引用资源齐全 → 原子切换 `/srv/niuma/current` 软链 → 本机 curl 自检 `version.json` 与 API，失败自动回滚上一软链。服务器保留最近 5 个 release
+- nginx：`root` 指向 `/srv/niuma/current/public`（配置 `/www/server/panel/vhost/nginx/julyyunna.art.conf`）。**旧 `/root/update-russia-map.sh` 与 `update-russia-mirror.sh` 的 cron 已于 Phase 0 停用**（服务器拉 GitHub 连续失败），不要再恢复 GitHub 拉取作为上线通道
+- ⚠️ 不要手改服务器 `public/` 或 `current` 目录：下次 publish 会生成新 release 目录，手改只在回滚旧目录时残留
+- GitHub 仅作代码镜像备份，不是线上依赖；Pages 备节点已放弃维护
 - 天地图 Key 为**服务端类型**：只存在于服务器 nginx 配置 `/www/server/panel/vhost/nginx/julyyunna.art.conf` 的 `location ^~ /tdt/` 段（root 600），由 nginx 追加 `tk=` 后回代上游；**前端不持有、不下发任何 Key**。轮换 Key 只改服务器配置，`nginx -t` 后 `nginx -s reload`，无需动前端
 - Key 轮换/commit 前确认：仓库任何文件中不得出现 tk 明文（含历史再引入）；`.gitignore` 仍保留 `assets/tdt-key.js` 以防误传
 - sw.js 的 VERSION 由 assemble 构建期自动注入 git short sha（`tn-v<sha>`），不再手改；HTML 引用均为哈希文件名，**`?v=` 手工仪式已废除**

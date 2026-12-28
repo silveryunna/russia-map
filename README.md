@@ -21,7 +21,7 @@
 - 前端：原生 ES Module + Leaflet，PWA（Service Worker 离线缓存），无框架
 - 后端：`api/` 一个 PHP + SQLite 小 API（投稿、审核、AI 代理、用量台账）
 - 数据：`data/*.json` 是唯一事实来源，"数据即代码"——每次改动必须过校验器
-- 部署：腾讯云静态托管（nginx）+ GitHub 备份与 CI
+- 部署：腾讯云 VPS（nginx + PHP API；`npm run publish` 经 SSH 直推 VPS 的 post-receive 即时上线并核验版本）+ GitHub 镜像备份
 
 ## 仓库结构速览
 

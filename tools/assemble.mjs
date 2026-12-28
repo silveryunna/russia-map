@@ -79,5 +79,8 @@ if (existsSync(join(ROOT, 'assets/tdt-key.js'))) {
   copyFileSync(join(ROOT, 'assets/tdt-key.js'), join(OUT, 'assets/tdt-key.js'));
 }
 
+// 5) 本地预览版本标识（生产由 post-receive 写入权威推送 sha）
+writeFileSync(join(OUT, 'version.json'), JSON.stringify({ sha: gitSha(), builtAt: new Date().toISOString() }) + '\n');
+
 const n = readdirSync(OUT).length;
 console.log(`assembled → ${OUT}/（顶层 ${n} 项）`);

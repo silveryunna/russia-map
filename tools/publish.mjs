@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// 一键发布：体检 → check-data → vite build → assemble → 产物同步回仓库根 → commit → push
-// 服务器 webroot 是 git 工作区（root crontab 每 2 分钟 git reset --hard origin/main），
-// 所以"发布"= 把构建产物提交进 main；push 后 ≤2 分钟自动上线，无需 scp。
+// 一键发布：体检 → check-data → vite build → assemble → 产物同步回仓库根 → commit → push VPS → 线上版本核验
+// 2026-12-28 起（Phase 0）：origin 指向 VPS bare 仓（SSH 直推），服务器 post-receive 钩子即时装配白名单
+// public/ 并原子切换 current 软链（不再经过 GitHub，也不依赖服务器 cron 拉取）。
+// push 后强制核验线上 /version.json 的 sha 等于本次 HEAD，未生效即退出码 1（禁止盲推报成功）。
 //
 // 用法：
-//   node tools/publish.mjs [-m "commit 信息"] [--dry-run] [--wait]
-//     --dry-run  构建+同步但不动 git（用来预览产物差异）
-//     --wait     push 后通过 ssh 轮询服务器 HEAD，直到追平（最多 ~4 分钟）
+//   node tools/publish.mjs [-m "commit 信息"] [--dry-run] [--no-verify]
+//     --dry-run   构建+同步但不动 git（用来预览产物差异）
+//     --no-verify 跳过线上 version.json 核验（特殊场景用）
 import { execFileSync, execSync } from 'node:child_process';
 import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -15,7 +16,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const args = process.argv.slice(2);
 const DRY = args.includes('--dry-run');
-const WAIT = args.includes('--wait');
+const WAIT = args.includes('--wait'); // 兼容旧参数（现在默认就会等）
+const NO_VERIFY = args.includes('--no-verify');
 const mIdx = args.indexOf('-m');
 const MSG = mIdx >= 0 ? args[mIdx + 1] : null;
 
@@ -99,57 +101,63 @@ step(5.1, '产物引用与体积');
 run('node', ['tools/check-artifact-refs.mjs'], { stdio: 'inherit' });
 run('node', ['tools/check-asset-budget.mjs'], { stdio: 'inherit' });
 
-const changed = run('git', ['status', '--porcelain']);
-if (!changed) {
-  console.log('\n产物与仓库一致，无变化，无需发布');
-  process.exit(0);
+const trackedDiff = run('git', ['status', '--porcelain']).split('\n').filter((l) => l && !l.startsWith('??')).join('\n');
+if (trackedDiff) {
+  console.log('\n产物变更：\n' + trackedDiff);
 }
-console.log('\n产物变更：\n' + changed);
-
 if (DRY) {
   console.log('\n--dry-run：不动 git，结束');
   process.exit(0);
 }
 
-// ── 6) commit + push ──
-step(6, 'commit + push');
-git(['add', '-A', '--', ...HTML_FILES, 'sw.js', 'assets']);
-const sha = run('git', ['rev-parse', '--short', 'HEAD']);
-try {
-  git(['commit', '-m', MSG || `publish: 构建产物同步（基于 ${sha}）`]);
-} catch {
-  console.error('❌ commit 失败（pre-commit 钩子拦截？可手动 git commit 查看原因）');
-  process.exit(1);
-}
-try {
-  git(['push', 'origin', 'main'], { stdio: 'inherit' });
-} catch {
-  console.error('\n❌ push 被拒：远端有新提交（另一台机器/另一个会话刚 push 过？）');
-  console.error('   处理：git pull --rebase 后重跑 npm run publish');
-  console.error('   注意：rebase 会改变提交 sha，必须重跑 publish 重新生成产物（sw.js VERSION 与哈希引用）');
-  process.exit(1);
-}
-const newSha = run('git', ['rev-parse', '--short', 'HEAD']);
-console.log(`✅ 已推送 ${newSha}，服务器 cron 每 2 分钟拉取，稍后自动上线`);
-
-// ── 7) 可选：等服务器追平 ──
-if (WAIT) {
-  step(7, '等服务器追平（最多 ~4 分钟）');
-  const key = process.env.SSH_KEY || ['julyyunna_ed25519', 'julyyunna_thispc_ed25519']
-    .map((n) => process.env.HOME + '/.ssh/' + n)
-    .find((p) => existsSync(p));
-  if (!key) console.warn('⚠️ 未找到 SSH 私钥（可设 SSH_KEY 指定），跳过追平检查');
-  const deadline = Date.now() + 4 * 60 * 1000;
-  let synced = false;
-  while (key && Date.now() < deadline) {
-    try {
-      const remote = execFileSync('ssh', [
-        '-i', key, '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=8',
-        'root@124.221.104.242', 'cd /www/wwwroot/julyyunna.art && git rev-parse --short HEAD',
-      ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-      if (remote === newSha) { synced = true; break; }
-    } catch { /* ssh 失败重试 */ }
-    await new Promise((r) => setTimeout(r, 15000));
+// ── 6) commit（如有产物变更）+ push（含已存在未推送提交） ──
+if (trackedDiff) {
+  step(6, 'commit + push');
+  git(['add', '-A', '--', ...HTML_FILES, 'sw.js', 'assets']);
+  const sha = run('git', ['rev-parse', '--short', 'HEAD']);
+  try {
+    git(['commit', '-m', MSG || `publish: 构建产物同步（基于 ${sha}）`]);
+  } catch {
+    console.error('❌ commit 失败（pre-commit 钩子拦截？可手动 git commit 查看原因）');
+    process.exit(1);
   }
-  console.log(synced ? `✅ 服务器已追平 ${newSha}，线上即是此版本` : '⚠️ 4 分钟内未追平，请手动检查服务器 cron');
+} else {
+  step(6, '无产物差异，检查是否有未推送提交');
+}
+const ahead = +(run('git', ['rev-list', '--count', 'origin/main..HEAD']) || 0);
+if (ahead === 0) {
+  // 仍走一遍线上核验（可能线上落后或版本不一致）
+  console.log('本地与 origin/main 提交一致，直接核验线上版本');
+} else {
+  try {
+    git(['push', 'origin', 'main'], { stdio: 'inherit' });
+  } catch {
+    console.error('\n❌ push 被拒：远端有新提交（另一台机器/另一个会话刚 push 过？）');
+    console.error('   处理：git pull --rebase 后重跑 npm run publish');
+    process.exit(1);
+  }
+}
+const fullSha = run('git', ['rev-parse', 'HEAD']);
+console.log(`✅ 已推送 ${fullSha.slice(0, 7)} 到 VPS（post-receive 同步部署完成）`);
+
+// ── 7) 强制核验线上版本（禁止盲推报成功） ──
+if (!NO_VERIFY) {
+  step(7, `核验线上 https://julyyunna.art/version.json`);
+  const deadline = Date.now() + (WAIT ? 120 : 45) * 1000;
+  let liveSha = '';
+  while (Date.now() < deadline) {
+    try {
+      const body = execFileSync('curl', ['-s', '--max-time', '8', `https://julyyunna.art/version.json?_=${Date.now()}`], {
+        encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim();
+      liveSha = JSON.parse(body).sha || '';
+      if (liveSha === fullSha) break;
+    } catch { /* 重试 */ }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  if (liveSha !== fullSha) {
+    console.error(`❌ 线上版本未追平：线上=${liveSha || '(无 version.json)'}，期望=${fullSha}`);
+    process.exit(1);
+  }
+  console.log(`✅ 线上已生效，版本 ${fullSha.slice(0, 7)}（与本次 HEAD 一致）`);
 }

@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# 生产部署钩子（装在 VPS bare 仓 hooks/post-receive，本文件为版本受控母本）
+# 工作方式：git push 直接同步触发；不在服务器跑 vite 构建，只把仓库中已构建的产物装配成白名单 public/
+# 安全特性：
+#   1) 白名单拷贝——public/ 只有 HTML/JS/CSS/JSON/图片/sw.js/API php，绝无 *.md / src / docs / tools
+#   2) 切软链前校验所有 HTML 引用的 assets 文件齐全（防半截发布白屏）
+#   3) 原子软链切换（mv -Tf）+ 切后真机 curl 自检（version.json 匹配 sha 且 API 正常响应）；失败自动切回上一版
+#   4) 钩子母本在仓库中：每次部署若 git 内母本有更新且语法检查通过，原子替换钩子自身供下次使用
+set -euo pipefail
+
+BASE=/srv/niuma
+REL_ROOT="$BASE/releases"
+CURRENT="$BASE/current"
+HOOK_SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+
+while read -r oldrev newrev refname; do
+  [ "$refname" = "refs/heads/main" ] || continue
+  # 删除分支（newrev 全 0）不部署
+  case "$newrev" in *[!0]*) ;; *) continue ;; esac
+
+  echo "[deploy] 开始部署 $newrev"
+  TMP_DIR=$(mktemp -d "$REL_ROOT/.tmp-XXXXXXXX")
+  trap 'rm -rf "$TMP_DIR"' EXIT
+
+  git archive "$newrev" | tar -x -C "$TMP_DIR"
+  PUB="$TMP_DIR/public"
+  mkdir -p "$PUB"
+
+  # ── 白名单装配 ──
+  cp "$TMP_DIR"/*.html "$PUB/"
+  cp "$TMP_DIR/sw.js" "$PUB/sw.js"
+  for d in assets data content photos api; do
+    [ -d "$TMP_DIR/$d" ] && cp -r "$TMP_DIR/$d" "$PUB/$d"
+  done
+  # 绝不把本机私钥或测试残留带进 public
+  rm -f "$PUB/assets/tdt-key.js" "$PUB/assets/tdt-key.example.js" "$PUB/api/"test-* 2>/dev/null || true
+  for f in manifest.json favicon.png icon-192.png icon-512.png robots.txt sitemap.xml tile-manifest.json; do
+    [ -f "$TMP_DIR/$f" ] && cp "$TMP_DIR/$f" "$PUB/$f"
+  done
+  printf '{"sha":"%s","deployedAt":"%s"}\n' "$newrev" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$PUB/version.json"
+
+  # ── 切前完整性校验：HTML 引用的所有 js/css 必须在 public/assets 中存在 ──
+  missing=0
+  for ref in $(grep -rhoE 'assets/[A-Za-z0-9._-]+\.(js|css)' "$PUB"/*.html | sort -u); do
+    if [ ! -f "$PUB/$ref" ]; then echo "[deploy] ❌ 缺少引用产物：$ref"; missing=1; fi
+  done
+  [ "$missing" -eq 0 ] || { echo "[deploy] 完整性校验失败，取消发布"; exit 1; }
+
+  chmod -R a+rX "$TMP_DIR"
+  PREV=$(readlink -f "$CURRENT" || true)
+  REL="$REL_ROOT/$newrev"
+  rm -rf "$REL"
+  mv "$TMP_DIR" "$REL"
+  trap - EXIT
+
+  # ── 原子切换 current 软链 ──
+  ln -s "$REL" "$BASE/.current-tmp"
+  mv -Tf "$BASE/.current-tmp" "$CURRENT"
+
+  # ── 切后自检（走 127.0.0.1 直连 vhost，避免外部网络抖动误伤）──
+  ok=0
+  for i in $(seq 1 10); do
+    live_sha=$(curl -s --max-time 5 --resolve julyyunna.art:443:127.0.0.1 https://julyyunna.art/version.json | grep -o '"sha":"[a-f0-9]*"' | cut -d'"' -f4 || true)
+    api_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --resolve julyyunna.art:443:127.0.0.1 'https://julyyunna.art/api/index.php?a=me' || true)
+    if [ "$live_sha" = "$newrev" ] && [ "$api_code" = "401" -o "$api_code" = "200" ]; then ok=1; break; fi
+    sleep 1
+  done
+
+  if [ "$ok" -ne 1 ]; then
+    echo "[deploy] ❌ 线上自检失败，自动回滚到 ${PREV:-无}"
+    if [ -n "$PREV" ] && [ -d "$PREV" ]; then
+      ln -s "$PREV" "$BASE/.current-tmp"
+      mv -Tf "$BASE/.current-tmp" "$CURRENT"
+    fi
+    exit 1
+  fi
+
+  # 保留最近 5 个 release 供回滚
+  ls -1dt "$REL_ROOT"/*/ 2>/dev/null | tail -n +6 | xargs -r rm -rf
+
+  # 钩子自更新（若仓库母本更新且语法检查通过，供下次 push 使用）
+  if git show "$newrev:tools/deploy/post-receive" > "$BASE/.hook-next" 2>/dev/null; then
+    sed -i 's/\r$//' "$BASE/.hook-next"
+    if bash -n "$BASE/.hook-next"; then
+      chmod 755 "$BASE/.hook-next"
+      mv -f "$BASE/.hook-next" "$HOOK_SELF" 2>/dev/null || true
+    else
+      rm -f "$BASE/.hook-next"
+    fi
+  else
+    rm -f "$BASE/.hook-next"
+  fi
+
+  echo "[deploy] ✅ 上线成功：$newrev"
+done
