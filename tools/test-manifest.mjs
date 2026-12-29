@@ -78,7 +78,8 @@ export const MANIFEST = [
   { cmd: ["tools/check-asset-budget.mjs"] },
   { cmd: ["tools/audit-snapshot.mjs"], kind: 'report' },
   { cmd: ["tools/check-artifact-refs.mjs"] },
-  { cmd: ["tools/test-checkin-readonly.mjs"] }
+  { cmd: ["tools/test-checkin-readonly.mjs"] },
+  { cmd: ["tools/test-native-safe-area.mjs"] }
 ];
 
 export const META_GATES = [

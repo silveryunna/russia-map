@@ -68,6 +68,31 @@ public class NativeShellPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getWindowInsets(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            int topPx = 0;
+            try {
+                android.view.View root = getBridge().getWebView();
+                androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(root);
+                if (insets != null) {
+                    topPx = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top;
+                }
+                if (topPx <= 0) {
+                    int resId = getContext().getResources().getIdentifier("status_bar_height", "dimen", "android");
+                    if (resId > 0) topPx = getContext().getResources().getDimensionPixelSize(resId);
+                }
+            } catch (Exception ignored) { /* 兜底 0 交由网页回退默认令牌 */ }
+            float density = getContext().getResources().getDisplayMetrics().density;
+            int topCssPx = density > 0 ? Math.round(topPx / density) : 0;
+            JSObject out = new JSObject();
+            out.put("topCssPx", topCssPx);
+            out.put("topNativePx", topPx);
+            out.put("density", density);
+            call.resolve(out);
+        });
+    }
+
+    @PluginMethod
     public void loadRemote(PluginCall call) {
         String base = validateHttps(call.getString("url", DEFAULT_URL));
         if (base == null) { call.reject("服务器地址必须是合法的 https:// 地址"); return; }

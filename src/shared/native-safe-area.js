@@ -13,16 +13,22 @@ export function applyNativeSafeArea(doc = globalThis.document) {
   if (!doc || !doc.documentElement || !isNativeAppShell()) return false;
   const html = doc.documentElement;
   html.classList.add('is-native-shell');
-  // 默认 38px 覆盖常见挖孔屏状态栏；若环境能拿到官方 StatusBar 插件高度则自适应（钳制 32–72px 含呼吸位）
-  const sb = globalThis.Capacitor && globalThis.Capacitor.Plugins && globalThis.Capacitor.Plugins.StatusBar;
-  if (sb && typeof sb.getInfo === 'function') {
-    Promise.resolve(sb.getInfo()).then((info) => {
-      const h = Number(info && info.height);
-      if (!Number.isFinite(h) || h <= 0) return;
-      const rawCss = h > 96 ? h / (Number(globalThis.devicePixelRatio) || 2) : h;
-      const px = Math.min(48, Math.max(24, Math.round(rawCss)));
-      html.style.setProperty('--native-status-top', `${px}px`);
+  const cap = globalThis.Capacitor;
+  const ns = cap && cap.Plugins && cap.Plugins.NativeShell;
+  const setTop = (px, src) => {
+    html.style.setProperty('--native-status-top', `${px}px`);
+    if (src) html.dataset.nativeInset = src;
+  };
+  // 新壳 NativeShell.getWindowInsets：直接返回原生 WindowInsets 换算好的 CSS px，加 4px 呼吸位即为精确避让
+  // 旧壳无此方法时 reject/不存在则安静回退到 tokens.css 的 28px 默认值（不报错不弹窗）
+  if (ns && typeof ns.getWindowInsets === 'function') {
+    Promise.resolve(ns.getWindowInsets()).then((r) => {
+      const top = Number(r && r.topCssPx);
+      if (Number.isFinite(top) && top >= 18 && top <= 72) {
+        setTop(Math.min(60, Math.max(24, Math.round(top) + 4)), 'native-exact');
+      }
     }).catch(() => {});
+    return true;
   }
   return true;
 }
