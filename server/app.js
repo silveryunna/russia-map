@@ -20,6 +20,7 @@ import { registerPostRoutes } from './modules/posts.js';
 import { registerAiRoutes } from './modules/ai.js';
 import { registerSyncRoutes } from './modules/sync.js';
 import { registerTaxonomyRoutes } from './modules/taxonomy.js';
+import { registerPreferenceRoutes } from './modules/preferences.js';
 import { registerTrackRoutes } from './modules/tracks.js';
 import { registerTrackShareRoutes } from './modules/track-shares.js';
 import { registerTripRoutes } from './modules/trips.js';
@@ -150,6 +151,7 @@ export function createApp(opts = {}) {
   registerAiRoutes(app, { db, config, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
   registerSyncRoutes(app, { db, tx });
   registerTaxonomyRoutes(app, { db, tx });
+  registerPreferenceRoutes(app, { db, tx });
   registerTrackRoutes(app, { db, tx, trackDir: config.trackDir });
   registerTrackShareRoutes(app, { db });
   registerTripRoutes(app, { db });

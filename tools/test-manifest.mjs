@@ -4,6 +4,10 @@
 // check-ci-parity / check-doc-facts / audit-snapshot 全部从这里取数，不再解析 package.json 字符串。
 export const MANIFEST = [
   { cmd: ["tools/test-map-popup.mjs"] },
+  { cmd: ["tools/test-endfield-theme-callouts.mjs"] },
+  { cmd: ["tools/test-server-preferences.mjs"] },
+  { cmd: ["tools/test-preferences-sync.mjs"] },
+  { cmd: ["tools/test-map-architecture.mjs"] },
   { cmd: ["tools/test-pin-beacon.mjs"] },
   { cmd: ["tools/test-track-domain.mjs"] },
   { cmd: ["tools/test-track-chunk-codec.mjs"] },

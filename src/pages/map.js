@@ -18,7 +18,11 @@ import { apiFetch } from '../shared/http.js';
 import { installAppNav } from '../shared/app-nav.js';
 import { showUndoToast } from '../shared/undo-toast.js';
 import { xy } from './map/coords.js';
-import { categoryIdForPoint } from '../domain/taxonomy/registry.js';
+import { categoryIdForPoint, getCategoryNode } from '../domain/taxonomy/registry.js';
+import { resolveSubline, scoreFromRatings } from '../domain/map/callout.js';
+import { createSelectionStore } from '../domain/map/selection-store.js';
+import { createDetailPresenter } from './map/detail-presenter.js';
+import { getShellProfile } from '../shared/shell-profile.js';
 import { buildPinStyle } from '../domain/taxonomy/pin-style.js';
 import { beaconPinHtml, beaconClusterHtml } from './map/beacon-html.js';
 import { categoryBadgeForPoint, filterChipsHtml } from '../shared/category-badge.js';
@@ -28,6 +32,8 @@ import { taxonomyEditorMountHtml, mountTaxonomyEditor } from '../shared/taxonomy
 import { installGpxToolboxEntry } from './map/track/entry-control.js';
 import { installTrackCalendarEntry } from './map/track/calendar-entry.js';
 import { ratingTabs, ratingBadges, validRatings } from './map/ratings.js';
+import { installMiniCards } from './map/mini-cards.js';
+import { initTheme, loadTheme } from '../shared/theme/runtime.js';
 import { navLinks, navHref } from './map/nav.js';
 import { drawOverlays, rebuildOverlays } from './map/overlays.js';
 import { initPlayer, playRoute, stopPlay } from './map/player.js';
@@ -335,7 +341,8 @@ let meta = { cities: [], cityColors: {} };
 let pointByName = new Map();   // 动线 steps 的 point 名称快照索引（pointId 缺失时兜底）
 let pointById = new Map();
 
-let map, routesGroup;
+let map, routesGroup, miniCards = null, detailPresenter = null;
+const selectionStore = createSelectionStore(null);
 let visitRepo = null;
 const markerById = new Map();
 const groupByPoint = new Map();   // 点位 id → 所属板块聚合层（切换板块只显隐，不重建）
@@ -343,6 +350,21 @@ const iconMakerById = new Map();  // 点位 id → (selected:boolean)=>L.Icon（
 const regionGroups = new Map();   // 板块 id → markerClusterGroup（按板块懒创建）
 let suppressFit = false;  // 手动飞向点位后，阻止本次重新 fitBounds
 let lastFitKey = '';      // 上次 fitBounds 的视图钥匙
+
+// SelectionStore 是唯一选中事实源：state.selected 作为兼容镜像由订阅器同步，图标与侧栏统一在这里原地响应
+selectionStore.subscribe((nextId) => {
+  const prev = state.selected;
+  state.selected = nextId;
+  if (prev && prev !== nextId) {
+    const pm = markerById.get(prev), pfn = iconMakerById.get(prev);
+    if (pm && pfn) pm.setIcon(pfn(false));
+  }
+  if (nextId) {
+    const m = markerById.get(nextId), fn = iconMakerById.get(nextId);
+    if (m && fn) m.setIcon(fn(true));
+  }
+  if (map) renderSidebar();
+});
 
 // ===== 派生数据 =====
 const geoPoints = () => points.filter(p => !p.pending);
@@ -744,16 +766,7 @@ function reopenSelectedPopup() {
 // 点击地图上的点位：原地更新选中图标与侧栏高亮；弹窗交给 bindPopup 自带 click 打开（autoPan:false 不移地图）。
 // 红线：这里绝不调 setPopupContent / refreshMarkers —— popupopen 后重写 HTML 会把刚绑定好事件按钮与心得容器换掉。
 function selectMarkerOnMap(pid, m) {
-  const prev = state.selected;
-  state.selected = pid;
-  if (prev && prev !== pid) {
-    const pm = markerById.get(prev);
-    const pfn = iconMakerById.get(prev);
-    if (pm && pfn) pm.setIcon(pfn(false));
-  }
-  const fn = iconMakerById.get(pid);
-  if (fn) m.setIcon(fn(true));
-  renderSidebar();
+  selectionStore.select(pid);
 }
 
 function refreshMarkers() {
@@ -817,6 +830,7 @@ function refreshMarkers() {
   }
   suppressFit = false;
   drawMyLoc(); // GCJ 补偿翻转后蓝点随点位一起重画
+  if (miniCards) miniCards.refresh(); // 只重排覆盖层小卡，不动 marker 与弹窗
 }
 
 // 自绘「我的位置」：state.myLoc 存 WGS 原始值，绘制时过 xy() 做 GCJ 补偿
@@ -842,7 +856,7 @@ function drawMyLoc() {
 // 飞到点位并弹窗（手机端自动收起侧栏，让地图露出来）
 function flyToPoint(p) {
   suppressFit = true;
-  state.selected = p.id;
+  selectionStore.select(p.id);
   closeSidebarMobile();
   refreshMarkers();
   renderSidebar();
@@ -1096,24 +1110,24 @@ function bindEvents() {
 
   document.getElementById('tab-points').addEventListener('click', () => {
     if (state.tab === 'points') return;
-    state.tab = 'points'; state.routeId = null; state.selected = null;
+    state.tab = 'points'; state.routeId = null; selectionStore.select(null);
     renderSidebar(); refreshMarkers(); renderChrome();
   });
   document.getElementById('tab-routes').addEventListener('click', () => {
     if (state.tab === 'routes') return;
-    state.tab = 'routes'; state.selected = null;
+    state.tab = 'routes'; selectionStore.select(null);
     renderSidebar(); refreshMarkers(); renderChrome();
   });
   document.getElementById('tab-life').addEventListener('click', () => {
     if (state.tab === 'life') return;
-    state.tab = 'life'; state.routeId = null; state.selected = null;
+    state.tab = 'life'; state.routeId = null; selectionStore.select(null);
     renderSidebar(); refreshMarkers(); renderChrome();
   });
   document.getElementById('city-pills').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-city]');
     if (!btn) return;
     state.city = btn.dataset.city;
-    state.routeId = null; state.selected = null;
+    state.routeId = null; selectionStore.select(null);
     refreshMarkers(); renderSidebar(); renderChrome();
   });
   const citiesToggle = document.getElementById('cities-toggle');
@@ -1263,13 +1277,13 @@ function bindEvents() {
     if (card) {
       stopPlay();
       state.routeId = card.dataset.route;
-      state.selected = null;
+      selectionStore.select(null);
       refreshMarkers(); renderSidebar();
       return;
     }
     if (e.target.closest('.route-back')) {
       stopPlay();
-      state.routeId = null; state.selected = null;
+      state.routeId = null; selectionStore.select(null);
       refreshMarkers(); renderSidebar();
       return;
     }
@@ -1286,6 +1300,7 @@ function bindEvents() {
 async function main() {
   // markercluster 的 UMD 引用全局 L，须在设置 window.L 后动态加载
   await import('leaflet.markercluster');
+  initTheme(); // 先应用本机保存的信号黄/纯黄主题变量，再渲染地图壳
 
   // Visit repository 启动时会通过 legacy-import 做一次性迁移；之后打卡只读 IndexedDB 分区库内存投影
   let overlays = [];
@@ -1365,6 +1380,41 @@ async function main() {
   if (shareTokenFromUrl) import('./map/track/share-viewer.js').then((m) => m.mountTrackShareViewer({ map, LRef: L, token: shareTokenFromUrl })).catch(() => {});
 
   initPlayer({ map, state, markerById, routePoints, currentRoute, renderSidebar });
+  detailPresenter = createDetailPresenter({
+    getMode: () => getShellProfile().get().cardDetailMode,
+    getNavTarget: (p) => navHref(p, navLinks(p)),
+    onOpenLegacyPopup: (p) => {
+      const m = markerById.get(p.id);
+      if (!m || !map.hasLayer(m)) return;
+      selectMarkerOnMap(p.id, m);
+      m.openPopup();
+    },
+    onModalChange: (open) => { if (miniCards) miniCards.setModalOpen(open); },
+    getDistanceText: (p) => { const d = myDist(p); return d != null ? fmtDist(d) : ''; },
+    getSublineText: (p) => {
+      const entry = (window.__ratings__ && window.__ratings__.items) ? window.__ratings__.items[p.id] : null;
+      const cat = getCategoryNode(categoryIdForPoint(p));
+      return resolveSubline(p, loadTheme().sublineMode, { rating: scoreFromRatings(entry), distanceMeters: myDist(p), categoryLabel: cat ? cat.label : p.type });
+    },
+  });
+  map.on('popupopen', () => { if (detailPresenter) detailPresenter.close(); });
+  miniCards = installMiniCards({
+    map, L,
+    getMarkers: () => Array.from(markerById.entries()).map(([id, m]) => ({ p: pointById.get(id), m })).filter((x) => x.p),
+    getSelectedId: () => selectionStore.getSelectedId(),
+    getDistanceMeters: (p) => myDist(p),
+    onOpenPoint: (pid) => { const p = pointById.get(pid); if (p && detailPresenter) detailPresenter.open(p); },
+    onSummaryActivate: (info) => { // 用户显式点击聚合摘要卡才主动放大到该群组中心
+      if (info && Number.isFinite(info.lat) && Number.isFinite(info.lng)) map.flyTo([info.lat, info.lng], Math.min(map.getZoom() + 2, 13));
+    },
+    onToggleToast: (on) => mapToast(on ? '点位简要小卡已开启（仅本机记忆）' : '点位简要小卡已关闭'),
+    openSettings: async () => {
+      const { openThemeDialog } = await import('../shared/theme/dialog.js');
+      miniCards?.setModalOpen(true);
+      openThemeDialog({ onClose: () => miniCards?.setModalOpen(false) });
+    },
+    getClusterGroups: () => Array.from(regionGroups.values()),
+  });
 }
 
   bindEvents();

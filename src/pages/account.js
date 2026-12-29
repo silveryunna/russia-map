@@ -11,6 +11,8 @@ import { readToken, readUser, saveSession, clearSession } from '../shared/auth-s
 import { registerSW } from '../shared/sw-register.js';
 import { createAIClient } from './plan/ai.js';
 import { isNativeApp, callNative } from '../shared/native-bridge.js';
+import { mountThemePanel } from '../shared/theme/panel.js';
+import { initTheme } from '../shared/theme/runtime.js';
 
 const $app = document.getElementById('account-app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,6 +23,7 @@ let tab = new URLSearchParams(location.search).get('tab') || 'mine';
 let users = [];
 let banner = '';
 const aiClient = createAIClient();
+initTheme();
 
 function toast(msg) {
   const t = document.createElement('div');
@@ -43,6 +46,7 @@ async function doLogin(username, password) {
   token = j.token;
   me = j.user;
   saveSession(token, me);
+  initTheme(); // 触发成员偏好云同步懒加载（游客绝不触发）
 }
 
 async function doLogout() {
@@ -50,6 +54,7 @@ async function doLogout() {
   token = '';
   me = null;
   clearSession();
+  initTheme(); // 通知偏好同步器停止（内部仅在已加载过分包时停掉）
   users = [];
   tab = 'mine';
   renderLogin();
@@ -65,7 +70,13 @@ function renderLogin() {
       <button class="pl-btn primary big" id="ad-login">登录</button>
       <div class="fr-err" id="ad-err"></div>
       <div class="fr-note">还没有账号？请联系组长在「成员」里开通（本站不开放公开注册）。</div>
+    </div>
+    <div class="card fr-form" style="margin-top:12px">
+      <div class="ad-sec-title">外观与点位小卡（无需登录）</div>
+      <div class="fr-note">柠檬黄 / 纯黄配色与副行偏好：登录成员自动云端同步，游客仅保存在本机；小卡开关始终只存本机。</div>
+      <button type="button" class="pl-btn" id="ac-open-public-theme">打开外观与小卡设置</button>
     </div>`;
+  document.getElementById('ac-open-public-theme').onclick = () => renderPublicAppearance();
   const submit = async () => {
     const err = document.getElementById('ad-err');
     err.textContent = '';
@@ -100,10 +111,27 @@ async function enterMain() {
   renderShell();
 }
 
+function renderPublicAppearance() {
+  $app.innerHTML = `
+    <div class="card fr-form ef-account-public">
+      <button type="button" class="pl-btn small" id="ap-back">← 返回登录与账号</button>
+      <div id="ap-host" class="ef-account-panel"></div>
+    </div>`;
+  document.getElementById('ap-back').onclick = () => renderLogin();
+  mountThemePanel(document.getElementById('ap-host'));
+}
+
+function renderAppearance() {
+  const body = document.getElementById('ac-body');
+  body.innerHTML = '<div class="ef-account-panel" id="ac-theme-host"></div>';
+  mountThemePanel(document.getElementById('ac-theme-host'));
+}
+
 function renderShell() {
   if (!me || ((tab === 'members' || tab === 'system') && me.role !== 'admin')) tab = 'mine';
   const tabs = [
     ['mine', '👤 我的'],
+    ['appearance', '外观与小卡'],
     ...(me.role === 'admin' ? [['members', `👥 成员管理`], ['system', '系统与备份']] : []),
   ];
   $app.innerHTML = `
@@ -121,6 +149,7 @@ function renderShell() {
     b.onclick = () => { tab = b.dataset.tab; renderShell(); };
   });
   if (tab === 'mine') renderMine();
+  else if (tab === 'appearance') renderAppearance();
   else if (tab === 'system') renderSystem();
   else loadAndRenderMembers();
 }
@@ -455,7 +484,8 @@ async function renderSystem() {
       me = null;
     }
   }
-  renderLogin();
+  if (tab === 'appearance') renderPublicAppearance();
+  else renderLogin();
 })();
 
 installAppNav();
