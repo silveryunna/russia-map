@@ -3,7 +3,10 @@
 import { z } from 'zod';
 
 export const RoleSchema = z.enum(['admin', 'member']);
-export const VisibilitySchema = z.enum(['public', 'private']);
+// 内容可见性三态：private（仅本人，admin 也不读正文）/ team（登录团队成员）/ public（所有人，须显式勾选）
+export const VisibilitySchema = z.enum(['private', 'team', 'public']);
+// 相册与照片仍只收 private/public（表 SQL CHECK 只放行这两态，防 team 穿透触发 500）
+export const AlbumVisibilitySchema = z.enum(['public', 'private']);
 export const PostKindSchema = z.enum(['note', 'moment']);
 
 export const USERNAME_RULE_MSG = '账号名需 2-20 位（中英文、数字、下划线或连字符）';
@@ -47,7 +50,7 @@ export const RatingSchema = z.union([
 export const PostCreateBodySchema = z.object({
   id: z.string().uuid('帖子 id 需为合法 UUID').optional(), // 离线 Outbox 重发用客户端 UUID 做主键幂等
   kind: PostKindSchema.optional().default('moment'),
-  visibility: VisibilitySchema.optional().default('public'),
+  visibility: VisibilitySchema.optional().default('private'),
   title: z.string().max(120, '标题最长 120 字').optional().default(''),
   body: z.string().max(20000, '正文最长 20000 字'),
   pointId: z.string().trim().max(40).optional().default(''),

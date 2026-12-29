@@ -13,6 +13,7 @@ import {
   createAuthService, hashPassword, parseCookies, SESSION_COOKIE,
 } from './plugins/auth.js';
 import { installSecurity } from './plugins/security.js';
+import { createBlobStore } from './storage/blob-store.js';
 import { registerHealthRoutes } from './modules/health.js';
 import { registerAuthRoutes } from './modules/auth.js';
 import { registerUserRoutes } from './modules/users.js';
@@ -23,7 +24,6 @@ import { registerTaxonomyRoutes } from './modules/taxonomy.js';
 import { registerPreferenceRoutes } from './modules/preferences.js';
 import { registerTrackRoutes } from './modules/tracks.js';
 import { registerTrackShareRoutes } from './modules/track-shares.js';
-import { registerTripRoutes } from './modules/trips.js';
 import { createMediaSigner, resolveMediaSignSecret } from './modules/media-sign.js';
 import { createImmichContext, registerImmichRoutes } from './modules/immich.js';
 import { registerAlbumRoutes } from './modules/albums.js';
@@ -88,6 +88,9 @@ export function createApp(opts = {}) {
   }
   mkdirSync(config.trackDir, { recursive: true });
 
+  // 统一 Blob 生命周期（JPEG 相册图 + 轨迹压缩块）：标记-清除 + 24h 宽限期，替代手写引用计数立即 unlink
+  const blobStore = createBlobStore({ db, mediaDir: config.mediaDir, trackDir: config.trackDir });
+
   // multipart 纯 JS（@fastify/busboy），限单文件 12MB、字段/文件数上限；路由在请求前完成插件加载
   app.register(multipart, { limits: { fileSize: 12 * 1024 * 1024, files: 4, fields: 20 }, bodyLimit: 20 * 1024 * 1024 });
 
@@ -96,8 +99,21 @@ export function createApp(opts = {}) {
     db, config, dbPath: config.dbPath, mediaDir: config.mediaDir,
     ...(opts.immichFetchImpl ? { fetchImpl: opts.immichFetchImpl } : {}),
   });
+  immichCtx.blobStore = blobStore;
 
-  app.decorate('niuma', { db, tx, auth, config });
+  // 定期 GC：每 10 分钟扫一次到期 blob_gc 与超宽限期磁盘孤儿；unref + onClose 清理保证测试进程可正常退出
+  const blobGcTimer = setInterval(() => {
+    try {
+      blobStore.sweep();
+      blobStore.sweepOrphanDiskFiles();
+    } catch (e) {
+      app.log.error({ err: e }, '[blob-gc] 定期回收失败');
+    }
+  }, 10 * 60 * 1000);
+  if (typeof blobGcTimer.unref === 'function') blobGcTimer.unref();
+  app.addHook('onClose', async () => { clearInterval(blobGcTimer); });
+
+  app.decorate('niuma', { db, tx, auth, config, blobStore });
   app.addHook('onClose', async () => { store.close(); });
   app.addHook('onClose', async () => {
     if (autoTempMediaDir) {
@@ -146,18 +162,17 @@ export function createApp(opts = {}) {
   const cookieSecure = env.NODE_ENV === 'production' || config.cookieSecure === true;
   registerHealthRoutes(app, { db, config });
   registerAuthRoutes(app, { db, config, auth, cookieSecure });
-  registerUserRoutes(app, { db, auth, tx, mediaDir: config.mediaDir, trackDir: config.trackDir });
+  registerUserRoutes(app, { db, auth, tx, blobStore });
   registerPostRoutes(app, { db });
   registerAiRoutes(app, { db, config, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
   registerSyncRoutes(app, { db, tx });
   registerTaxonomyRoutes(app, { db, tx });
   registerPreferenceRoutes(app, { db, tx });
-  registerTrackRoutes(app, { db, tx, trackDir: config.trackDir });
+  registerTrackRoutes(app, { db, tx, trackDir: config.trackDir, blobStore });
   registerTrackShareRoutes(app, { db });
-  registerTripRoutes(app, { db });
-  registerAlbumRoutes(app, { db, mediaDir: config.mediaDir, signer: mediaSigner, immichCtx });
+  registerAlbumRoutes(app, { db, tx, mediaDir: config.mediaDir, signer: mediaSigner, immichCtx, blobStore });
   registerImmichRoutes(app, { ctx: immichCtx });
-  registerAdminToolRoutes(app, { db, config, mediaDir: config.mediaDir });
+  registerAdminToolRoutes(app, { db, config, mediaDir: config.mediaDir, blobStore });
 
   return app;
 }

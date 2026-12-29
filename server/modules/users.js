@@ -4,10 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { UserCreateBodySchema, UserPatchBodySchema } from '../../src/domain/contracts/api.js';
 import { hashPassword, publicUser, requireAdmin } from '../plugins/auth.js';
 import { parseZod } from './auth.js';
-import { unlinkIfUnreferenced } from './media-store.js';
-import { reclaimUnreferencedTrackBlobs } from './track-store.js';
-
-export function registerUserRoutes(app, { db, auth, tx, mediaDir, trackDir }) {
+export function registerUserRoutes(app, { db, auth, tx, blobStore }) {
   const getUser = (id) => db.prepare('SELECT id, username, display, role, disabled, created_at FROM users WHERE id = ?').get(id);
   const activeAdminCount = () => db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND disabled = 0").get().c;
 
@@ -81,15 +78,13 @@ export function registerUserRoutes(app, { db, auth, tx, mediaDir, trackDir }) {
     if (target.role === 'admin' && activeAdminCount() <= 1) {
       return reply.code(400).send({ error: '不能删除最后一名可用管理员' });
     }
-    const mediaPaths = mediaDir
-      ? db.prepare('SELECT thumb_path, full_path FROM media WHERE owner_id = ?').all(target.id).flatMap((r) => [r.thumb_path, r.full_path])
-      : [];
-    const trackBlobs = trackDir
-      ? db.prepare('SELECT DISTINCT blob_path FROM track_chunks WHERE owner_id = ?').all(target.id).map((r) => r.blob_path)
-      : [];
-    db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // ON DELETE CASCADE 清 sessions/posts/trips/visits/albums/media/track_* 行
-    if (mediaDir && mediaPaths.length) unlinkIfUnreferenced(db, mediaDir, mediaPaths); // 回收不再被任何记录引用的磁盘图片
-    if (trackDir && trackBlobs.length) reclaimUnreferencedTrackBlobs(db, trackDir, trackBlobs); // 回收不再被引用的轨迹压缩块
+    // 删用户级联行与 blob_gc 标记在同一事务原子提交；磁盘文件由 BlobStore 满 24h 宽限期后统一回收（防误删/共享去重安全）
+    tx(() => {
+      const mediaPaths = db.prepare('SELECT thumb_path, full_path FROM media WHERE owner_id = ?').all(target.id).flatMap((r) => [r.thumb_path, r.full_path]);
+      const trackBlobs = db.prepare('SELECT DISTINCT blob_path FROM track_chunks WHERE owner_id = ?').all(target.id).map((r) => r.blob_path);
+      db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // ON DELETE CASCADE 清 sessions/posts/trips/visits/albums/media/track_* 行
+      if (blobStore) blobStore.release([...mediaPaths, ...trackBlobs]);
+    });
     return { ok: true };
   });
 }

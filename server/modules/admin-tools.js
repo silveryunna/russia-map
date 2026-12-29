@@ -6,7 +6,7 @@ import { dirname, join, sep } from 'node:path';
 import { requireAdmin } from '../plugins/auth.js';
 import { storeJpegFile, isJpegBuffer } from './media-store.js';
 
-export function registerAdminToolRoutes(app, { db, config, mediaDir }) {
+export function registerAdminToolRoutes(app, { db, config, mediaDir, blobStore }) {
   app.post('/api/v1/admin/backup', async (req, reply) => {
     if (!requireAdmin(req, reply)) return;
     // 默认备份目录：数据库文件同级上级 backups/（生产 /srv/niuma/data/app.db → /srv/niuma/backups/）
@@ -77,6 +77,7 @@ export function registerAdminToolRoutes(app, { db, config, mediaDir }) {
           INSERT INTO media(id, album_id, owner_id, origin, origin_ref, sha256, thumb_path, full_path, byte_size, taken_at_ms, note, created_at_ms)
           VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
         `).run(id, albumId, req.user.id, 'dir', name.slice(0, 120), t.sha256, t.relPath, t.relPath, t.size, mtime, name, now);
+        if (blobStore) blobStore.retain([t.relPath]);
         imported++;
         if (!coverId) coverId = id;
       } catch (e) {

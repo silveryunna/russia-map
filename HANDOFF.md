@@ -17,7 +17,7 @@
 ## 2. 账号与登录（当前）
 
 - 管理员用户名：`admin`（服务器初始密码已给站主；若后续站主在「账号页」改过以新密码为准；初始记录文件在服务器 `/root/niuma-admin-initial.txt` `0600`）。
-- 建成员账号：管理员登录后「账号 → 成员」开通。角色 `admin | member`，可见性当前代码 `public` 对游客可见，**P1 将按用户拍板改为三态 `private`（默认）/`team`/`public`**。
+- 建成员账号：管理员登录后「账号 → 成员」开通。角色 `admin | member`。**可见性三态已于 P1.1 落地**：`private`（仅本人，admin 也不读正文，新建默认）/ `team`（登录团队成员可读，游客 404，不进公开实况与公开评分聚合）/ `public`（所有人，须显式选择）；存量已 `public` 内容与欢迎种子帖保持 `public` 未暗改。
 
 ## 3. 本地质量门与浏览器测试怎么跑
 
@@ -30,9 +30,10 @@
 
 - **前端 8 页 MPA**：`index, map, plan, today, list, notes, album, account`（源在 `src/*.html` + `src/pages/*.js`）。`map.html` 唯一入口是 `src/entries/map.js`（显式调 `mountMapPage()` + `registerSW()` + `renderIcpFooter()`），`src/pages/map.js` 本身**模块顶层零 DOM/window/订阅副作用**（改地图必须守住这条，由 `test-chunk-isolation.mjs` 机检）。
 - **地图点针详情现状**：点图针由 `DetailPresenter`（手机 `.ef-ds-sheet` / 桌面 `.ef-insp`）接管展示简要详情，「完整档案」才开旧 `popupHtml`；**Brief 目前还有遮罩且未入 `OverlayStack`**（P2 修），平台/成员评分在「完整档案」里（P2 提到首屏三级翻页卡）。地图筛选是双机械波轮 `Lens`（本机 `map.filter.v1`）。
-- **同步现状（多轨，P1 收敛为一核 `SyncCore`）**：
-  - Trip/Visit/离线 moment 走 `sync-engine.js` + `outbox.js`（`/sync/push|pull`），**`legs`/`events` 目前不上云**（D1 先验 P1 补同步）；Outbox 本地写入与入队之间有事件桥窗口、Discard 不回滚本地（P1 用单库事务修复）。
-  - Prefs（`user_preferences`）、个人/公共分类（`member_taxonomy_overrides` / `catalog_category_overrides`）、轨迹元数据+不可变压缩块（`track_*` 表与磁盘 `track-files/`）、相册（`albums`/`media`）**各自有独立同步/上传逻辑**，同步胶囊只反映 Trip Outbox。
+- **同步现状（P1.1 服务端单内核已上线，客户端多轨待 P1.2/P1.3 收口）**：
+  - **服务端（P1.1 已完成）**：`server/sync/core.js` + `server/sync/adapters.js` 单一 SyncCore 内核，流水只写 **`sync_ops`**（`change_seq` 已停止写入）；注册 `trip`/`visit`/`leg`（`leg` → `transit_legs` 表，D1 通行先验服务端已可存取）；`/api/v1/sync/v2/push|pull` 正式路径与 `/api/v1/sync/push|pull` 过渡别名同一 handler；内置 `mergeData` fieldMerge 分支与「内容未变不空转 revision/流水」快路径；迁移 `009_sync_core.sql` 把 `posts`/`trips.visibility` 升级为三态默认 `private`、建 `blob_gc` 表。BlobStore `server/storage/blob-store.js` 统一接管相册 JPEG 与轨迹 `.gz` 删除（标记进 `blob_gc` → 24h 宽限期 → sweep 复查 0 引用才删盘 + 孤儿磁盘清理，删用户/删相册/轨迹墓碑到期同机制）。已删 `/trips/shared`、裸 `/trips/:id` 与仓库 `api/` PHP 目录。回归门新增 `tools/test-server-sync-v2.mjs`、`tools/test-blob-store.mjs`（全量 `npm test` 82 项过）。
+  - **客户端（仍是旧轨，P1.2 待做）**：Trip/Visit/离线 moment 走 `sync-engine.js` + `outbox.js`（调 `/sync/push|pull` 别名，落服务端 `sync_ops` 正常兼容），**`legs` 客户端尚未接入 Outbox/同步**；本地业务写与 Outbox 入队仍有异步 `bridge` 窗口、Discard 不回滚本地、主库仍是 `travel-trips*` 与 `travel-tracks*` 两库分离。
+  - **其他实体（P1.3 待收口）**：Prefs（`user_preferences`）、个人/公共分类、轨迹元数据+压缩块（`track-sync-coordinator.js`）仍各走独立协调器；SharePack 统一表与 `/s/:token` 页未建（现有轨迹分享 `track_share_snapshots` 与 `map.html?trackShare=` 继续可用）。
 - **数据单源**：公共点位与公共分类改 `data/points.base.json` / `data/category-overrides.json` / `data/facts/*.json` 后 `npm run build:data`（用户已拍板 Git 单源，P2 将撤掉公共分类在线直写 DB 的双写）。
 - **服务端目录与持久数据（release 之外）**：
   - DB `/srv/niuma/data/app.db`（迁移 `server/db/migrations/001`–`008` 启动自动执行）；
@@ -50,6 +51,6 @@
 
 ## 6. 当前路线与未闭环欠账（速查，详见 `ROADMAP.md`）
 
-- 路线：**P0（本提交）** → **P1（本地一库事务 Outbox + SyncCore + Leg 同步 + 可见性三态 + SharePack）** → **P2（Rating 独立唯一表 + 三级翻页评分卡进详情 + PlaceDirectory + 公共分类 Git 单源收口）** → **P3（MapEngine 增量图针/图层 datum 投影 + 唯一 BottomSheet/BackManager + 视图 mount/dispose 与窄屏 KeepAlive）** → **P4（Map Studio 私有建点建线走 SyncCore）**。
+- 路线：**P0（已完成上线）** → **P1（服务端 P1.1 已上线；待做客户端 P1.2 一库同事务 Outbox+统一调度与 P1.3 全实体收口+SharePack）** → **P2（Rating 独立唯一表 + 三级翻页评分卡进详情 + PlaceDirectory + 公共分类 Git 单源收口）** → **P3（MapEngine 增量图针/图层 datum 投影 + 唯一 BottomSheet/BackManager + 视图 mount/dispose 与窄屏 KeepAlive）** → **P4（Map Studio 私有建点建线走 SyncCore）**。
 - 远期储备：打包 APK 过渡（需架构提前留 `HttpClient.baseUrl` 与 `PlaceDirectory` 可注入数据源，秒开任意页）、`list` 的 5×2 圆盘矩阵与频道 Tab（用户拍板留远期）。
 - 真机欠账：v1.0.4（含 TrackRecorder 原生轨迹）真机续航/保活/精度、通知、分享、飞行模式离线尚未做全项签核；11 条莫斯科过期事实待官网复核；NAS Immich 联调等用户后续同步（`nas.julyyunna.art` 当前外网探针 HTTP 404）。

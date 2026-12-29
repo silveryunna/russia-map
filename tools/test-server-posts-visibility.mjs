@@ -39,7 +39,11 @@ try {
 
   const aPubMoment = await post(tokA, { kind: 'moment', visibility: 'public', body: 'A的公开实况', pointId: 'p001', rating: { 口味: 4.5, 性价比: 4 } });
   const aPrivMoment = await post(tokA, { kind: 'moment', visibility: 'private', body: 'A的私密秘密实况', pointId: 'p001' });
-  const bPubNote = await post(tokB, { kind: 'note', title: 'B公开笔记标题', body: 'B公开笔记正文' });
+  const aDefMoment = await post(tokA, { kind: 'moment', body: 'A未指定可见性的默认实况', pointId: 'p888' });
+  assert.equal(aDefMoment.visibility, 'private', 'P1 默认可见性必须为 private（公开须显式指定）');
+  const aTeamMoment = await post(tokA, { kind: 'moment', visibility: 'team', body: 'A的团队专属实况', pointId: 'p001', rating: 5 });
+  const bPubNote = await post(tokB, { kind: 'note', visibility: 'public', title: 'B公开笔记标题', body: 'B公开笔记正文' });
+  const bTeamNote = await post(tokB, { kind: 'note', visibility: 'team', title: 'B团队笔记', body: 'B团队笔记正文' });
   const bPrivNote = await post(tokB, { kind: 'note', visibility: 'private', title: 'B私密标题', body: 'B的私密笔记正文' });
   const cPrivMoment = await post(adminTok, { kind: 'moment', visibility: 'private', body: '管理员自己的私密实况', pointId: 'p001' });
   const aPubOtherPoint = await post(tokA, { kind: 'moment', visibility: 'public', body: 'A在别点位的公开实况', pointId: 'p999' });
@@ -49,18 +53,30 @@ try {
     assert.deepEqual(new Set(idsOf(res)), new Set(expected), `实际列表不符: ${idsOf(res)}`);
   };
 
-  // 1) GET /posts 四角色矩阵
-  expectIds(await call('GET', '/api/v1/posts'), [aPubMoment.id, bPubNote.id, aPubOtherPoint.id]); // 游客
-  expectIds(await call('GET', '/api/v1/posts', { token: tokA }), [aPubMoment.id, aPrivMoment.id, bPubNote.id, aPubOtherPoint.id]); // A
-  expectIds(await call('GET', '/api/v1/posts', { token: tokB }), [aPubMoment.id, bPubNote.id, bPrivNote.id, aPubOtherPoint.id]); // B
-  // admin 也只看到 public + 自己的 private：绝看不到 A/B 的 private！
-  expectIds(await call('GET', '/api/v1/posts', { token: adminTok }), [aPubMoment.id, bPubNote.id, cPrivMoment.id, aPubOtherPoint.id]);
+  // 1) GET /posts 角色矩阵（三态：游客只见 public；登录成员见 public+team+自己的 private；admin 无 private 特权）
+  expectIds(await call('GET', '/api/v1/posts'), [aPubMoment.id, bPubNote.id, aPubOtherPoint.id]); // 游客不含 team
+  expectIds(await call('GET', '/api/v1/posts', { token: tokA }), [aPubMoment.id, aPrivMoment.id, aDefMoment.id, aTeamMoment.id, bPubNote.id, bTeamNote.id, aPubOtherPoint.id]); // A
+  expectIds(await call('GET', '/api/v1/posts', { token: tokB }), [aPubMoment.id, aTeamMoment.id, bPubNote.id, bTeamNote.id, bPrivNote.id, aPubOtherPoint.id]); // B
+  expectIds(await call('GET', '/api/v1/posts', { token: adminTok }), [aPubMoment.id, aTeamMoment.id, bPubNote.id, bTeamNote.id, cPrivMoment.id, aPubOtherPoint.id]); // admin
 
-  // 2) 详情可见性：他人 private 一律 404（连 admin 也是 404）
+  // 1b) 非法四态值拒绝（如 'friends' 不属于契约三态）与 ?visibility=team 过滤
+  assert.equal((await call('POST', '/api/v1/posts', { token: tokA, body: { kind: 'moment', visibility: 'friends', body: 'x' } })).statusCode, 400);
+  expectIds(await call('GET', '/api/v1/posts?visibility=team', { token: tokB }), [aTeamMoment.id, bTeamNote.id]);
+  assert.equal((await call('GET', '/api/v1/posts?visibility=team')).statusCode, 200, '游客可按 visibility=team 参数请求但 SQL 外层仍强制只回 public');
+
+  // 2) 详情可见性：他人 private 一律 404（连 admin 也是 404）；team 游客 404、登录成员 200
   for (const tok of [undefined, tokB, adminTok]) {
     assert.equal((await call('GET', `/api/v1/posts/${aPrivMoment.id}`, { token: tok })).statusCode, 404);
   }
   assert.equal((await call('GET', `/api/v1/posts/${aPrivMoment.id}`, { token: tokA })).statusCode, 200);
+  assert.equal((await call('GET', `/api/v1/posts/${aDefMoment.id}`, { token: tokB })).statusCode, 404, '默认私有帖他人读不到');
+  assert.equal((await call('GET', `/api/v1/posts/${aTeamMoment.id}`)).statusCode, 404, 'team 帖游客详情 404');
+  assert.equal((await call('GET', `/api/v1/posts/${aTeamMoment.id}`, { token: tokB })).statusCode, 200, 'team 帖登录成员可读');
+  assert.equal((await call('GET', `/api/v1/posts/${aTeamMoment.id}`, { token: adminTok })).statusCode, 200);
+  // ownerId 脱敏：他人的 team 帖不下发 ownerId，本人始终有 ownerId 供编辑/删除判断
+  const bViewOfTeam = (await call('GET', `/api/v1/posts/${aTeamMoment.id}`, { token: tokB })).json().post;
+  assert.ok(!('ownerId' in bViewOfTeam), '他人 team 帖不暴露 ownerId');
+  assert.equal((await call('GET', `/api/v1/posts/${aTeamMoment.id}`, { token: tokA })).json().post.ownerId.length > 0, true);
 
   // 3) 修改仅限本人
   assert.equal((await call('PATCH', `/api/v1/posts/${aPubMoment.id}`, { token: tokB, body: { body: '篡改' } })).statusCode, 404);
@@ -68,8 +84,12 @@ try {
   const patched = await call('PATCH', `/api/v1/posts/${aPubMoment.id}`, { token: tokA, body: { visibility: 'private', title: '转私密' } });
   assert.equal(patched.statusCode, 200);
   assert.equal(patched.json().post.visibility, 'private');
-  // 改为 private 后游客与 B 立刻不可见
+  // 改为 private 后游客与 B 立刻不可见（team 帖对游客同样不可见）
   expectIds(await call('GET', '/api/v1/posts'), [bPubNote.id, aPubOtherPoint.id]);
+  // team 切换验证：public -> team 后游客仍不可见、成员可见
+  assert.equal((await call('PATCH', `/api/v1/posts/${aPubMoment.id}`, { token: tokA, body: { visibility: 'team' } })).statusCode, 200);
+  assert.equal((await call('GET', `/api/v1/posts/${aPubMoment.id}`)).statusCode, 404);
+  assert.equal((await call('GET', `/api/v1/posts/${aPubMoment.id}`, { token: tokB })).statusCode, 200);
   // 校验合并后契约：moment body 不能为空；note 有标题时可清空 body
   assert.equal((await call('PATCH', `/api/v1/posts/${aPubMoment.id}`, { token: tokA, body: { body: '' } })).statusCode, 400);
   assert.equal((await call('PATCH', `/api/v1/posts/${bPubNote.id}`, { token: tokB, body: { body: '' } })).statusCode, 200);

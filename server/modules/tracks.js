@@ -11,7 +11,8 @@ import { existsSync } from 'node:fs';
 import { requireUser } from '../plugins/auth.js';
 import { decodeChunkBody, PTC1_HEADER_BYTES, PTC1_POINT_STRIDE } from '../../src/domain/track/chunk-codec.js';
 import { TRACK_ACTIVITIES, TRACK_SOURCES } from '../../src/domain/track/model.js';
-import { storeTrackBlobFile, readTrackBlobFile, absTrackBlobPath, reclaimUnreferencedTrackBlobs, trackRelPathForSha } from './track-store.js';
+import { storeTrackBlobFile, readTrackBlobFile, absTrackBlobPath, trackRelPathForSha } from './track-store.js';
+import { createBlobStore } from '../storage/blob-store.js';
 
 export const TRACK_LIMITS = Object.freeze({
   maxChunksPerUpload: 50,
@@ -104,11 +105,12 @@ function decodeAndInspectChunk(item) {
   return { valid: { seq, pointCount: decoded.pointCount, startMs, endMs, sha256, buf, blobPath: trackRelPathForSha(sha256) } };
 }
 
-/** 清理到期软删墓碑：物理删除会话行（级联删 chunk 元数据与 import_keys）并回收全局无引用磁盘块；返回统计供测试与维护核对 */
-export function purgeExpiredTrackTombstones({ db, tx, trackDir, nowMs = Date.now(), retentionMs = TRACK_LIMITS.tombstoneRetentionMs, limit = TRACK_LIMITS.purgeBatchLimit }) {
+/** 清理到期软删墓碑：物理删除会话行（级联删 chunk 元数据与 import_keys）并将候选 blob 标记进 blob_gc（磁盘文件由 BlobStore 满 24h 宽限期回收） */
+export function purgeExpiredTrackTombstones({ db, tx, trackDir, blobStore = null, nowMs = Date.now(), retentionMs = TRACK_LIMITS.tombstoneRetentionMs, limit = TRACK_LIMITS.purgeBatchLimit }) {
+  const bs = blobStore || createBlobStore({ db, trackDir });
   const expired = db.prepare('SELECT owner_id, id FROM track_sessions WHERE deleted_at IS NOT NULL AND deleted_at + ? <= ? ORDER BY deleted_at ASC LIMIT ?')
     .all(retentionMs, nowMs, limit);
-  if (!expired.length) return { purgedCount: 0, removedFileCount: 0 };
+  if (!expired.length) return { purgedCount: 0, releasedBlobCount: 0, removedFileCount: 0 };
 
   const blobPaths = new Set();
   tx(() => {
@@ -117,19 +119,19 @@ export function purgeExpiredTrackTombstones({ db, tx, trackDir, nowMs = Date.now
       db.prepare('DELETE FROM track_import_keys WHERE owner_id = ? AND session_id = ?').run(r.owner_id, r.id);
       db.prepare('DELETE FROM track_sessions WHERE owner_id = ? AND id = ? AND deleted_at IS NOT NULL').run(r.owner_id, r.id);
     }
+    if (blobPaths.size) bs.release([...blobPaths]); // 纯 SQL 标记，安全放进同一事务
   });
-  const removedFileCount = reclaimUnreferencedTrackBlobs(db, trackDir, [...blobPaths]);
-  return { purgedCount: expired.length, removedFileCount };
+  return { purgedCount: expired.length, releasedBlobCount: blobPaths.size, removedFileCount: 0 };
 }
 
-export function registerTrackRoutes(app, { db, tx, trackDir, retentionMs = TRACK_LIMITS.tombstoneRetentionMs }) {
+export function registerTrackRoutes(app, { db, tx, trackDir, blobStore, retentionMs = TRACK_LIMITS.tombstoneRetentionMs }) {
   const getOwnSession = (ownerId, id) => db.prepare('SELECT *, (SELECT COUNT(*) FROM track_chunks c WHERE c.owner_id = s.owner_id AND c.session_id = s.id) AS chunk_count FROM track_sessions s WHERE s.owner_id = ? AND s.id = ?').get(ownerId, id);
   const readExistingKey = (ownerId, fp) => db.prepare('SELECT session_id FROM track_import_keys WHERE owner_id = ? AND fingerprint_sha256 = ?').get(ownerId, fp);
 
   // 1) 会话元数据列表（默认不含软删墓碑；首次/分页前顺带做一次有界墓碑过期清理）
   app.get('/api/v1/me/tracks', async (req, reply) => {
     if (!requireUser(req, reply)) return;
-    try { purgeExpiredTrackTombstones({ db, tx, trackDir, retentionMs, limit: TRACK_LIMITS.purgeBatchLimit }); } catch { /* 清理失败不影响读取 */ }
+    try { purgeExpiredTrackTombstones({ db, tx, trackDir, blobStore, retentionMs, limit: TRACK_LIMITS.purgeBatchLimit }); } catch { /* 清理失败不影响读取 */ }
     const includeDeleted = req.query?.includeDeleted === '1';
     const limit = Math.max(1, Math.min(500, Math.trunc(Number(req.query?.limit) || 100)));
     const offset = Math.max(0, Math.trunc(Number(req.query?.offset) || 0));
@@ -222,6 +224,7 @@ export function registerTrackRoutes(app, { db, tx, trackDir, retentionMs = TRACK
           if (row.blob_sha256 === v.sha256 && row.point_count === v.pointCount) {
             results[idx] = { seq: v.seq, status: 'already-stored', blobSha256: v.sha256, pointCount: v.pointCount };
             alreadyStored++;
+            if (blobStore) blobStore.retain([v.blobPath]); // 重新确认引用：取消任何待回收标记
             // 自愈：行存在但磁盘文件缺失（如上次提交后崩溃或磁盘被清理），借重传机会补写
             const abs = absTrackBlobPath(trackDir, v.blobPath);
             if (!seenFiles.has(v.blobPath) && (!abs || !existsSync(abs))) { seenFiles.add(v.blobPath); toWriteFiles.push(v); }
@@ -233,6 +236,7 @@ export function registerTrackRoutes(app, { db, tx, trackDir, retentionMs = TRACK
         }
         db.prepare(`INSERT INTO track_chunks(owner_id, session_id, seq, start_ms, end_ms, point_count, blob_sha256, blob_path, compressed_bytes, created_at_ms) VALUES(?,?,?,?,?,?,?,?,?,?)`)
           .run(ownerId, sid, v.seq, v.startMs, v.endMs, v.pointCount, v.sha256, v.blobPath, v.buf.length, now);
+        if (blobStore) blobStore.retain([v.blobPath]); // 新引用同事务清除 blob_gc 标记
         results[idx] = { seq: v.seq, status: 'stored', blobSha256: v.sha256, pointCount: v.pointCount };
         stored++;
         if (!seenFiles.has(v.blobPath)) { seenFiles.add(v.blobPath); toWriteFiles.push(v); }
@@ -344,10 +348,10 @@ export function registerTrackRoutes(app, { db, tx, trackDir, retentionMs = TRACK
       db.prepare('DELETE FROM track_import_keys WHERE owner_id = ? AND session_id = ?').run(ownerId, sid);
       const info = db.prepare('DELETE FROM track_sessions WHERE owner_id = ? AND id = ?').run(ownerId, sid);
       if (!info.changes) return null;
+      if (blobStore && rows.length) blobStore.release(rows); // 标记进 blob_gc，磁盘文件满 24h 宽限期后回收
       return rows;
     });
     if (!blobPaths) return reply.code(404).send({ error: '轨迹不存在' });
-    const removedFiles = reclaimUnreferencedTrackBlobs(db, trackDir, blobPaths);
-    return { ok: true, removedBlobFiles: removedFiles };
+    return { ok: true, releasedBlobCount: blobPaths.length };
   });
 }

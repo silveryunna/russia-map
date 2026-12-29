@@ -142,11 +142,12 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
             <option value="note">旅行笔记（支持 Markdown）</option>
           </select>
           <select id="ps-vis" style="flex:1;min-width:190px">
-            <option value="public">公开（任何人含游客可看）</option>
-            <option value="private">私人（仅我自己可看）</option>
+            <option value="private" selected>仅自己可见（默认 · 连管理员也不读正文）</option>
+            <option value="team">团队可见（仅登录成员可读）</option>
+            <option value="public">公开（任何人含游客可看，需显式选择）</option>
           </select>
         </div>
-        <div class="fr-note" id="ps-vis-hint" style="margin-top:4px">公开后任何人（含未登录游客）都能看到这条内容。</div>
+        <div class="fr-note" id="ps-vis-hint" style="margin-top:4px">私人内容只有你自己能读到——即使管理员也看不到正文。</div>
         <input id="ps-point" list="ps-dl" placeholder="关联点位（可选，输入名称选择，如 红场）" value="${esc(pointFilterObj ? pointFilterObj.name : '')}" autocomplete="off">
         <datalist id="ps-dl">${points.filter((p) => !p.pending).map((p) => `<option value="${esc(p.name)}">${esc(p.city)}</option>`).join('')}</datalist>
         <input id="ps-title" maxlength="120" placeholder="标题（笔记建议填，心得可留空）">
@@ -204,7 +205,9 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
     const syncHint = () => {
       hint.textContent = visSel.value === 'public'
         ? '公开后任何人（含未登录游客）都能看到这条内容。'
-        : '私人内容只有你自己能读到——即使管理员也看不到正文。';
+        : visSel.value === 'team'
+          ? '团队可见：仅登录的小团队成员可读，游客与外部公开页看不到。'
+          : '私人内容只有你自己能读到——即使管理员也看不到正文。';
     };
     visSel.onchange = syncHint;
     syncHint();
@@ -271,7 +274,7 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
     const cards = posts.map((p) => {
       const isOwner = !!me && p.ownerId === me.id;
       const canDelete = isOwner || (me && me.role === 'admin');
-      const visBadge = p.visibility === 'private' ? '[私人]' : '[公开]';
+      const visBadge = p.visibility === 'private' ? '[仅自己]' : (p.visibility === 'team' ? '[团队可见]' : '[公开]');
       const pointName = p.pointId ? (pointById.get(p.pointId)?.name || p.pointId) : '';
       const bodyHtml = p.kind === 'note'
         ? `<div class="fr-post-md">${renderMarkdown(p.body || '')}</div>`
@@ -290,8 +293,14 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
               ${pointName ? `<button class="pl-btn small" data-pt="${esc(p.pointId)}">${esc(pointName)}</button>` : ''}
             </div>` : ''}
           ${(isOwner || canDelete) ? `
-            <div style="display:flex;gap:8px;margin-top:8px">
-              ${isOwner ? `<button class="pl-btn small" data-tv="${esc(p.id)}" data-next="${p.visibility === 'public' ? 'private' : 'public'}">${p.visibility === 'public' ? '转为私人' : '转为公开'}</button>` : ''}
+            <div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap">
+              ${isOwner ? `<label class="fr-note" style="display:flex;gap:4px;align-items:center">可见范围
+                <select data-vis-id="${esc(p.id)}" style="min-height:32px;padding:2px 6px">
+                  <option value="private" ${p.visibility === 'private' ? 'selected' : ''}>仅自己可见</option>
+                  <option value="team" ${p.visibility === 'team' ? 'selected' : ''}>团队可见（登录成员）</option>
+                  <option value="public" ${p.visibility === 'public' ? 'selected' : ''}>公开（任何人含游客）</option>
+                </select>
+              </label>` : ''}
               ${canDelete ? `<button class="pl-btn small danger" data-dp="${esc(p.id)}">删除</button>` : ''}
             </div>` : ''}
         </div>`;
@@ -308,14 +317,18 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
     list.querySelectorAll('[data-pt]').forEach((b) => {
       b.onclick = async () => { pointFilter = b.dataset.pt; await loadPosts(true).catch(() => {}); render(); };
     });
-    list.querySelectorAll('[data-tv]').forEach((b) => {
-      b.onclick = async () => {
+    list.querySelectorAll('[data-vis-id]').forEach((sel) => {
+      sel.onchange = async () => {
+        sel.disabled = true;
         try {
-          await postsApi.updatePost(b.dataset.tv, { visibility: b.dataset.next });
+          await postsApi.updatePost(sel.dataset.visId, { visibility: sel.value });
           await loadPosts(true);
           renderList();
-          toast('可见性已更新');
-        } catch (e) { toast('修改失败：' + e.message); }
+          toast(sel.value === 'public' ? '已设为互联网公开（任何人可看）' : (sel.value === 'team' ? '已设为团队可见' : '已设为仅自己可见'));
+        } catch (e) {
+          toast('修改失败：' + e.message);
+          renderList();
+        }
       };
     });
     list.querySelectorAll('[data-dp]').forEach((b) => {

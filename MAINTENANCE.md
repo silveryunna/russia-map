@@ -498,6 +498,8 @@ tail -c 25 data/points.json | od -c
 
 ## 10. 协作投稿系统（friend / account / api，2025-10-10）
 
+> **【已退役 · 历史存档】** 本节描述的 `/friend.html`、`api/index.php` PHP 后端与 PHP-FPM `/api/` 反代均已下线（`api/` 目录已于 P1.1 从仓库删除）。当前后端唯一事实源为 `server/`（Node 22 + Fastify + `node:sqlite`，路由前缀 `/api/v1`），笔记/心得走 `src/client/ui/posts-section.js` + `/api/v1/posts`。本节仅供考古，严禁按本节恢复 PHP 或改服务器 php-fpm 配置。
+
 两条入口，网站首页不放链接，直接把地址发给朋友：
 
 | 页面 | 用途 | 账号 |

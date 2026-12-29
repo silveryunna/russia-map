@@ -1,8 +1,9 @@
-// 帖子（笔记 note / 实况心得 moment）：即发即见，可见性只有 public / private 两级。
+// 帖子（笔记 note / 实况心得 moment）：即发即见，可见性三态 private（默认）/ team / public。
 // 读权限硬规则（SQL 层过滤，不靠前端隐藏）：
 //   - public：任何人（含游客）可读；
+//   - team：登录团队成员可读（游客不可读，也不进免登录 /public/moments 与公开评分聚合）；
 //   - private：仅作者本人可读，**admin 也不读他人 private 正文**（不出现在 admin 的列表/详情里）。
-// 写权限：创建需登录；修改（PATCH）仅限作者本人；删除（DELETE）允许本人或 admin（admin 只有删除处置权、不读正文）。
+// 写权限：创建需登录（不传 visibility 默认 private，公开须显式指定）；修改（PATCH）仅限作者本人；删除（DELETE）允许本人或 admin（admin 只有删除处置权、不读正文）。
 import { randomUUID } from 'node:crypto';
 import { PostCreateBodySchema, PostPatchBodySchema, PublicMomentSchema } from '../../src/domain/contracts/api.js';
 import { summarizeMemberRatings } from '../../src/domain/rating-summary.js';
@@ -45,10 +46,11 @@ export function registerPostRoutes(app, { db }) {
     const where = [];
     const params = [];
     if (req.user) {
-      // 本人可见自己的全部 + 所有人的 public；admin 无额外读权限
-      where.push("(p.visibility = 'public' OR p.owner_id = ?)");
+      // 本人可见自己的全部 + 所有人的 public/team；admin 对 private 也无额外读权限
+      where.push("(p.visibility = 'public' OR p.visibility = 'team' OR p.owner_id = ?)");
       params.push(req.user.id);
     } else {
+      // 游客只见 public（team 必须登录后才可读）
       where.push("p.visibility = 'public'");
     }
 
@@ -65,7 +67,7 @@ export function registerPostRoutes(app, { db }) {
       where.push('p.kind = ?');
       params.push(q.kind);
     }
-    if (q.visibility === 'public' || q.visibility === 'private') {
+    if (q.visibility === 'public' || q.visibility === 'team' || q.visibility === 'private') {
       where.push('p.visibility = ?');
       params.push(q.visibility);
     }
@@ -84,7 +86,7 @@ export function registerPostRoutes(app, { db }) {
   app.get('/api/v1/posts/:id', async (req, reply) => {
     const row = db.prepare(`${SELECT_BASE} WHERE p.id = ?`).get(req.params.id);
     if (!row) return reply.code(404).send({ error: '帖子不存在' });
-    const canRead = row.visibility === 'public' || (req.user && req.user.id === row.owner_id);
+    const canRead = row.visibility === 'public' || (req.user && (row.visibility === 'team' || row.owner_id === req.user.id));
     if (!canRead) return reply.code(404).send({ error: '帖子不存在' }); // 对他人 private 统一 404，不泄露存在性
     return { post: toDto(row, req.user) };
   });

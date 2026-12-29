@@ -58,11 +58,11 @@ try {
   assert.equal(p1.json().results[0].status, 'applied');
   assert.equal(p1.json().results[0].revision, 1);
 
-  const seqCount1 = app.niuma.db.prepare('SELECT COUNT(*) AS c FROM change_seq').get().c;
+  const seqCount1 = app.niuma.db.prepare('SELECT COUNT(*) AS c FROM sync_ops').get().c;
   const p1replay = await call('POST', '/api/v1/sync/push', { token: tokA, body: { clientSchemaVersion: 1, mutations: [mut1] } });
   assert.equal(p1replay.json().results[0].status, 'applied');
   assert.equal(p1replay.json().results[0].revision, 1, '重放返回首次 revision，不重复加一');
-  assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM change_seq').get().c, seqCount1, '重放不写新流水');
+  assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM sync_ops').get().c, seqCount1, '重放不写新流水');
 
   // 4) baseRevision 冲突：旧 baseRevision=0 覆盖 revision=1 → conflict + serverData 保留最新
   const staleData = { ...t1, title: '旧版本试图覆盖' };
@@ -117,47 +117,20 @@ try {
   assert.equal(pull3.json().changes.length, 0);
   assert.equal(pull3.json().nextCursor, delRes.json().cursor);
 
-  // 7) 公开行程只读分享：游客/他人/admin 读 private 均 404，owner 200；改 public 后白名单剥离私人字段
-  assert.equal((await call('GET', `/api/v1/trips/${t1.id}`)).statusCode, 404); // 游客读 A/B 都未公开的 id → 404
-  // B 查询同 id 拿到的是 B 自己的那条（绝不是 A 的私密标题）
-  const bOwnGet = await call('GET', `/api/v1/trips/${t1.id}`, { token: tokB });
-  assert.equal(bOwnGet.statusCode, 200);
-  assert.equal(bOwnGet.json().trip.title, 'B自己的同 id 行程');
-  assert.equal(bOwnGet.json().owner, true);
-  // A 独有的另一条 private 行程：游客 / B / admin 全部 404，只有 A 本人 200
-  const tOnlyA = makeTrip('t_only_a_priv', 'A独有的私密行程');
-  await call('POST', '/api/v1/sync/push', { token: tokA, body: { clientSchemaVersion: 1, mutations: [{ mutationId: mid('onlya'), entity: 'trip', id: tOnlyA.id, op: 'upsert', baseRevision: 0, data: tOnlyA }] } });
-  assert.equal((await call('GET', `/api/v1/trips/${tOnlyA.id}`)).statusCode, 404);
-  assert.equal((await call('GET', `/api/v1/trips/${tOnlyA.id}`, { token: tokB })).statusCode, 404);
-  assert.equal((await call('GET', `/api/v1/trips/${tOnlyA.id}`, { token: adminTok })).statusCode, 404);
-  assert.equal((await call('GET', `/api/v1/trips/${tOnlyA.id}`, { token: tokA })).statusCode, 200);
-  assert.equal((await call('GET', `/api/v1/trips/${t1.id}`, { token: tokA })).statusCode, 200);
+  // 7) P1 起淘汰无消费者的公开行程广场与有撞 id 缺陷的裸 /trips/:id 半链接口（一律 404）；对外分享改走 SharePack 快照（P1.3）
+  for (const u of [`/api/v1/trips/${t1.id}`, '/api/v1/trips/shared']) {
+    assert.equal((await call('GET', u)).statusCode, 404, `公开/半链行程旧接口必须已下线：${u}`);
+    assert.equal((await call('GET', u, { token: tokA })).statusCode, 404);
+  }
 
-  // A 把行程公开（用正确 baseRevision=1 更新，visibility='public'）
-  const tPub = { ...t1, title: 'A的公开行程', visibility: 'public' };
-  const pubPush = await call('POST', '/api/v1/sync/push', { token: tokA, body: { clientSchemaVersion: 1, mutations: [{ mutationId: mid('pub'), entity: 'trip', id: t1.id, op: 'upsert', baseRevision: 1, data: tPub, visibility: 'public' }] } });
-  assert.equal(pubPush.json().results[0].status, 'applied');
-  assert.equal(pubPush.json().results[0].revision, 2);
+  // 7b) Trip 可见性三态支持 private/team/public（默认 private），供三态一致性与后续分享使用
+  const tTeam = makeTrip('t_team_trip', 'A的团队行程', { visibility: 'team' });
+  const teamPush = await call('POST', '/api/v1/sync/push', { token: tokA, body: { clientSchemaVersion: 1, mutations: [{ mutationId: mid('team'), entity: 'trip', id: tTeam.id, op: 'upsert', baseRevision: 0, data: tTeam, visibility: 'team' }] } });
+  assert.equal(teamPush.json().results[0].status, 'applied');
+  const teamRow = app.niuma.db.prepare('SELECT visibility FROM trips WHERE owner_id = ? AND id = ?').get(app.niuma.db.prepare('SELECT id FROM users WHERE username=?').get('synca').id, tTeam.id);
+  assert.equal(teamRow.visibility, 'team', 'trips.visibility SQL CHECK 支持 team');
 
-  const sharedList = await call('GET', '/api/v1/trips/shared');
-  assert.ok(sharedList.json().trips.some((s) => s.id === t1.id && s.placeCount === 1));
-  assert.ok(!JSON.stringify(sharedList.json()).includes('SECRET_TOP'));
-
-  const pubGet = await call('GET', `/api/v1/trips/${t1.id}`); // 游客无 token
-  assert.equal(pubGet.statusCode, 200);
-  const pubJson = pubGet.json();
-  assert.equal(pubGet.json().owner, false);
-  assert.ok(pubJson.trip.days[0].items[0].refId === 'p001');
-  const rawPubStr = JSON.stringify(pubJson);
-  assert.ok(!rawPubStr.includes('SECRET_NOTE') && !rawPubStr.includes('SECRET_TOP'), '公开详情绝不携带私人 notes');
-  assert.ok(!('origin' in pubJson.trip) && !('currency' in pubJson.trip), '公开详情剥离 origin/currency');
-
-  // 已软删的行程公开读取也 404
-  const delTrip = await call('POST', '/api/v1/sync/push', { token: tokA, body: { clientSchemaVersion: 1, mutations: [{ mutationId: mid('dtrip'), entity: 'trip', id: t1.id, op: 'delete', baseRevision: 2 }] } });
-  assert.equal(delTrip.json().results[0].status, 'applied');
-  assert.equal((await call('GET', `/api/v1/trips/${t1.id}`)).statusCode, 404);
-
-  console.log('服务端同步协议与公开行程白名单集成测试通过');
+  console.log('服务端同步协议与公开行程旧接口退役集成测试通过');
 } finally {
   await app.close();
 }

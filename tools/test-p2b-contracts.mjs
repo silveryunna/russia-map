@@ -21,10 +21,12 @@ for (const gone of [
   'src/admin.html', 'src/pages/admin.js', 'src/pages/admin.css', 'src/friend.html', 'src/pages/friend.js',
   'src/pages/notes2.js', 'content/notes/index.json', 'content/notes/example.md', 'data/field.json', 'photos/index.json',
   'tools/publish-content.mjs', 'tools/api-smoke.mjs',
+  'api/index.php', 'server/modules/trips.js',
 ]) {
   assert(!existsSync(resolve(root, gone)), `退役文件仍存在：${gone}`);
 }
 assert(!existsSync(resolve(root, 'content/notes')), 'content/notes 静态笔记目录已删除');
+assert(!existsSync(resolve(root, 'api')), '仓库旧 api/ PHP 目录已正式删除（后端单轨为 server/ Node API）');
 
 // 3) PWA 安装项：manifest id/lang/maskable + 8 页 viewport-fit=cover 与 apple-touch-icon
 const manifest = JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8'));

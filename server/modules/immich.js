@@ -369,6 +369,7 @@ export function registerImmichRoutes(app, { ctx }) {
           tFile.relPath, fFile.relPath, fFile.size, meta.width, meta.height,
           meta.takenAtMs, meta.lat, meta.lon, String(meta.originalFileName || '').slice(0, 120), nowMs,
         );
+        if (ctx.blobStore) ctx.blobStore.retain([tFile.relPath, fFile.relPath]);
         imported++;
         if (!firstMediaId) firstMediaId = id;
       } catch (e) {

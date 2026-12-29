@@ -268,17 +268,33 @@ try {
   assert.equal(sFake.verify('m1', 'thumb', q.get('exp'), q.get('sig')), false, '超过 30 分钟签名自然过期');
   assert.equal(absMediaPath(mediaDir, '../../etc/passwd'), null, '路径穿越字符串被严格正则拒绝');
 
-  // 引用计数：跨相册共享文件，删一个相册不删共享文件，删完最后一个引用才删盘
+  // BlobStore 标记-清除 + 24h 宽限期：跨相册共享保护、宽限期内不物理删、重新引用取消标记、宽限后/强制 sweep 才删盘
   const fullRel = app.niuma.db.prepare('SELECT full_path FROM media WHERE id = ?').get(m1.id).full_path;
   assert.equal(existsSync(absMediaPath(mediaDir, fullRel)), true);
-  // 先把私密相册里的同 sha 删除再验证：删除公开相册（含 m1）→ 私密相册仍引用 thumb/full 的一部分
   const privFull = app.niuma.db.prepare("SELECT full_path FROM media WHERE album_id = ? AND full_path = ?").get(privAlb.id, fullRel);
   assert.ok(privFull, '两个相册确实共享同一 sha 文件路径');
   await call('DELETE', `/api/v1/albums/${pubAlb.id}`, { token: tokA });
-  assert.equal(existsSync(absMediaPath(mediaDir, fullRel)), true, '另一相册仍引用该文件时绝不误删磁盘');
+  app.niuma.blobStore.sweep({ force: true });
+  assert.equal(existsSync(absMediaPath(mediaDir, fullRel)), true, '另一相册仍引用该文件时即使 sweep 也绝不误删磁盘');
   await call('DELETE', `/api/v1/albums/${privAlb.id}`, { token: tokA });
-  assert.equal(existsSync(absMediaPath(mediaDir, fullRel)), false, '最后一个引用删除后磁盘文件回收');
-  assert.equal((await call('DELETE', `/api/v1/albums/${privAlb.id}`, { token: tokA })).statusCode, 404);
+  assert.equal(existsSync(absMediaPath(mediaDir, fullRel)), true, '24h 宽限期内即使最后一个引用删除也不立即删盘文件');
+  assert.ok(app.niuma.blobStore.pendingCount() >= 1, '无引用候选已登记进 blob_gc');
+  // 宽限期内重新上传同内容图片（真实业务 retain 路径）→ 取消 GC 标记且引用恢复
+  const rescueAlb = (await call('POST', '/api/v1/albums', { token: tokA, body: { title: '宽限期复用相册' } })).json().album;
+  const reUp = await call('POST', `/api/v1/albums/${rescueAlb.id}/photos`, {
+    token: tokA,
+    ...(() => { const m = buildMultipart({}, { full: { filename: 'f.jpg', buf: full1 } }); return { body: m.body, headers: { 'content-type': m.contentType } }; })(),
+  });
+  assert.equal(reUp.statusCode, 201);
+  assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM blob_gc WHERE rel_path = ?').get(fullRel).c, 0, '重新引用后 blob_gc 待回收标记已清除');
+  app.niuma.blobStore.sweep({ force: true });
+  assert.equal(existsSync(absMediaPath(mediaDir, fullRel)), true, '宽限期内重新引用的共享文件继续存活');
+  // 最后删除 rescueAlb → 物理回收无引用文件
+  await call('DELETE', `/api/v1/albums/${rescueAlb.id}`, { token: tokA });
+  assert.equal(existsSync(absMediaPath(mediaDir, fullRel)), true, '再次删除后仍受宽限期保护');
+  app.niuma.blobStore.sweep({ force: true });
+  assert.equal(existsSync(absMediaPath(mediaDir, fullRel)), false, 'sweep 后无引用文件物理回收');
+  assert.equal((await call('DELETE', `/api/v1/albums/${rescueAlb.id}`, { token: tokA })).statusCode, 404);
 
   // 4) 管理员工具：手动备份（VACUUM INTO）与目录导入白名单
   assert.equal((await call('POST', '/api/v1/admin/backup', { token: tokA })).statusCode, 403, '普通成员不能触发全库备份');
@@ -437,7 +453,9 @@ try {
     assert.equal(existsSync(absMediaPath(mediaDir, relTmp)), true, '上传后磁盘文件存在');
     const tmpUid = app.niuma.db.prepare("SELECT id FROM users WHERE username = 'tmpalbuser'").get().id;
     assert.equal((await call('DELETE', `/api/v1/users/${tmpUid}`, { token: adminTok })).statusCode, 200);
-    assert.equal(existsSync(absMediaPath(mediaDir, relTmp)), false, '删除用户后其独占照片磁盘文件也被回收');
+    assert.equal(existsSync(absMediaPath(mediaDir, relTmp)), true, '删号后照片文件仍受 BlobStore 24h 宽限期保护');
+    app.niuma.blobStore.sweep({ force: true });
+    assert.equal(existsSync(absMediaPath(mediaDir, relTmp)), false, 'BlobStore GC 后用户独占的无引用照片文件被物理回收');
   }
 
   console.log('\n相册上传/签名 URL/GPS 剥离/引用清理/手动备份/目录白名单/Immich 断网缓存 与删用户磁盘回收全部通过');

@@ -2,7 +2,7 @@
 // - 仅接受首尾魔数合法的 JPEG（FF D8 FF ... FF D9），文件大小上限校验；
 // - 内容寻址存储 sha/<前2位>/<sha256>.jpg：同 sha256 跨相册只存一份（天然去重），临时文件写完原子 rename；
 // - 相对路径只由 sha256 生成且读取/删除前再次过严格正则，绝不使用客户端文件名拼路径（零路径穿越面）；
-// - 删除记录后先查引用计数（thumb_path 或 full_path 引用数为 0 才删磁盘文件，防共享去重文件误删）。
+// - 生命周期回收统一由 server/storage/blob-store.js（BlobStore 标记-清除 + 24h 宽限期）负责，本文件不再做引用删除。
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
@@ -52,17 +52,3 @@ export function absMediaPath(mediaDir, relPath) {
   return abs.startsWith(base + sep) ? abs : null;
 }
 
-export function unlinkIfUnreferenced(db, mediaDir, relPaths = []) {
-  const uniq = [...new Set(relPaths.filter((r) => typeof r === 'string' && REL_PATH_RE.test(r)))];
-  let removed = 0;
-  for (const rel of uniq) {
-    const c = Number(db.prepare('SELECT COUNT(*) AS c FROM media WHERE thumb_path = ? OR full_path = ?').get(rel, rel).c || 0);
-    if (c === 0) {
-      const abs = absMediaPath(mediaDir, rel);
-      if (abs && existsSync(abs)) {
-        try { unlinkSync(abs); removed += 1; } catch { /* 文件被占用等下次清理 */ }
-      }
-    }
-  }
-  return removed;
-}

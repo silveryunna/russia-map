@@ -20,6 +20,8 @@ export const MANIFEST = [
   { cmd: ["tools/test-server-albums.mjs"] },
   { cmd: ["tools/test-p2b-contracts.mjs"] },
   { cmd: ["tools/test-server-sync.mjs"] },
+  { cmd: ["tools/test-server-sync-v2.mjs"] },
+  { cmd: ["tools/test-blob-store.mjs"] },
   { cmd: ["tools/test-server-taxonomy.mjs"] },
   { cmd: ["tools/test-server-tracks.mjs"] },
   { cmd: ["tools/test-track-cloud-sync.mjs"] },

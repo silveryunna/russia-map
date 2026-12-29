@@ -359,8 +359,9 @@ try {
     const rMine = await e1.resolveConflict(confItem.id, 'mine');
     assert.equal(rMine.ok, true);
     assert.equal(e1.getStatus().conflictCount, 0);
-    const tServerNow = await app.inject({ method: 'GET', url: '/api/v1/trips/t_conf', headers: { authorization: `Bearer ${u.token}` } });
-    assert.equal(tServerNow.json().trip.title, 'D1我的标题', '保留我的生效到服务端');
+    const pullNow = await app.inject({ method: 'GET', url: '/api/v1/sync/v2/pull?cursor=0&limit=500', headers: { authorization: `Bearer ${u.token}` } });
+    const tServerRow = pullNow.json().changes.find((c) => c.entity === 'trip' && c.id === 't_conf');
+    assert.equal(tServerRow && tServerRow.data && tServerRow.data.title, 'D1我的标题', '保留我的生效到服务端（经统一同步流水可拉到）');
 
     // 再制造一次冲突测「保留服务端」：设备 2 先拉齐再改标题推上去
     await e2.syncNow();

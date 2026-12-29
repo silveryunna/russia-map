@@ -1,0 +1,133 @@
+// SyncCore EntityAdapter 注册表（服务端单一实体映射真相源）
+// 规则：
+//  - table / columnNames 全部来自本文件的硬编码白名单，SQL 语句在 createSyncCore 启动时一次性预编译，绝不拼接任何用户输入；
+//  - 实体类型是否在白名单内由应用层 registry.get(entityType) 判定，不在 SQL 层做 CHECK 枚举；
+//  - baseRevision 型实体（trip/visit/leg）走乐观锁；mergeData 型实体（供后续 prefs/taxonomy 注册）走 fieldMerge 合并，天然不互踩；
+//  - P1.1 先注册 trip / visit / leg（Leg 补上 D1 通行先验跨设备同步），后续实体按同接口注册进同一注册表，严禁另开同步通道。
+
+import { validateTrip, validateVisit, validateTransitLeg, TRIP_VISIBILITIES } from '../../src/domain/trip/schema.js';
+
+function parseRowJson(row) {
+  try { return JSON.parse(row.data_json) || {}; } catch { return {}; }
+}
+
+function baseDto(row) {
+  const out = { ...parseRowJson(row), serverRevision: row.revision };
+  if (row.deleted_at) out.deletedAt = row.deleted_at;
+  else delete out.deletedAt;
+  return out;
+}
+
+function cleanCommon(data) {
+  const clean = { ...data };
+  delete clean.serverRevision;
+  delete clean.deletedAt;
+  return clean;
+}
+
+function checkEnvelope(data, id, maxBytes) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'data 必须是对象';
+  if (data.id !== id) return 'data.id 必须与变更 id 一致';
+  if (JSON.stringify(data).length > maxBytes) return '实体数据过大';
+  return '';
+}
+
+function domainErrorMessage(v) {
+  return v.ok ? '' : (v.errors?.[0]?.message || '实体未通过领域校验');
+}
+
+export function createBaseRevisionAdapters() {
+  return [
+    {
+      entityType: 'trip',
+      table: 'trips',
+      maxBytes: 400_000,
+      columnNames: ['visibility'],
+      validate(data, id) {
+        const env = checkEnvelope(data, id, this.maxBytes);
+        if (env) return env;
+        return domainErrorMessage(validateTrip(data));
+      },
+      cleanData(data, { visibility, existingRow }) {
+        const rawVis = visibility || data.visibility || (existingRow ? existingRow.visibility : 'private');
+        const vis = TRIP_VISIBILITIES.includes(rawVis) ? rawVis : 'private';
+        return { ...cleanCommon(data), visibility: vis };
+      },
+      columnValues(_clean, ctx) {
+        return [ctx.visibilityResolved];
+      },
+      resolveContext(clean) {
+        return { visibilityResolved: clean.visibility };
+      },
+      toDto(row) {
+        return { ...baseDto(row), visibility: row.visibility };
+      },
+    },
+    {
+      entityType: 'visit',
+      table: 'visits',
+      maxBytes: 100_000,
+      columnNames: ['place_id', 'trip_id'],
+      validate(data, id) {
+        const env = checkEnvelope(data, id, this.maxBytes);
+        if (env) return env;
+        return domainErrorMessage(validateVisit(data));
+      },
+      cleanData(data) {
+        return cleanCommon(data);
+      },
+      columnValues(clean) {
+        return [String(clean.placeId || ''), clean.tripId || null];
+      },
+      resolveContext() {
+        return {};
+      },
+      toDto(row) {
+        return baseDto(row);
+      },
+    },
+    {
+      entityType: 'leg',
+      table: 'transit_legs',
+      maxBytes: 32_000,
+      columnNames: ['trip_id', 'day_id', 'mode', 'actual_minutes'],
+      validate(data, id) {
+        const env = checkEnvelope(data, id, this.maxBytes);
+        if (env) return env;
+        return domainErrorMessage(validateTransitLeg(data));
+      },
+      cleanData(data) {
+        return cleanCommon(data);
+      },
+      columnValues(clean) {
+        return [
+          String(clean.tripId || ''),
+          String(clean.dayId || ''),
+          String(clean.mode || 'other'),
+          Number.isInteger(clean.actualMinutes) ? clean.actualMinutes : null,
+        ];
+      },
+      resolveContext() {
+        return {};
+      },
+      toDto(row) {
+        return baseDto(row);
+      },
+    },
+  ];
+}
+
+export function createEntityRegistry(adapters) {
+  const map = new Map();
+  for (const a of adapters || []) {
+    if (!a || !a.entityType || !a.table) throw new Error('非法 EntityAdapter 定义');
+    if (map.has(a.entityType)) throw new Error(`EntityAdapter 重复注册：${a.entityType}`);
+    map.set(a.entityType, a);
+  }
+  return {
+    get: (entityType) => map.get(entityType) || null,
+    has: (entityType) => map.has(entityType),
+    list: () => [...map.values()],
+    types: () => [...map.keys()],
+  };
+}

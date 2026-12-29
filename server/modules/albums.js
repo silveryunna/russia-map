@@ -6,19 +6,19 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { existsSync, statSync, createReadStream } from 'node:fs';
 import { z } from 'zod';
-import { VisibilitySchema } from '../../src/domain/contracts/api.js';
+import { AlbumVisibilitySchema } from '../../src/domain/contracts/api.js';
 import { requireUser } from '../plugins/auth.js';
 import { parseZod } from './auth.js';
-import { storeJpegFile, absMediaPath, unlinkIfUnreferenced, isJpegBuffer } from './media-store.js';
+import { storeJpegFile, absMediaPath, isJpegBuffer } from './media-store.js';
 
 const AlbumCreateSchema = z.object({
   id: z.string().uuid().optional(),
   title: z.string().trim().min(1, '相册标题不能为空').max(80, '相册标题最长 80 字'),
-  visibility: VisibilitySchema.optional().default('private'),
+  visibility: AlbumVisibilitySchema.optional().default('private'),
 });
 const AlbumPatchSchema = z.object({
   title: z.string().trim().min(1).max(80).optional(),
-  visibility: VisibilitySchema.optional(),
+  visibility: AlbumVisibilitySchema.optional(),
   coverMediaId: z.string().max(80).nullable().optional(),
 });
 
@@ -65,7 +65,7 @@ export function mediaDto(m, viewer, signer) {
   };
 }
 
-export function registerAlbumRoutes(app, { db, mediaDir, signer, immichCtx }) {
+export function registerAlbumRoutes(app, { db, tx, mediaDir, signer, immichCtx, blobStore }) {
   const getAlbumRow = (id) => db.prepare(`
     SELECT a.*, u.display AS author_display, u.username AS author_username
     FROM albums a JOIN users u ON u.id = a.owner_id WHERE a.id = ?
@@ -150,11 +150,14 @@ export function registerAlbumRoutes(app, { db, mediaDir, signer, immichCtx }) {
     if (!requireUser(req, reply)) return;
     const a = db.prepare('SELECT id FROM albums WHERE id = ? AND owner_id = ?').get(req.params.id, req.user.id);
     if (!a) return reply.code(404).send({ error: '相册不存在或无权限' });
-    const paths = db.prepare('SELECT thumb_path, full_path FROM media WHERE album_id = ?').all(a.id)
-      .flatMap((r) => [r.thumb_path, r.full_path]);
-    db.prepare('DELETE FROM albums WHERE id = ?').run(a.id);
-    const removed = unlinkIfUnreferenced(db, mediaDir, paths);
-    return { ok: true, removedFiles: removed };
+    const paths = tx(() => {
+      const rels = db.prepare('SELECT thumb_path, full_path FROM media WHERE album_id = ?').all(a.id)
+        .flatMap((r) => [r.thumb_path, r.full_path]);
+      db.prepare('DELETE FROM albums WHERE id = ?').run(a.id);
+      if (blobStore) blobStore.release(rels);
+      return rels;
+    });
+    return { ok: true, releasedCount: paths.length };
   });
 
   // 单张照片上传（同一 multipart 携带 thumb 与 full 两个文件 + 字段；sha256 去重与客户端幂等键）
@@ -235,6 +238,7 @@ export function registerAlbumRoutes(app, { db, mediaDir, signer, immichCtx }) {
       id, album.id, req.user.id, 'upload', '', fFile.sha256, tFile.relPath, fFile.relPath,
       fFile.size, width, height, takenAtMs, lat, lon, showGps, vis, note, now,
     );
+    if (blobStore) blobStore.retain([tFile.relPath, fFile.relPath]); // 新引用取消任何待回收标记
     db.prepare('UPDATE albums SET cover_media_id = COALESCE(cover_media_id, ?), updated_at_ms = ? WHERE id = ?').run(id, now, album.id);
 
     const row = db.prepare('SELECT * FROM media WHERE id = ?').get(id);
@@ -282,15 +286,17 @@ export function registerAlbumRoutes(app, { db, mediaDir, signer, immichCtx }) {
     const m = db.prepare('SELECT * FROM media WHERE id = ? AND owner_id = ?').get(req.params.id, req.user.id);
     if (!m) return reply.code(404).send({ error: '照片不存在或无权限' });
     const paths = [m.thumb_path, m.full_path];
-    db.prepare('DELETE FROM media WHERE id = ?').run(m.id);
-    const a = db.prepare('SELECT cover_media_id FROM albums WHERE id = ?').get(m.album_id);
-    if (a && a.cover_media_id === m.id) {
-      const next = db.prepare('SELECT id FROM media WHERE album_id = ? LIMIT 1').get(m.album_id);
-      db.prepare('UPDATE albums SET cover_media_id = ? WHERE id = ?').run(next ? next.id : null, m.album_id);
-    }
-    unlinkIfUnreferenced(db, mediaDir, paths);
-    touchAlbum(m.album_id);
-    return { ok: true };
+    tx(() => {
+      db.prepare('DELETE FROM media WHERE id = ?').run(m.id);
+      const a = db.prepare('SELECT cover_media_id FROM albums WHERE id = ?').get(m.album_id);
+      if (a && a.cover_media_id === m.id) {
+        const next = db.prepare('SELECT id FROM media WHERE album_id = ? LIMIT 1').get(m.album_id);
+        db.prepare('UPDATE albums SET cover_media_id = ? WHERE id = ?').run(next ? next.id : null, m.album_id);
+      }
+      if (blobStore) blobStore.release(paths); // 纯 SQL 登记，满 24h 宽限期才物理回收
+      touchAlbum(m.album_id);
+    });
+    return { ok: true, releasedCount: paths.length };
   });
 
   // 签名 URL 读取图片（无需登录头：签名即凭证，30 分钟过期；私有图 no-store 防浏览器共享缓存泄露）
@@ -310,6 +316,7 @@ export function registerAlbumRoutes(app, { db, mediaDir, signer, immichCtx }) {
         if (isJpegBuffer(r.buf)) {
           const f = storeJpegFile({ mediaDir, buf: r.buf, maxBytes: 12 * 1024 * 1024 });
           db.prepare('UPDATE media SET full_path = ? WHERE id = ?').run(f.relPath, m.id);
+          if (blobStore) blobStore.retain([f.relPath]);
           rel = f.relPath;
         }
       } catch { /* NAS 断开：回退 thumb_path */ }

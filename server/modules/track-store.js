@@ -1,7 +1,7 @@
-// 轨迹压缩块安全落盘（沿用 media-store 内容寻址与引用计数模式，并加私有 0o600 权限）：
+// 轨迹压缩块安全落盘（内容寻址 + 私有 0o600 权限）：
 // - 相对路径只由严格 sha256 生成 `sha/<前2位>/<sha256>.gz`，读写删前都过正则与 resolve 前缀检查，零路径穿越面；
 // - 临时文件写完原子 rename；同内容跨会话/跨用户只存一份物理文件；
-// - 物理删除前先查全局 track_chunks.blob_path 引用计数（跨 owner 也算引用），为 0 才删磁盘文件。
+// - 生命周期回收统一由 BlobStore（标记-清除 + 24h 宽限期 + 实时引用复查）负责，本文件不再手写引用删除。
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, renameSync, statSync, unlinkSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
@@ -54,19 +54,3 @@ export function readTrackBlobFile({ trackDir, relPath, maxBytes = 2 * 1024 * 102
   } catch { return null; }
 }
 
-export function reclaimUnreferencedTrackBlobs(db, trackDir, relPaths = []) {
-  if (!trackDir) return 0;
-  const uniq = [...new Set((relPaths || []).filter((r) => typeof r === 'string' && REL_PATH_RE.test(r)))];
-  const countStmt = db.prepare('SELECT COUNT(*) AS c FROM track_chunks WHERE blob_path = ?');
-  let removed = 0;
-  for (const rel of uniq) {
-    const c = Number(countStmt.get(rel).c || 0);
-    if (c === 0) {
-      const abs = absTrackBlobPath(trackDir, rel);
-      if (abs && existsSync(abs)) {
-        try { unlinkSync(abs); removed += 1; } catch { /* 文件占用时留给下次清理 */ }
-      }
-    }
-  }
-  return removed;
-}

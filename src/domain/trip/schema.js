@@ -25,6 +25,8 @@ export const CONFIRM_STATUS = ['ok', 'needs_confirm'];
 export const VISIT_SOURCES = ['manual', 'legacy-checkin', 'plan'];
 export const VISIT_STATUS = ['visited', 'skipped'];
 export const DAY_TRANSPORT_MODES = ['transit', 'taxi'];
+// 内容可见性三态（与 contracts/api.js VisibilitySchema 对齐）：private 默认 / team 团队 / public 公开
+export const TRIP_VISIBILITIES = ['private', 'team', 'public'];
 // M1：行中执行的事实记录
 export const CHANGE_KINDS = ['generate', 'edit', 'reorder', 'move', 'resize', 'trim', 'repair', 'replace', 'complete', 'skip', 'arrive', 'undo', 'import', 'note'];
 export const LEG_MODES = ['walk', 'transit', 'taxi', 'other'];
@@ -99,7 +101,7 @@ export function createTrip(input = {}, idFn = defaultId, now = Date.now()) {
     dateMode,
     homeTimeZone: typeof input.homeTimeZone === 'string' ? input.homeTimeZone : '',
     currency: typeof input.currency === 'string' && input.currency ? input.currency : 'RUB',
-    visibility: input.visibility === 'public' ? 'public' : 'private',
+    visibility: TRIP_VISIBILITIES.includes(input.visibility) ? input.visibility : 'private',
     ...(Number.isInteger(input.serverRevision) && input.serverRevision >= 0 ? { serverRevision: input.serverRevision } : {}),
     cities: Array.isArray(input.cities) ? input.cities.filter(x => typeof x === 'string' && x) : [],
     days: Array.isArray(input.days) ? input.days : [],
@@ -226,7 +228,7 @@ export function validateTrip(trip) {
   if (!TRIP_STATUS.includes(trip.status)) err('status', 'enum', `status 非法：${trip.status}`);
   if (!DATE_MODES.includes(trip.dateMode)) err('dateMode', 'enum', `dateMode 非法：${trip.dateMode}`);
   if (!Array.isArray(trip.cities)) err('cities', 'type', 'cities 必须是数组');
-  if (trip.visibility !== undefined && trip.visibility !== 'public' && trip.visibility !== 'private') err('visibility', 'enum', 'visibility 必须是 public 或 private');
+  if (trip.visibility !== undefined && !TRIP_VISIBILITIES.includes(trip.visibility)) err('visibility', 'enum', 'visibility 必须是 private、team 或 public');
   if (trip.serverRevision !== undefined && (!Number.isInteger(trip.serverRevision) || trip.serverRevision < 0)) err('serverRevision', 'type', 'serverRevision 必须是非负整数');
   if (!Array.isArray(trip.days)) err('days', 'type', 'days 必须是数组');
   if (trip.homeTimeZone !== undefined && !isTimeZoneString(trip.homeTimeZone)) {

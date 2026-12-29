@@ -192,9 +192,12 @@ try {
   await call('DELETE', '/api/v1/me/tracks/s_A1', { token: tokA });
   const pastMs = Date.now() - 15 * 86400000;
   app.niuma.db.prepare('UPDATE track_sessions SET deleted_at = ? WHERE id = ?').run(pastMs, 's_A1');
-  const purged = purgeExpiredTrackTombstones({ db: app.niuma.db, tx: app.niuma.tx, trackDir, nowMs: Date.now(), retentionMs: 14 * 86400000 });
+  const purged = purgeExpiredTrackTombstones({ db: app.niuma.db, tx: app.niuma.tx, trackDir, blobStore: app.niuma.blobStore, nowMs: Date.now(), retentionMs: 14 * 86400000 });
   assert.equal(purged.purgedCount, 1);
-  assert.ok(purged.removedFileCount >= 2, '到期墓碑清理删除了无引用物理压缩块');
+  assert.ok(purged.releasedBlobCount >= 2, '到期墓碑清理把无引用压缩块登记进 blob_gc');
+  assert.equal(purged.removedFileCount, 0, 'purge 不立即 unlink 物理文件（24h 宽限期保护）');
+  const gcAfterPurge = app.niuma.blobStore.sweep({ force: true });
+  assert.ok(gcAfterPurge.removedCount >= 2, 'BlobStore sweep 后无引用物理压缩块被回收');
   assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM track_sessions WHERE id = ?').get('s_A1').c, 0);
   assert.equal(app.niuma.db.prepare("SELECT COUNT(*) AS c FROM track_chunks WHERE session_id = 's_A1'").get().c, 0, '所有用户 s_A1 已清? 注意 B 的已永久删，A 的级联清空');
   assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM track_import_keys WHERE session_id = ?').get('s_A1').c, 0, '关联 import_keys 一并清除可重新导入');
@@ -210,7 +213,9 @@ try {
   assert.equal(delUserC.statusCode, 200);
   assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM track_sessions WHERE owner_id = ?').get(userCId).c, 0, '删号级联清 track_sessions');
   assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM track_chunks WHERE owner_id = ?').get(userCId).c, 0, '删号级联清 track_chunks');
-  assert.equal(countDiskBlobs(), 0, '删号钩子把用户未引用轨迹磁盘文件也一并回收');
+  assert.equal(countDiskBlobs(), 1, '删号后磁盘文件先受 24h 宽限期保护（不立即物理删除）');
+  app.niuma.blobStore.sweep({ force: true });
+  assert.equal(countDiskBlobs(), 0, 'BlobStore GC sweep 后无引用轨迹磁盘文件被回收');
 
   console.log('成员私有轨迹存储服务端路由与磁盘回收集成测试全部通过');
 } finally {
