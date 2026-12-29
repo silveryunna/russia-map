@@ -21,6 +21,8 @@ import { xy } from './map/coords.js';
 import { categoryIdForPoint, getCategoryNode } from '../domain/taxonomy/registry.js';
 import { resolveSubline, scoreFromRatings } from '../domain/map/callout.js';
 import { createSelectionStore } from '../domain/map/selection-store.js';
+import { createCheckinArmMachine } from '../domain/map/checkin-arm.js';
+import { createCheckinArmView } from './map/checkin-arm-view.js';
 import { createDetailPresenter } from './map/detail-presenter.js';
 import { mountMapMobileShell } from './map/lens/mobile-shell.js';
 import { createLensPredicate, loadLensFilter, reduceLensFilter } from '../domain/map/lens-filter.js';
@@ -347,6 +349,7 @@ let pointById = new Map();
 
 let map, routesGroup, miniCards = null, detailPresenter = null;
 let mapMobileShell = null;
+let checkinArm = null, checkinArmView = null;
 let mapLensState = (() => { try { return loadLensFilter(localStorage); } catch { return loadLensFilter(null); } })();
 let mapLensPred = null;
 function rebuildLensPred() {
@@ -806,6 +809,36 @@ function reopenSelectedPopup() {
 
 // 点击地图上的点位：原地更新选中图标与侧栏高亮；弹窗交给 bindPopup 自带 click 打开（autoPan:false 不移地图）。
 // 红线：这里绝不调 setPopupContent / refreshMarkers —— popupopen 后重写 HTML 会把刚绑定好事件按钮与心得容器换掉。
+async function toggleVisitById(id) {
+  if (!id || !visitRepo) return false;
+  let added = false;
+  try { added = await visitRepo.toggle(id); } catch { /* 存储层已广播配额横幅，这里只回读事实状态 */ }
+  state.checked = new Set(Object.keys(visitRepo.getCheckins()));
+  refreshMarkers(); renderSidebar(); renderChrome();
+  // 取消打卡只做软删除：给一次 5 分钟内的撤销机会（记录本身不会丢）
+  if (!added && visitRepo.undoable()) {
+    showUndoToast('已取消该点位打卡', () => visitRepo.undoDelete());
+  }
+  return added;
+}
+
+let runArmedBusy = false;
+// 选点模式命中图针：点中立即退出并防连点，清理选中态防 refreshMarkers 重开弹窗；取消打卡由撤销 toast 承接
+async function runArmedPick(pid) {
+  if (runArmedBusy) return;
+  runArmedBusy = true;
+  const wasDone = state.checked.has(pid);
+  if (checkinArm) checkinArm.disarm('picked');
+  selectionStore.select(null);
+  if (detailPresenter) detailPresenter.close();
+  await toggleVisitById(pid);
+  selectionStore.select(null);
+  if (map) map.closePopup();
+  if (detailPresenter) detailPresenter.close();
+  runArmedBusy = false;
+  if (!wasDone) mapToast(`已打卡：${(pointById.get(pid) || {}).name || pid}`);
+}
+
 function selectMarkerOnMap(pid, m) {
   selectionStore.select(pid);
 }
@@ -1215,15 +1248,8 @@ function bindEvents() {
 
   body.addEventListener('change', async (e) => {
     const id = e.target.dataset?.check;
-    if (!id || !visitRepo) return;
-    let added = false;
-    try { added = await visitRepo.toggle(id); } catch { /* 存储层已广播配额横幅，这里只回读事实状态 */ }
-    state.checked = new Set(Object.keys(visitRepo.getCheckins()));
-    refreshMarkers(); renderSidebar(); renderChrome();
-    // 取消打卡只做软删除：给一次 5 分钟内的撤销机会（记录本身不会丢）
-    if (!added && visitRepo.undoable()) {
-      showUndoToast('已取消该点位打卡', () => visitRepo.undoDelete());
-    }
+    if (!id) return;
+    await toggleVisitById(id);
   });
 
   body.addEventListener('click', (e) => {
@@ -1463,6 +1489,8 @@ async function main() {
     },
     onModalChange: (open) => { if (miniCards) miniCards.setModalOpen(open); },
     onLayoutChange: () => { if (miniCards) miniCards.refresh(); },
+    isVisited: (p) => state.checked.has(p.id),
+    onToggleVisit: (id) => toggleVisitById(id),
     getDistanceText: (p) => { const d = myDist(p); return d != null ? fmtDist(d) : ''; },
     getSublineText: (p) => {
       const entry = (window.__ratings__ && window.__ratings__.items) ? window.__ratings__.items[p.id] : null;
@@ -1470,7 +1498,25 @@ async function main() {
       return resolveSubline(p, loadTheme().sublineMode, { rating: scoreFromRatings(entry), distanceMeters: myDist(p), categoryLabel: cat ? cat.label : p.type });
     },
   });
+  // 一次选点打卡模式：纯状态机 + 底部悬浮提示；Esc 捕获阶段优先消费，返回键经 OverlayStack 钩子退出
+  checkinArm = createCheckinArmMachine();
+  checkinArmView = createCheckinArmView({ map, mapWrap: document.querySelector('.map-wrap'), onCancel: () => checkinArm.disarm('cancel-btn') });
+  checkinArm.subscribe((armed) => checkinArmView.sync(armed));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && checkinArm && checkinArm.isArmed()) {
+      e.preventDefault(); e.stopPropagation(); checkinArm.disarm('escape');
+    }
+  }, true);
+
   map.on('popupopen', (e) => {
+    if (checkinArm && checkinArm.isArmed()) {
+      const src = e.popup && e.popup._source;
+      let pid = null;
+      for (const [id, mk] of markerById) { if (mk === src) { pid = id; break; } }
+      if (map) map.closePopup(e.popup);
+      if (pid) void runArmedPick(pid);
+      return;
+    }
     if (!detailPresenter) return;
     if (allowLegacyPopup) { detailPresenter.close(); return; }
     const mode = getShellProfile().get().cardDetailMode;
@@ -1489,7 +1535,7 @@ async function main() {
     getMarkers: () => Array.from(markerById.entries()).map(([id, m]) => ({ p: pointById.get(id), m })).filter((x) => x.p),
     getSelectedId: () => selectionStore.getSelectedId(),
     getDistanceMeters: (p) => myDist(p),
-    onOpenPoint: (pid) => { const p = pointById.get(pid); if (p && detailPresenter) detailPresenter.open(p); },
+    onOpenPoint: (pid) => { if (checkinArm && checkinArm.isArmed()) { void runArmedPick(pid); return; } const p = pointById.get(pid); if (p && detailPresenter) detailPresenter.open(p); },
     onSummaryActivate: (info) => { // 用户显式点击聚合摘要卡才主动放大到该群组中心
       if (info && Number.isFinite(info.lat) && Number.isFinite(info.lng)) map.flyTo([info.lat, info.lng], Math.min(map.getZoom() + 2, 13));
     },
@@ -1516,11 +1562,10 @@ async function main() {
     },
     onSearch: (q) => matchPoints(q).map((x) => x.p),
     onPickPoint: (p) => {
-      // 搜索命中 Lens 之外的点位时先放开地图筛选，保证飞行落点可见
-      mapLensState = reduceLensFilter(mapLensState, { type: 'reset' });
-      rebuildLensPred();
-      refreshMarkers();
-      if (mapMobileShell) { mapMobileShell.applyLens(mapLensState, { fit: false }); mapMobileShell.closeLens('pick'); }
+      // 搜索命中 Lens 之外的点位时先放开地图筛选（applyLens 内部统一刷新一次），再飞行，避免多重刷新抖动
+      const reset = reduceLensFilter(mapLensState, { type: 'reset' });
+      if (mapMobileShell) { mapMobileShell.applyLens(reset, { save: true, fit: false }); mapMobileShell.closeLens('pick'); }
+      else { mapLensState = reset; rebuildLensPred(); refreshMarkers(); }
       flyToPoint(p);
     },
     onOpenTheme: async () => {
@@ -1529,6 +1574,9 @@ async function main() {
       openThemeDialog({ onClose: () => miniCards?.setModalOpen(false) });
     },
     onToast: (s) => mapToast(s),
+    onArmCheckin: () => { if (detailPresenter) detailPresenter.close(); if (checkinArm) checkinArm.arm(); },
+    isCheckinArmed: () => !!(checkinArm && checkinArm.isArmed()),
+    onDisarmCheckin: (reason) => { if (checkinArm) checkinArm.disarm(reason || 'back'); },
     isDetailOpen: () => !!(detailPresenter && detailPresenter.isOpen()),
     onDetailClose: () => { if (detailPresenter) detailPresenter.close(); },
   });

@@ -1,0 +1,26 @@
+.checkin-arm-banner {
+  position: absolute; left: 50%; bottom: calc(var(--sp-8) * 3 + var(--sp-5));
+  transform: translateX(-50%);
+  width: max-content; max-width: calc(100% - var(--sp-8));
+  background: var(--ef-dark); color: var(--ef-bone);
+  border: 1px solid var(--ef-ink); border-radius: var(--r-xs);
+  box-shadow: var(--ef-shadow-soft); z-index: calc(var(--z-sheet) - 25);
+  display: flex; align-items: center; overflow: hidden;
+}
+.checkin-arm-banner[hidden] { display: none; }
+.checkin-arm-tag {
+  align-self: stretch; display: flex; align-items: center;
+  background: var(--ef-signal); color: var(--ef-signal-ink);
+  font-size: 12px; font-weight: 900; padding: 0 var(--sp-2); white-space: nowrap;
+}
+.checkin-arm-txt { font-size: 12px; font-weight: 600; padding: var(--sp-2); white-space: nowrap; }
+.checkin-arm-cancel {
+  align-self: stretch; border: 0; border-left: 1px solid var(--ef-mut);
+  background: transparent; color: var(--ef-bone); font-size: 12px; font-weight: 700;
+  padding: 0 var(--sp-2); cursor: pointer; min-height: 40px; white-space: nowrap;
+}
+.checkin-arm-active.leaflet-container { cursor: crosshair; }
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-arm-banner { transition: none; }
+}

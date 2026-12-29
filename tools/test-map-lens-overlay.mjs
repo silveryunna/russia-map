@@ -11,6 +11,7 @@ import {
   computeDrumCell, computeSnapDelta, wrapIndex, formatDrumLabel, DRUM_CELL_WIDTH, drumOffsetsForCount,
 } from '../src/domain/map/drum-math.js';
 import { createStackModel } from '../src/shared/ui/overlay-stack.js';
+import { createCheckinArmMachine } from '../src/domain/map/checkin-arm.js';
 import { FAN_ITEMS, resolveFanItemMeta } from '../src/shared/ui/expand-dock.js';
 import { shellKeyForFile, SHELL_ROUTES } from '../src/shared/ui/shell-nav.js';
 
@@ -108,5 +109,25 @@ const stackSrc = read('src/shared/ui/overlay-stack.js');
 assert.ok(stackSrc.includes('onBeforeClose'), 'OverlayStack 必须支持详情层优先拦截关闭钩子');
 assert.ok(!read('src/shared/ui/overlay-stack.js').includes("import '@capacitor"), '禁止静态 import @capacitor');
 assert.ok(read('src/pages/map/layout-arbiter.js').includes('.mc-top-root'), 'LayoutArbiter 必须把新顶头纳入小卡禁压扫描');
+
+
+// 9. 一次选点打卡模式：幂等进入/退出、理由透传；打卡写入口唯一收敛 visitRepo.toggle
+{
+  const arm = createCheckinArmMachine();
+  const ev = [];
+  arm.subscribe((a, r) => ev.push(`${a}:${r}`));
+  assert.equal(arm.disarm(), false);
+  assert.equal(arm.arm(), true);
+  assert.equal(arm.arm(), false);
+  assert.equal(arm.isArmed(), true);
+  assert.equal(arm.disarm('picked'), true);
+  assert.deepEqual(ev, ['true:arm', 'false:picked']);
+  assert.ok(mapJs.includes('async function toggleVisitById(id)') && mapJs.includes('await visitRepo.toggle(id)'));
+  assert.ok((mapJs.match(/visitRepo\.toggle\(/g) || []).length === 1, 'map.js 内 visitRepo.toggle 只能由统一函数调用一次');
+  assert.ok(!/setItem\(['"]travel-checkin-v2/.test(mapJs), '禁止直写旧打卡键');
+  const dp = read('src/pages/map/detail-presenter.js');
+  assert.ok(dp.includes('data-visit-toggle') && dp.includes('onToggleVisit'), '详情面板必须提供真实打卡按钮');
+}
+console.log('✅ test-map-lens-overlay 选点打卡模式守护通过');
 
 console.log('✅ test-map-lens-overlay 全部通过');

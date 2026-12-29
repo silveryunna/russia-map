@@ -7,6 +7,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 export function createDetailPresenter({
   map, getMode, getNavTarget, onOpenLegacyPopup, onModalChange, onLayoutChange, getDistanceText, getSublineText,
+  isVisited, onToggleVisit,
 }) {
   let sheetLayer = null;
   let inspEl = null;
@@ -14,6 +15,26 @@ export function createDetailPresenter({
   let sheetOpen = false;
 
   const mapWrap = map && map.getContainer ? (map.getContainer().parentElement || map.getContainer()) : document.body;
+
+  function visitBarHtml(point) {
+    if (!onToggleVisit) return '';
+    const done = isVisited ? !!isVisited(point) : false;
+    return `<button type=\"button\" class=\"ef-visit-bar${done ? ' is-done' : ''}\" data-visit-toggle=\"1\">${done ? '已打卡 · 点击取消' : '标记打卡（写入本机/账号行程）'}</button>`;
+  }
+
+  function bindVisit(root, getPoint) {
+    if (!root) return;
+    root.querySelectorAll('[data-visit-toggle]').forEach((b) => {
+      b.addEventListener('click', async (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        const p = getPoint();
+        if (!p || !onToggleVisit) return;
+        await onToggleVisit(p.id);
+        const cur = getPoint();
+        if (cur) open(cur);
+      });
+    });
+  }
 
   function ensureSheetLayer() {
     if (sheetLayer) return sheetLayer;
@@ -109,7 +130,9 @@ export function createDetailPresenter({
           ${point.highlight ? `<div class="ef-ds-hl">${esc(point.highlight)}</div>` : ''}
           <div class="ef-ds-meta">${Number(point.lat).toFixed(4)}, ${Number(point.lon).toFixed(4)}</div>
         </div>
+        ${visitBarHtml(point)}
         ${actionBarHtml(nv, blankAttr, 'ef-ds-more', 'ef-ds-go')}`;
+      bindVisit(sheet, () => currentPoint);
       root.style.display = 'block';
       sheetOpen = true;
       document.addEventListener('keydown', onKey);
@@ -141,7 +164,9 @@ export function createDetailPresenter({
         ${point.highlight ? `<p class="ef-insp-hl">${esc(point.highlight)}</p>` : ''}
         ${point.note ? `<p class="ef-insp-note">${esc(point.note)}</p>` : ''}
       </div>
+      ${visitBarHtml(point)}
       ${actionBarHtml(nv, blankAttr, 'ef-insp-more', 'ef-insp-go')}`;
+    bindVisit(el, () => currentPoint);
     el.style.display = 'flex';
     mapWrap.classList.add('ef-has-insp');
     document.addEventListener('keydown', onKey);

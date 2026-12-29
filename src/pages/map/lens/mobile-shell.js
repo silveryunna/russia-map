@@ -421,7 +421,7 @@ export function mountMapMobileShell(opts) {
   }
 
   function handleFanAction(id) {
-    if (id === 'checkin') opts.onToast && opts.onToast('点选地图图针，在点位档案中即可打卡');
+    if (id === 'checkin') { if (opts.onArmCheckin) opts.onArmCheckin(); else if (opts.onToast) opts.onToast('点选地图图针即可打卡'); }
     else if (id === 'note') win.location.href = './notes.html';
     else if (id === 'gpx') openGpx();
     else if (id === 'photo') {
@@ -445,6 +445,7 @@ export function mountMapMobileShell(opts) {
     disposeBack = stack.installBackHandlers({
       onBeforeClose: () => {
         if (stack.count() > 0) return false; // 交给 closeTop 走标准 LIFO
+        if (opts.isCheckinArmed && opts.isCheckinArmed()) { opts.onDisarmCheckin && opts.onDisarmCheckin('back'); return true; }
         if (opts.isDetailOpen && opts.isDetailOpen()) { opts.onDetailClose && opts.onDetailClose(); return true; }
         return false;
       },
