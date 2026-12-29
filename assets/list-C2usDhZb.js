@@ -1,0 +1,46 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./runtime-sync-Mqa4cmgq.js","./rolldown-runtime-hePW80VL.js","./sw-register-Cyls1kUC.js","./sw-register-BGLbEife.css","./place-directory-C8sMF2CP.js","./legacy-import-BQCJbbiW.js","./http-JnVyAjNu.js","./track-store-CVNgd5Fk.js","./entity-extensions-Ba3y49xn.js"])))=>i.map(i=>d[i]);
+import{t as e}from"./sw-register-Cyls1kUC.js";import{t}from"./icp-footer-Crs5Jn1v.js";import{a as n,i as r,n as i,r as a}from"./regions-B1YHvA7W.js";import{t as o}from"./place-directory-C8sMF2CP.js";import{t as s}from"./repository-BJvOjAUy.js";import{t as c}from"./preload-helper-HclGiUj8.js";import{t as l}from"./shortcuts-Dwg1N52X.js";import{t as u}from"./app-nav-Bb60sUUR.js";import{n as d,t as f}from"./degraded-banner-mONFk3RN.js";import{i as p,n as m,o as h,t as g}from"./cloud-bootstrap-BI6Kct1A.js";import{t as _}from"./data-safety-oCwWmGNN.js";import{n as v}from"./entity-extensions-Ba3y49xn.js";import{t as y}from"./share-B9T0n3LD.js";var b=`#546570`,x=document.getElementById(`list-app`),S=e=>String(e??``).replace(/[&<>"']/g,e=>({"&":`&amp;`,"<":`&lt;`,">":`&gt;`,'"':`&quot;`,"'":`&#39;`})[e]),C=[],w={cityColors:{},cities:[]},T=null,E=null,D={query:``,collapsed:new Set,catFilter:new Set,facetFilter:new Set,tagsExpanded:!1,checked:new Set,region:``},O=null,k=()=>C.filter(e=>!e.pending),A=()=>C.filter(e=>e.pending);function j(e){return O?O.matches(e,D.catFilter,D.facetFilter):h(e,D.catFilter,D.facetFilter)}function M(){let e=D.query.trim().toLowerCase(),t=k().filter(j);return D.region&&(t=t.filter(e=>a(e,T)===D.region)),e&&(t=t.filter(t=>t.name.toLowerCase().includes(e)||t.cluster.toLowerCase().includes(e)||t.type.toLowerCase().includes(e)||(t.highlight||``).toLowerCase().includes(e)||t.city.toLowerCase().includes(e)||(t.tags||[]).some(t=>t.toLowerCase().includes(e)))),t}function N(){let e=new Map;for(let t of M()){let n=a(t,T);e.has(n)||e.set(n,new Map);let r=e.get(n);r.has(t.city)||r.set(t.city,new Map);let i=r.get(t.city);i.has(t.cluster)||i.set(t.cluster,[]),i.get(t.cluster).push(t)}let t=(T&&T.regions?T.regions:[]).map(e=>e.id),n=e=>{let t=T&&T.byId?T.byId.get(e):null;return t&&t.name||(e===T?.fallback?`其他`:e||`未分区`)};return[...e.entries()].sort((e,n)=>{let r=t.indexOf(e[0]),i=t.indexOf(n[0]);return(r<0?99:r)-(i<0?99:i)}).map(([e,t])=>({id:e,name:n(e),cities:[...t.entries()].map(([e,t])=>({city:e,clusters:[...t.entries()].map(([e,t])=>({cluster:e,points:t}))}))}))}function P(){let e=D.query.trim().toLowerCase(),t=A().filter(j);return D.region&&(t=t.filter(e=>a(e,T)===D.region)),e?t.filter(t=>t.name.toLowerCase().includes(e)||t.type.toLowerCase().includes(e)||(t.highlight||``).toLowerCase().includes(e)||t.city.toLowerCase().includes(e)||(t.tags||[]).some(t=>t.toLowerCase().includes(e))):t}function F(){let e=k().filter(e=>D.checked.has(e.id)).length,t=k().length?Math.round(e/k().length*100):0,n=`
+    <div class="list-summary">
+      共 ${k().length} 个点位 · 已打卡 <b>${e}</b> 个 · 完成度 ${t}%
+      <span class="ls-bar"><span class="ls-fill" style="width:${t}%"></span></span>
+    </div>`,i=`<input class="list-search" type="text" placeholder="搜索点位 / 类别 / 城市 / 标签…" value="${S(D.query)}">`;i+=`<div class="l-tags" style="flex-wrap:wrap;overflow-x:visible">${p({catFilter:D.catFilter,facetFilter:D.facetFilter,expanded:D.tagsExpanded,places:k(),getCategoryId:O?e=>O.categoryIdOfPoint(e):null})}</div>
+    <button type="button" class="tags-toggle" data-tags-toggle style="font:inherit;font-size:12px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:4px 10px;cursor:pointer;margin-bottom:10px">${D.tagsExpanded?`▴ 收起筛选`:`▾ 展开全部分类与标签筛选`}</button>`;let a=r(C,T,e=>D.checked.has(e));a.length>1&&(i+=`<div class="l-region-stats">${a.map(e=>`
+      <button class="region-chip${D.region===e.id?` active`:``}" data-region="${S(e.id)}" title="只看该板块">
+        <b>${S(e.name)}</b><span>${e.total} 个 · 已打卡 ${e.checked} · ${e.coverage}%</span>
+      </button>`).join(``)}${D.region?`<button class="region-chip clear" data-region="">显示全部</button>`:``}</div>`);for(let{id:e,name:t,cities:n}of N()){let r=`region:`+e,a=D.collapsed.has(r),o=n.reduce((e,t)=>e+t.clusters.reduce((e,t)=>e+t.points.length,0),0),s=n.reduce((e,t)=>e+t.clusters.reduce((e,t)=>e+t.points.filter(e=>D.checked.has(e.id)).length,0),0);if(i+=`
+      <div class="l-region" data-toggle="${S(r)}">
+        <span class="head-arrow">${a?`▶`:`▼`}</span>${S(t)}
+        <span class="head-count">（${s}/${o} · ${o?Math.round(s/o*100):0}%）</span>
+      </div>`,!a)for(let{city:e,clusters:t}of n){let n=w.cityColors[e]||b,r=`city:`+e,a=D.collapsed.has(r),o=t.reduce((e,t)=>e+t.points.length,0),s=t.reduce((e,t)=>e+t.points.filter(e=>D.checked.has(e.id)).length,0);if(i+=`
+      <div class="l-city" data-toggle="${S(r)}">
+        <span class="head-arrow">${a?`▶`:`▼`}</span>
+        <span class="head-dot" style="background:${n}"></span>${S(e)}
+        <span class="head-count">（${s}/${o}）</span>
+      </div>`,!a)for(let{cluster:n,points:r}of t){let t=e+`||`+n,a=D.collapsed.has(t),o=r.filter(e=>D.checked.has(e.id)).length;i+=`
+        <div class="l-cluster" data-toggle="${S(t)}">
+          <span class="head-arrow">${a?`▶`:`▼`}</span>${S(n)}
+          <span class="head-count">（${o}/${r.length}）</span>
+        </div>`,!a&&(i+=r.map(e=>{let t=D.checked.has(e.id);return`
+        <label class="l-point${t?` done`:``}">
+          <input type="checkbox" data-check="${S(e.id)}" ${t?`checked`:``}>
+          <span class="lp-main">
+            <span class="lp-name">${m(e,20,O?O.categoryIdOfPoint(e):null)}${S(e.name)}</span>
+            <span class="lp-sub">${e.confidence!=null&&e.confidence<100?`⚠ `:``}${S(e.type)} · ${S(e.highlight||``)}${e.tags&&e.tags.length?` · `+e.tags.map(e=>`#`+S(e)).join(` `):``}</span>
+          </span>
+          <a class="lp-map" href="./map.html" title="打开地图页查看">🗺</a>
+        </label>`}).join(``))}}}let o=P();if(o.length){let e=D.collapsed.has(`__pending`);i+=`
+      <div class="l-city pending" data-toggle="__pending">
+        <span class="head-arrow">${e?`▶`:`▼`}</span>
+        <span class="head-dot"></span>📌 待核实坐标
+        <span class="head-count">（${o.length}）</span>
+      </div>`,e||(i+=o.map(e=>`
+        <div class="l-point pending">
+          <span class="pr-badge">待核</span>
+          <span class="lp-main">
+            <span class="lp-name">${m(e,20,O?O.categoryIdOfPoint(e):null)}${S(e.name)}</span>
+            <span class="lp-sub">${S(e.city)} · ${S(e.type)}${e.highlight?` · `+S(e.highlight):``}</span>
+          </span>
+        </div>`).join(``))}x.innerHTML=`<div class="list-shell">
+    <aside class="list-aside">${n}<p class="aside-note">板块统计与首页同一口径：点位数含待核坐标，已打卡按当前设备记录。</p></aside>
+    <main class="list-main">${i}</main>
+  </div>`}x.addEventListener(`input`,e=>{if(!e.target.classList.contains(`list-search`))return;D.query=e.target.value;let t=e.target.selectionStart;F();let n=x.querySelector(`.list-search`);n.focus(),n.setSelectionRange(t,t)}),x.addEventListener(`change`,async e=>{let t=e.target.dataset?.check;if(!t||!E)return;let n=!1;try{n=await E.toggle(t)}catch{}D.checked=new Set(Object.keys(E.getCheckins())),F(),!n&&E.undoable()&&d(`已取消该点位打卡`,()=>E.undoDelete())}),x.addEventListener(`click`,e=>{let t=e.target.closest(`[data-cat-chip]`);if(t){let e=t.dataset.catChip;D.catFilter.has(e)?D.catFilter.delete(e):D.catFilter.add(e),F();return}let n=e.target.closest(`[data-facet-chip]`);if(n){let e=n.dataset.facetChip;D.facetFilter.has(e)?D.facetFilter.delete(e):D.facetFilter.add(e),F();return}if(e.target.closest(`[data-tags-toggle]`)){D.tagsExpanded=!D.tagsExpanded,F();return}let r=e.target.closest(`[data-region]`);if(r){let e=r.dataset.region;D.region=D.region===e?``:e,F();return}if(e.target.closest(`input,a`))return;let i=e.target.closest(`[data-toggle]`);if(!i)return;let a=i.dataset.toggle;D.collapsed.has(a)?D.collapsed.delete(a):D.collapsed.add(a),F()});async function I(){[E,C,w,T]=await Promise.all([s({onChange:e=>{D.checked=new Set(Object.keys(e)),C.length&&F()}}),o().getAll(),o().getMeta(),i()]),C=n(C,T),O=g({points:C,personalSyncFactory:({index:e})=>v({index:e,engineProvider:()=>c(()=>import(`./runtime-sync-Mqa4cmgq.js`).then(e=>e.r).then(e=>e.getUserSyncEngine()),__vite__mapDeps([0,1,2,3,4,5,6,7,8]),import.meta.url).then(e=>e&&e.engine||null)})}).index,O.onChange(()=>F()),D.checked=new Set(Object.keys(E.getCheckins())),E.degraded?f(`IndexedDB 不可用，打卡改动只会留在内存、刷新即丢；请关闭隐私模式或检查浏览器存储权限`):_({store:E.store}).catch(()=>{}),F()}var L=-1;function R(e){let t=[...x.querySelectorAll(`.l-point:not(.pending)`)];if(!t.length)return;L=(L+e+t.length)%t.length,t.forEach(e=>e.classList.remove(`is-kbd`));let n=t[L];n.classList.add(`is-kbd`),n.scrollIntoView({block:`center`})}l({search:()=>x.querySelector(`.list-search`)?.focus(),region:()=>{let e=[...x.querySelectorAll(`.l-region-stats .region-chip[data-region]`)];e.length&&e[(e.findIndex(e=>e.classList.contains(`active`))+1)%e.length].click()},nextPoint:()=>R(1),prevPoint:()=>R(-1),today:()=>{location.href=`./today.html`},plan:()=>{location.href=`./plan.html`}}),I().catch(e=>{console.error(e),x.textContent=`⚠️ 加载失败，请刷新重试`}),u(),e(),t(),y({title:`旅行打卡清单 · 牛马打工人的旅行笔记`,text:`想去的地方，一个个勾掉`});
