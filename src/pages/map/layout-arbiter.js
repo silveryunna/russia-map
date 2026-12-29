@@ -30,7 +30,7 @@ export function createLayoutArbiter({ mapWrap }) {
       } catch { /* 单个区域测量异常忽略 */ }
     }
     // 2) 旧 Leaflet 控件/弹窗兼容适配（只在这个边界接触 DOM）
-    const nodes = mapWrap.querySelectorAll('.leaflet-control, .leaflet-popup, .sidebar-pill');
+    const nodes = mapWrap.querySelectorAll('.leaflet-control, .leaflet-popup, .sidebar-pill, .ef-dock, .ef-insp');
     for (const n of nodes) {
       if (n.closest('.ef-mc-layer') || n.closest('.ef-ds-layer')) continue;
       const r = n.getBoundingClientRect();

@@ -84,3 +84,182 @@
   font-weight: 800;
   text-decoration: none;
 }
+
+/* ===== 桌面右侧 356px 黄顶带详情检查器（非模态，不压小卡、由 LayoutArbiter 避让） ===== */
+.ef-insp {
+  position: absolute;
+  top: var(--sp-3);
+  right: var(--sp-3);
+  bottom: var(--sp-3);
+  width: 356px;
+  max-height: 680px;
+  flex-direction: column;
+  background: var(--ef-bone);
+  color: var(--ef-ink);
+  border: 1px solid var(--ef-ink);
+  box-shadow: var(--ef-shadow-soft);
+  z-index: calc(var(--z-map-control) + 265);
+}
+.ef-insp-band {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  background: var(--ef-signal);
+  color: var(--ef-signal-ink);
+  border-bottom: 1px solid var(--ef-ink);
+  font-size: 13px;
+  font-weight: 800;
+}
+.ef-insp-code { margin-left: auto; font-size: 12px; font-weight: 700; }
+.ef-insp-close {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--ef-signal-ink);
+  background: transparent;
+  color: var(--ef-signal-ink);
+  font-size: 18px;
+  cursor: pointer;
+}
+.ef-insp-scan {
+  position: relative;
+  height: 128px;
+  background: var(--ef-dark);
+  color: var(--ef-on-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--ef-ink);
+  flex: none;
+}
+.ef-insp-scan svg { width: 120px; height: 80px; }
+.ef-insp-scan-txt {
+  position: absolute;
+  left: var(--sp-3);
+  right: var(--sp-3);
+  bottom: var(--sp-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.ef-insp-tag { background: var(--ef-signal); color: var(--ef-signal-ink); font-weight: 700; padding: 0 var(--sp-2); }
+.ef-insp-body { padding: var(--sp-3) var(--sp-4); overflow-y: auto; flex: 1; }
+.ef-insp-title { font-size: 20px; font-weight: 800; line-height: 1.3; }
+.ef-insp-sub { font-size: 13px; color: var(--ef-ink-2); margin-top: var(--sp-1); font-weight: 600; }
+.ef-insp-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--ef-ink);
+  margin-top: var(--sp-3);
+  background: var(--ef-paper);
+}
+.ef-insp-stats > div { padding: var(--sp-2); border-right: 1px solid var(--ef-ink); display: flex; flex-direction: column; gap: var(--sp-1); }
+.ef-insp-stats > div:last-child { border-right: 0; }
+.ef-insp-stats span { font-size: 12px; color: var(--ef-mut); }
+.ef-insp-stats b { font-size: 14px; color: var(--ef-ink); word-break: break-word; }
+.ef-insp-hl { font-size: 13px; line-height: 1.6; color: var(--ef-ink-2); margin-top: var(--sp-3); }
+.ef-insp-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ef-mut);
+  margin-top: var(--sp-2);
+  padding: var(--sp-2);
+  background: var(--ef-paper);
+  border-left: 3px solid var(--ef-signal);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ef-insp-more, .ef-insp-go { height: 100%; }
+.ef-insp-more {
+  border: 0;
+  border-right: 1px solid var(--ef-ink);
+  background: var(--ef-g2);
+  color: var(--ef-ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ef-insp-go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ef-signal);
+  color: var(--ef-signal-ink);
+  font-size: 14px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+@media (min-width: 768px) {
+  .map-wrap.ef-has-insp .leaflet-top.leaflet-right { right: calc(356px + var(--sp-5)); }
+}
+
+/* ===== 旧 Leaflet 弹窗兜底换肤（「完整档案」进入时去大红按钮，统一骨白硬边与信号黄主行动） ===== */
+.map-wrap .leaflet-popup-content-wrapper {
+  background: var(--ef-bone);
+  color: var(--ef-ink);
+  border: 1px solid var(--ef-ink);
+  border-radius: 0;
+  box-shadow: var(--ef-shadow-soft);
+}
+.map-wrap .leaflet-popup-tip { background: var(--ef-bone); border: 1px solid var(--ef-ink); box-shadow: none; }
+.map-wrap .leaflet-popup-close-button { color: var(--ef-ink); font-size: 18px; }
+.ef-pop { font-family: var(--font-ui); }
+.ef-pop-title { font-weight: 800; font-size: 15px; line-height: 1.35; color: var(--ef-ink); }
+.ef-pop-en { display: flex; align-items: center; gap: var(--sp-1); font-size: 12px; color: var(--ef-mut); margin-top: var(--sp-1); }
+.ef-pop-en span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ef-pop-copy {
+  flex-shrink: 0;
+  border: 1px solid var(--ef-hair);
+  background: var(--ef-paper);
+  color: var(--ef-ink);
+  font-size: 12px;
+  padding: 0 var(--sp-2);
+  cursor: pointer;
+}
+.ef-pop-meta { font-size: 12px; color: var(--ef-mut); margin: var(--sp-1) 0 var(--sp-2); }
+.ef-pop-tags { margin-bottom: var(--sp-2); }
+.ef-pop-tag {
+  display: inline-block;
+  background: var(--ef-paper);
+  color: var(--ef-ink-2);
+  border: 1px solid var(--ef-hair);
+  padding: 0 var(--sp-1);
+  margin: 0 var(--sp-1) var(--sp-1) 0;
+  font-size: 12px;
+}
+.ef-pop-hl { font-size: 13px; line-height: 1.5; color: var(--ef-ink); margin-bottom: var(--sp-2); }
+.ef-pop-note { font-size: 12px; color: var(--ef-ink-2); margin-bottom: var(--sp-2); padding: var(--sp-1) var(--sp-2); background: var(--ef-paper); border-left: 3px solid var(--ef-signal); }
+.ef-pop-coord { font-size: 12px; color: var(--ef-mut); margin-bottom: var(--sp-2); }
+.ef-pop-info { font-size: 12px; color: var(--ef-ink-2); line-height: 1.6; margin-bottom: var(--sp-2); }
+.ef-pop-site { display: inline-block; font-size: 12px; color: var(--ef-ink); font-weight: 700; margin-bottom: var(--sp-2); }
+.map-wrap .popup-nav.ef-pop-go,
+.map-wrap .popup-nav.ef-pop-go:link {
+  display: block;
+  text-align: center;
+  background: var(--ef-signal);
+  color: var(--ef-signal-ink);
+  text-decoration: none;
+  border: 1px solid var(--ef-ink);
+  border-radius: 0;
+  padding: var(--sp-2);
+  font-size: 13px;
+  font-weight: 800;
+  margin-bottom: var(--sp-2);
+}
+.map-wrap .popup-nav.ef-pop-go:active { background: var(--ef-signal-deep) !important; }
+.ef-pop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1); font-size: 12px; }
+.map-wrap .leaflet-popup a.ef-pop-link {
+  display: block;
+  text-align: center;
+  border: 1px solid var(--ef-hair);
+  background: var(--ef-paper);
+  color: var(--ef-ink);
+  text-decoration: none;
+  padding: var(--sp-1);
+  font-size: 12px;
+}

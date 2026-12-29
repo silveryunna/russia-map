@@ -5,7 +5,7 @@ export function computeShellProfile({ native = false, width = 1280 } = {}) {
   const w = Number(width) || 1280;
   const shell = native ? 'app-native' : w < 768 ? 'mobile-h5' : 'desktop';
   const maxCallouts = w < 640 ? (native ? 5 : 4) : w < 1200 ? 6 : 8;
-  const cardDetailMode = w < 768 || native ? 'sheet' : 'popup';
+  const cardDetailMode = w < 768 || native ? 'sheet' : 'inspector';
   return { shell, native: !!native, width: w, maxCallouts, cardDetailMode };
 }
 

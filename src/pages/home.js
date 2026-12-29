@@ -17,7 +17,7 @@ async function loadStats() {
     if (site.title) {
       document.title = site.title;
       const h1 = document.querySelector('.site-header h1');
-      if (h1) h1.textContent = `${site.emoji || ''} ${site.title}`.trim();
+      if (h1) h1.textContent = site.title;
     }
     if (site.subtitle) set('site-sub', site.subtitle);
   } catch { /* 数据不可用时保持页面默认文案 */ }

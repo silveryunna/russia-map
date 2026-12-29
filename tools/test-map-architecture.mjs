@@ -53,7 +53,7 @@ import { computeShellProfile } from '../src/shared/shell-profile.js';
 assert.deepEqual(computeShellProfile({ native: false, width: 390 }), { shell: 'mobile-h5', native: false, width: 390, maxCallouts: 4, cardDetailMode: 'sheet' });
 assert.equal(computeShellProfile({ native: true, width: 390 }).maxCallouts, 5);
 assert.equal(computeShellProfile({ native: true, width: 390 }).cardDetailMode, 'sheet');
-assert.equal(computeShellProfile({ native: false, width: 1440 }).cardDetailMode, 'popup');
+assert.equal(computeShellProfile({ native: false, width: 1440 }).cardDetailMode, 'inspector');
 assert.equal(computeShellProfile({ native: false, width: 1440 }).maxCallouts, 8);
 console.log('✅ ShellProfile 分端小卡上限与详情策略统一');
 

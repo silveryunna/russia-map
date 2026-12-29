@@ -22,6 +22,7 @@ import { categoryIdForPoint, getCategoryNode } from '../domain/taxonomy/registry
 import { resolveSubline, scoreFromRatings } from '../domain/map/callout.js';
 import { createSelectionStore } from '../domain/map/selection-store.js';
 import { createDetailPresenter } from './map/detail-presenter.js';
+import { installMobileDock } from './map/mobile-dock.js';
 import { getShellProfile } from '../shared/shell-profile.js';
 import { buildPinStyle } from '../domain/taxonomy/pin-style.js';
 import { beaconPinHtml, beaconClusterHtml } from './map/beacon-html.js';
@@ -181,24 +182,24 @@ function popupHtml(p) {
   const r0 = window.__ratings__ && window.__ratings__.items ? window.__ratings__.items[p.id] : null;
   const rl = validRatings(r0);
   return `
-    <div style="max-width:260px;font-family:system-ui">
-      <div style="font-weight:700;font-size:14px;margin-bottom:2px">${esc(p.name)}</div>${p.name_en ? `<div style="display:flex;align-items:center;gap:5px;font-size:11px;color:#1E5A8A;margin:2px 0 4px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name_en)}</span><button type="button" data-copy-en="${esc(p.name_en)}" style="flex-shrink:0;border:1px solid #B9CCE0;background:#F2F7FC;border-radius:4px;padding:1px 7px;font-size:10px;color:#1E5A8A;cursor:pointer">复制</button></div>` : ''}
-      <div style="font-size:11px;color:#777;margin-bottom:6px">${esc(p.cluster)} · ${esc(p.type)}</div>
+    <div class="ef-pop">
+      <div class="ef-pop-title">${esc(p.name)}</div>${p.name_en ? `<div class="ef-pop-en"><span>${esc(p.name_en)}</span><button type="button" class="ef-pop-copy" data-copy-en="${esc(p.name_en)}">复制</button></div>` : ''}
+      <div class="ef-pop-meta">${esc(p.cluster)} · ${esc(p.type)}</div>
       ${taxRuntime && taxCloud ? taxonomyEditorMountHtml(p.id, { personalDraft: taxRuntime.formDraftFor(p.id, 'personal'), publicDraft: taxRuntime.formDraftFor(p.id, 'public'), hasPersonalDraft: taxRuntime.hasPersonalDraft(p.id), hasPublicDraft: taxRuntime.hasPublicDraft(p.id), mode: taxCloud.mode, isAdmin: taxCloud.isAdmin, showImportGuest: taxCloud.mode === 'member' && taxCloud.guestDraftCount() > 0, syncStatusText: taxCloud.personalStatusText() }) : ''}
-      ${(p.tags && p.tags.length) ? `<div style="margin-bottom:6px">${p.tags.map(t =>
-        `<span style="display:inline-block;background:#EFEBE0;color:#5D4A1F;border-radius:4px;padding:1px 6px;margin:0 4px 3px 0;font-size:10px">#${esc(t)}</span>`).join('')}</div>` : ''}
-      <div style="font-size:12px;line-height:1.5;margin-bottom:6px">${esc(p.highlight)}</div>
-      ${p.note ? `<div style="font-size:11px;color:#555;margin-bottom:6px">📌 ${esc(p.note)}</div>` : ''}
-      <div style="font-size:11px;color:#999;margin-bottom:6px">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} · ${confBadge(p)}${d != null ? ` · 📏 距我 ${fmtDist(d)}` : ''}</div>${p.hours || p.ticket || p.mustOrder ? `<div style="font-size:11px;color:#666;margin-bottom:6px;line-height:1.7">${p.hours ? `🕐 ${esc(p.hours)}&nbsp; ` : ''}${p.ticket ? `🎫 ${esc(p.ticket)}&nbsp; ` : ''}${p.mustOrder ? `🍽 ${esc(p.mustOrder)}` : ''}</div>` : ''}${ratingTabs(p, rl)}${fieldBlock(p)}${p.url ? `<div style="margin-bottom:6px"><a href="${esc(p.url)}" target="_blank" rel="noopener" style="color:#00695C;font-size:12px">🌐 官方网站</a></div>` : ''}
-      <div style="margin-bottom:6px"><a href="${nv.href}" ${nv.blank ? `target="_blank" rel="noopener"` : ''} class="popup-nav" style="display:block;text-align:center;background:#B71C1C;color:#fff;text-decoration:none;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600">🧭 ${nv.label}</a></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;font-size:12px">
+      ${(p.tags && p.tags.length) ? `<div class="ef-pop-tags">${p.tags.map(t =>
+        `<span class="ef-pop-tag">#${esc(t)}</span>`).join('')}</div>` : ''}
+      <div class="ef-pop-hl">${esc(p.highlight)}</div>
+      ${p.note ? `<div class="ef-pop-note">${esc(p.note)}</div>` : ''}
+      <div class="ef-pop-coord">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} · ${confBadge(p)}${d != null ? ` · 距我 ${fmtDist(d)}` : ''}</div>${p.hours || p.ticket || p.mustOrder ? `<div class="ef-pop-info">${p.hours ? `开放 ${esc(p.hours)} ` : ''}${p.ticket ? `票价 ${esc(p.ticket)} ` : ''}${p.mustOrder ? `必点 ${esc(p.mustOrder)}` : ''}</div>` : ''}${ratingTabs(p, rl)}${fieldBlock(p)}${p.url ? `<div><a class="ef-pop-site" href="${esc(p.url)}" target="_blank" rel="noopener">官方网站 →</a></div>` : ''}
+      <a href="${nv.href}" ${nv.blank ? `target="_blank" rel="noopener"` : ''} class="popup-nav ef-pop-go">${esc(nv.label)} →</a>
+      <div class="ef-pop-grid">
         ${nav.amapPin
-          ? `<a href="${nav.amapPin}" target="_blank" rel="noopener" style="color:#2E7D32">📍 跳转高德</a>
-        <a href="${nav.amapNav}" target="_blank" rel="noopener" style="color:#2E7D32">🧭 到这里去</a>`
-          : `<a href="${nav.yandexPin}" target="_blank" rel="noopener" style="color:#B71C1C">📍 跳转Yandex</a>
-        <a href="${nav.yandexNav}" target="_blank" rel="noopener" style="color:#B71C1C">🧭 到这里去</a>
-        <a href="${nav.googlePin}" target="_blank" rel="noopener" style="color:#1E5A8A">📍 跳转Google</a>
-        <a href="${nav.googleNav}" target="_blank" rel="noopener" style="color:#1E5A8A">🧭 到这里去</a>`}
+          ? `<a class="ef-pop-link" href="${nav.amapPin}" target="_blank" rel="noopener">跳转高德</a>
+        <a class="ef-pop-link" href="${nav.amapNav}" target="_blank" rel="noopener">高德导航</a>`
+          : `<a class="ef-pop-link" href="${nav.yandexPin}" target="_blank" rel="noopener">跳转Yandex</a>
+        <a class="ef-pop-link" href="${nav.yandexNav}" target="_blank" rel="noopener">Yandex导航</a>
+        <a class="ef-pop-link" href="${nav.googlePin}" target="_blank" rel="noopener">跳转Google</a>
+        <a class="ef-pop-link" href="${nav.googleNav}" target="_blank" rel="noopener">Google导航</a>`}
       </div>
     </div>`;
 }
@@ -1380,16 +1381,26 @@ async function main() {
   if (shareTokenFromUrl) import('./map/track/share-viewer.js').then((m) => m.mountTrackShareViewer({ map, LRef: L, token: shareTokenFromUrl })).catch(() => {});
 
   initPlayer({ map, state, markerById, routePoints, currentRoute, renderSidebar });
+  let allowLegacyPopup = false; // 仅「完整档案」显式请求时放行旧弹窗；其余点针/搜索/飞行统一进 DetailPresenter
   detailPresenter = createDetailPresenter({
+    map,
     getMode: () => getShellProfile().get().cardDetailMode,
     getNavTarget: (p) => navHref(p, navLinks(p)),
     onOpenLegacyPopup: (p) => {
       const m = markerById.get(p.id);
       if (!m || !map.hasLayer(m)) return;
-      selectMarkerOnMap(p.id, m);
-      m.openPopup();
+      detailPresenter && detailPresenter.close();
+      allowLegacyPopup = true;
+      const pop = m.getPopup && m.getPopup();
+      const prevAuto = pop ? pop.options.autoPan : null;
+      if (pop) pop.options.autoPan = true; // 完整档案弹窗较高，允许 Leaflet 仅在越界时把弹窗平移回视口
+      try { selectMarkerOnMap(p.id, m); m.openPopup(); } finally {
+        if (pop) pop.options.autoPan = prevAuto;
+        allowLegacyPopup = false;
+      }
     },
     onModalChange: (open) => { if (miniCards) miniCards.setModalOpen(open); },
+    onLayoutChange: () => { if (miniCards) miniCards.refresh(); },
     getDistanceText: (p) => { const d = myDist(p); return d != null ? fmtDist(d) : ''; },
     getSublineText: (p) => {
       const entry = (window.__ratings__ && window.__ratings__.items) ? window.__ratings__.items[p.id] : null;
@@ -1397,7 +1408,20 @@ async function main() {
       return resolveSubline(p, loadTheme().sublineMode, { rating: scoreFromRatings(entry), distanceMeters: myDist(p), categoryLabel: cat ? cat.label : p.type });
     },
   });
-  map.on('popupopen', () => { if (detailPresenter) detailPresenter.close(); });
+  map.on('popupopen', (e) => {
+    if (!detailPresenter) return;
+    if (allowLegacyPopup) { detailPresenter.close(); return; }
+    const mode = getShellProfile().get().cardDetailMode;
+    if (mode !== 'sheet' && mode !== 'inspector') return;
+    const src = e.popup && e.popup._source;
+    let pid = null;
+    for (const [id, mk] of markerById) { if (mk === src) { pid = id; break; } }
+    const p = pid && pointById.get(pid);
+    if (!p) return;
+    if (src && src.closePopup) src.closePopup();
+    selectionStore.select(pid);
+    detailPresenter.open(p);
+  });
   miniCards = installMiniCards({
     map, L,
     getMarkers: () => Array.from(markerById.entries()).map(([id, m]) => ({ p: pointById.get(id), m })).filter((x) => x.p),
@@ -1414,6 +1438,23 @@ async function main() {
       openThemeDialog({ onClose: () => miniCards?.setModalOpen(false) });
     },
     getClusterGroups: () => Array.from(regionGroups.values()),
+  });
+  installMobileDock({
+    map,
+    onShowMap: () => closeSidebarMobile(),
+    onShowList: () => {
+      const sb = document.getElementById('sidebar');
+      if (sb && sb.classList.contains('closed')) document.getElementById('sidebar-toggle').click();
+    },
+    onOpenGpx: () => {
+      const b = document.querySelector('[data-gpx-entry]');
+      if (b && !b.textContent.startsWith('收起')) b.click();
+    },
+    onOpenCalendar: () => {
+      const b = document.querySelector('[data-track-cal-entry]');
+      if (b && !b.textContent.startsWith('收起')) b.click();
+    },
+    onOpenNotes: () => { window.location.href = './notes.html'; },
   });
 }
 

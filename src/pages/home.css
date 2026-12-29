@@ -1,56 +1,137 @@
-/* 导航页样式 */
-.home-grid {
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 20px 16px 32px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-}
+/* 导航首页：终末地「高级灰 × 信号黄」硬边几何版（仅使用 tokens.css 的 --ef-* 与 --sp-*） */
+body { background: var(--ef-paper); color: var(--ef-ink); }
 
-@media (max-width: 480px) {
-  .home-grid { grid-template-columns: 1fr; }
+.site-header {
+  background: var(--ef-bone);
+  border-bottom: 1px solid var(--ef-ink);
+  padding: var(--sp-5) var(--sp-4);
+  text-align: left;
+}
+.ef-hd-in { max-width: 980px; margin: 0 auto; }
+.ef-hd-over { font-size: 12px; font-weight: 700; color: var(--ef-mut); margin-bottom: var(--sp-2); }
+.ef-hd-brand { display: flex; align-items: center; gap: var(--sp-3); }
+.ef-logo-sq {
+  width: 22px;
+  height: 22px;
+  background: var(--ef-signal);
+  border: 2px solid var(--ef-ink);
+  box-shadow: inset 0 0 0 3px var(--ef-bone);
+  flex: none;
+}
+.site-header h1 { font-size: 24px; font-weight: 800; letter-spacing: 0; color: var(--ef-ink); }
+.site-header .sub { margin-top: var(--sp-2); font-size: 13px; color: var(--ef-mut); }
+
+.home-main { max-width: 980px; margin: 0 auto; padding: 0 var(--sp-4); }
+
+.home-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sp-3);
+  padding: var(--sp-4) 0 var(--sp-3);
+  margin: 0;
+  max-width: none;
 }
 
 .entry-card {
-  display: block;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 22px 18px;
-  transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  background: var(--ef-bone);
+  border: 1px solid var(--ef-ink);
+  border-radius: 0;
+  padding: var(--sp-3) var(--sp-3);
+  color: var(--ef-ink);
+  box-shadow: none;
+  transition: background-color 0.15s, border-color 0.15s;
 }
-
+.entry-card::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  right: -1px;
+  height: 4px;
+  background: transparent;
+}
+.entry-card.is-primary::before { background: var(--ef-signal); }
 .entry-card:hover,
 .entry-card:active {
-  transform: translateY(-2px);
-  border-color: var(--accent);
-  box-shadow: 0 4px 14px rgba(183, 28, 28, 0.08);
+  transform: none;
+  background: var(--ef-bone);
+  border-color: var(--ef-ink);
+  box-shadow: 4px 4px 0 var(--ef-signal);
 }
-
-.entry-card .icon { font-size: 30px; }
-.entry-card .name { margin-top: 10px; font-size: 17px; font-weight: 800; }
-.entry-card .desc { margin-top: 6px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.entry-card .icon {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ef-paper);
+  border: 1px solid var(--ef-ink);
+  color: var(--ef-ink);
+  font-size: 12px;
+}
+.entry-card.is-primary .icon { background: var(--ef-signal); color: var(--ef-signal-ink); }
+.entry-card .icon svg { width: 26px; height: 26px; }
+.ef-card-txt { flex: 1; min-width: 0; }
+.ef-card-code { font-size: 12px; color: var(--ef-mut); font-weight: 700; }
+.entry-card .name { margin-top: var(--sp-1); font-size: 18px; font-weight: 800; line-height: 1.3; }
+.entry-card .desc { margin-top: var(--sp-1); font-size: 12px; color: var(--ef-mut); line-height: 1.45; }
+.ef-card-arrow {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ef-ink);
+  background: var(--ef-bone);
+  color: var(--ef-ink);
+  font-size: 16px;
+  font-weight: 800;
+}
+.entry-card.is-primary .ef-card-arrow { background: var(--ef-signal); color: var(--ef-signal-ink); }
 
 /* 板块统计条：与列表页 regionStats 同口径 */
 .home-regions {
-  max-width: 680px;
+  max-width: 980px;
   margin: var(--sp-4) auto 0;
-  padding: 0 var(--sp-4);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  padding: var(--sp-3) var(--sp-4) 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
   gap: var(--sp-2);
+  align-items: stretch;
 }
-.home-regions .hr-title { font-size: 12px; color: var(--muted); font-weight: 700; }
+.home-regions .hr-title { grid-column: 1 / -1; font-size: 12px; color: var(--ef-mut); font-weight: 700; }
 .home-regions .hr-item {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--card);
-  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--ef-ink);
+  border-radius: 0;
+  background: var(--ef-bone);
+  padding: var(--sp-2);
+  gap: var(--sp-1);
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ef-mut);
 }
-.home-regions .hr-item b { font-size: 13px; color: var(--text); }
+.home-regions .hr-item b { font-size: 14px; color: var(--ef-ink); }
+
+.site-footer {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: var(--sp-3) var(--sp-4) var(--sp-8);
+  text-align: left;
+  font-size: 12px;
+  color: var(--ef-mut);
+  border-top: 1px solid var(--ef-hair);
+}
+
+@media (min-width: 680px) {
+  .home-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 1024px) {
+  .home-grid { grid-template-columns: repeat(3, 1fr); }
+}
