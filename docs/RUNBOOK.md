@@ -103,6 +103,12 @@ curl -s https://julyyunna.art/api/v1/health
 - 运营商短信会对告警内容里的 IP/链接打码，收到短信后看邮件或登录控制台查看完整详情。
 - **服务器本地兜底自检**（已配置每 10 分钟 cron）：`/srv/niuma/bin/health-check.sh`（母本 `tools/deploy/health-check.sh`）检查 `version.json` sha 与 git main 一致 + 本机与公网 `/api/v1/health` 200，异常写 `/srv/niuma/.health-alert` 文件；仓库内 `node tools/site-monitor.mjs` 可随时在任意电脑手动做全站外探针（含前后端版本一致性与 TLS 证书剩余天数）。
 
+### 旧 PHP 公网入口永久封死（2026-12-29 P1.1 补充收口）
+- 生产 nginx（`/www/server/panel/vhost/nginx/julyyunna.art.conf`）的 `location ^~ /api/`（非 `/api/v1/` 的请求）已改为 `default_type application/json; return 404 '{"error":"旧接口已退役，请使用 /api/v1/"}';`，不再连接 `php-fpm`。
+- 原因：此前即使 `public/` 与上线自检去掉了 PHP，nginx 仍把 `/api/index.php` 指向 `/www/wwwroot/julyyunna.art/api/` 的冻结 PHP 文件（公网可返回 401 执行旧逻辑、读写另一套旧 SQLite 库，构成安全暴露面与双后端双库多轨）。
+- 旧 PHP 文件已移出 webroot 到 `/root/niuma-php-retired-backup/api-20261229-222438/`；vhost 改前备份在 `/root/niuma-ops-backup-nginx-20261229-222438.conf`。SSL 续期路径 `location ^~ /.well-known/acme-challenge/` 仍指 `/www/wwwroot/julyyunna.art`，未受影响。
+- 回滚方式仅限回滚到 `post-receive` 的历史 **Node release**（`/srv/niuma/releases/<sha>` 切 `current` 软链），**严禁再恢复 PHP location 或 PHP-FPM 路由**。
+
 ### 换行与钩子维护纪律（P0 新增）
 - 根 `.gitattributes` 已强制 `*.sh`、`tools/deploy/post-receive`、`gradlew` 用 LF 入库/检出（CRLF 会导致 Linux `bash` 报 `\r: command not found`）。
 - 修改 `tools/deploy/post-receive` 母本后，**push 前先手动预装到服务器钩子**（本次就生效）：

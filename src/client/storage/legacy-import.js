@@ -149,18 +149,24 @@ export async function importGuestIntoUserOnce({ userStore, openGuestStore, now =
   if (!userStore) return { imported: false };
   const done = await userStore.getMeta(META_GUEST_IMPORT_DONE);
   if (done) return { imported: false, skipped: true };
-  await userStore.setMeta(META_GUEST_IMPORT_DONE, { at: now() }); // 先占位防并发重复导入；失败也可由用户手动导入备份
   const guest = await openGuestStore();
   const gTrips = await guest.listTrips({ includeDeleted: true });
   const gVisits = await guest.listVisits({ includeDeleted: true });
-  if (!gTrips.length && !gVisits.length) return { imported: false, trips: 0, visits: 0 };
+  const gLegs = guest.listLegs ? await guest.listLegs({ includeDeleted: true }) : [];
+  const gEvents = guest.listEvents ? await guest.listEvents() : [];
+  if (!gTrips.length && !gVisits.length && !gLegs.length && !gEvents.length) {
+    await userStore.setMeta(META_GUEST_IMPORT_DONE, { at: now(), empty: true });
+    return { imported: false, trips: 0, visits: 0 };
+  }
   const uTripIds = new Set((await userStore.listTrips({ includeDeleted: true })).map((t) => t.id));
   const uVisitIds = new Set((await userStore.listVisits({ includeDeleted: true })).map((v) => v.id));
+  const uLegIds = new Set((await userStore.listLegs({ includeDeleted: true })).map((l) => l.id));
   const addTrips = gTrips.filter((t) => !uTripIds.has(t.id));
   const addVisits = gVisits.filter((v) => !uVisitIds.has(v.id));
-  if (addTrips.length || addVisits.length) {
-    const r = await userStore.importAll({ trips: addTrips, visits: addVisits, events: [], legs: [] }, { mode: 'merge' });
-    if (!r.ok) return { imported: false, error: r.error };
-  }
-  return { imported: true, trips: addTrips.length, visits: addVisits.length, newTrips: addTrips, newVisits: addVisits };
+  const addLegs = gLegs.filter((l) => !uLegIds.has(l.id));
+  // importAll merge 在成员库内与 Outbox 入队同一事务提交（新增项自动进用户上云队列，无需外部再手动 enqueue）
+  const r = await userStore.importAll({ trips: addTrips, visits: addVisits, legs: addLegs, events: gEvents }, { mode: 'merge' });
+  if (!r.ok) return { imported: false, error: r.error }; // 失败不写完成标记，下次可重试（merge 幂等）
+  await userStore.setMeta(META_GUEST_IMPORT_DONE, { at: now(), trips: addTrips.length, visits: addVisits.length, legs: addLegs.length });
+  return { imported: true, trips: addTrips.length, visits: addVisits.length, legs: addLegs.length, newTrips: addTrips, newVisits: addVisits };
 }

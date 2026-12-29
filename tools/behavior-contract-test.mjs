@@ -7,7 +7,7 @@
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
-import { resolve, extname, join, dirname } from 'node:path';
+import { resolve, extname, join, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -42,6 +42,15 @@ function startStaticServer() {
     const srv = createServer((rq, rs) => {
       try {
         const urlPath = decodeURIComponent(new URL(rq.url, 'http://127.0.0.1').pathname);
+        // 仅用于本地浏览器 IndexedDB 架构契约测试：同源只读提供仓库 src/ 下纯 ESM 模块（严格防目录穿越，不上线、不进 public/）
+        if (urlPath.startsWith('/__src__/')) {
+          const srcRoot = resolve(root, 'src');
+          const pSrc = resolve(srcRoot, urlPath.slice('/__src__/'.length));
+          if (!pSrc.startsWith(srcRoot + sep) || !pSrc.endsWith('.js') || !existsSync(pSrc) || statSync(pSrc).isDirectory()) { rs.writeHead(404); rs.end(); return; }
+          rs.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+          rs.end(readFileSync(pSrc));
+          return;
+        }
         let p = resolve(SERVE_ROOT, '.' + (urlPath === '/' ? '/map.html' : urlPath));
         if (!p.startsWith(SERVE_ROOT)) { rs.writeHead(403); rs.end(); return; }
         if (urlPath.startsWith('/api/')) {
@@ -279,6 +288,125 @@ try {
   await dpage.waitForTimeout(2000);
   ok('C8 桌面端不渲染移动胶囊与移动顶头', (await dpage.locator('.mc-cap-dock, .mc-top-root').count()) === 0);
   await dctx.close();
+
+  // ===== C9 · 真实浏览器 IndexedDB 主库契约（P1.2）：v3→v4 升级、跨库轨迹迁移、单例缓存、同事务 Outbox 与 abort 回滚 =====
+  {
+    const ictx = await browser.newContext({ serviceWorkers: 'block' });
+    const ip = await ictx.newPage();
+    const idbErrs = [];
+    ip.on('pageerror', (e) => idbErrs.push(String(e.message || e)));
+    await ip.goto(BASE + '/index.html', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    const r = await ip.evaluate(async () => {
+      const failures = [];
+      const check = (cond, msg) => { if (!cond) failures.push(msg); };
+      const uidTest = 'idbt_' + Date.now().toString(36);
+      const mainName = `travel-trips-u-${encodeURIComponent(uidTest)}`;
+      const trackName = `travel-tracks-u-${encodeURIComponent(uidTest)}`;
+
+      const openRaw = (name, version, onUp) => new Promise((resolve, reject) => {
+        const req = version ? indexedDB.open(name, version) : indexedDB.open(name);
+        req.onupgradeneeded = () => onUp && onUp(req.result);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('open failed'));
+      });
+      const makeTrip = (id, title) => ({
+        id, schemaVersion: 2, title, status: 'draft', startDate: '', endDate: '', dateMode: 'relative',
+        homeTimeZone: '', currency: 'RUB', visibility: 'private', cities: [], days: [], members: [], tags: [],
+        notes: '', origin: null, createdAt: Date.now(), updatedAt: Date.now(), revision: 1,
+      });
+
+      try {
+        // 预建旧版 v3 主库（6 个旧 store，无 trackSessions）并放入一条旧行程
+        const db3 = await openRaw(mainName, 3, (db) => {
+          for (const s of ['trips', 'visits', 'events', 'legs', 'outbox']) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'k' });
+        });
+        await new Promise((resolve, reject) => {
+          const t = db3.transaction('trips', 'readwrite');
+          t.objectStore('trips').put(makeTrip('t_pre_v3', 'v3老行程'));
+          t.oncomplete = resolve; t.onerror = () => reject(t.error);
+        });
+        db3.close();
+
+        // 预建旧独立轨迹库 travel-tracks v1（含 waypoints）
+        const legacySessions = [
+          { id: 'legacy_trk_1', fingerprint: 'fp1', session: { id: 'legacy_trk_1', title: '旧库轨迹1', startMs: 1000, createdAtMs: 1000, segments: [{ kind: 'track', points: [{ lat: 55, lon: 37, timeMs: 1000 }] }], waypoints: [{ lat: 55.1, lon: 37.1, name: '航点保留' }] } },
+          { id: 'legacy_trk_2', fingerprint: 'fp2', session: { id: 'legacy_trk_2', title: '旧库轨迹2', startMs: 2000, createdAtMs: 2000, segments: [{ kind: 'track', points: [{ lat: 56, lon: 38, timeMs: 2000 }] }] } },
+        ];
+        const tdb = await openRaw(trackName, 1, (db) => {
+          if (!db.objectStoreNames.contains('sessions')) {
+            const os = db.createObjectStore('sessions', { keyPath: 'id' });
+            os.createIndex('by_fingerprint', 'fingerprint', { unique: false });
+          }
+        });
+        await new Promise((resolve, reject) => {
+          const t = tdb.transaction('sessions', 'readwrite');
+          for (const r of legacySessions) t.objectStore('sessions').put(r);
+          t.oncomplete = resolve; t.onerror = () => reject(t.error);
+        });
+        tdb.close();
+
+        const m = await import('/__src__/client/storage/local-db.js');
+        const tstoreMod = await import('/__src__/client/storage/track-store.js');
+        const store = await m.openLocalDatabase({ userId: uidTest });
+        check(store.degraded === false && store.syncOutboxEnabled === true, '成员主库模式或 degraded 异常');
+
+        // v3 → v4 升级不丢旧数据
+        const oldTrip = await store.getTrip('t_pre_v3');
+        check(!!oldTrip && oldTrip.title === 'v3老行程', 'v3→v4 升级后旧行程丢失');
+
+        // 跨库迁移进主库 + waypoints 完整 + 迁移前快照 + 旧库原样未删
+        const migrated = await store.listTrackRecords();
+        check(migrated.length === 2, `跨库迁移轨迹数不符：${migrated.length}`);
+        const m1 = migrated.find((x) => x.id === 'legacy_trk_1');
+        check(m1 && m1.session.waypoints?.[0]?.name === '航点保留', '迁移轨迹 waypoints 丢失');
+        const snap = await store.getMeta('backup:travel-tracks-pre-migrate-v1');
+        check(snap && snap.count === 2 && Array.isArray(snap.rows), '迁移前自动快照缺失');
+        const oldTdb = await openRaw(trackName);
+        const stillThere = await new Promise((resolve) => {
+          const rq = oldTdb.transaction('sessions', 'readonly').objectStore('sessions').getAll();
+          rq.onsuccess = () => resolve((rq.result || []).length);
+          rq.onerror = () => resolve(0);
+        });
+        oldTdb.close();
+        check(stillThere === 2, '旧轨迹库被误删或改动（应保持只读原样）');
+
+        // 单例缓存与轨迹薄适配同库
+        const storeAgain = await m.openLocalDatabase({ userId: uidTest });
+        check(storeAgain === store, 'openLocalDatabase 未返回同一 store 单例');
+        const ts = await tstoreMod.openLocalTrackStore({ userId: uidTest });
+        await ts.put({ id: 'via_adapter', startMs: 5, createdAtMs: 5, segments: [] }, 'fp_adapter');
+        check(!!(await store.getTrackRecord('via_adapter')), 'openLocalTrackStore 写入未落到主库 trackSessions');
+
+        // 业务写与 Outbox 同事务立即生效（零 bridge/零等待）
+        await store.saveTrip(makeTrip('t_rt_idb', '真实IDB同事务'));
+        const ob = await store.listOutbox();
+        check(ob.some((i) => i.entityId === 't_rt_idb' && i.status === 'pending'), 'saveTrip 后 Outbox 未立即同事务可见');
+
+        // 驱动层多表事务抛错 abort → trips 与 outbox 一起回滚
+        let aborted = false;
+        try {
+          await store.driver.transact(['trips', 'outbox'], 'readwrite', async (tx) => {
+            await tx.put('trips', makeTrip('t_should_abort', '不应存在'));
+            await tx.put('outbox', { id: 'ob_should_abort', entityKey: 'trip:t_should_abort', entity: 'trip', entityId: 't_should_abort', status: 'pending' });
+            throw new Error('force-abort');
+          });
+        } catch { aborted = true; }
+        check(aborted, 'abort 测试未抛出预期异常');
+        check((await store.getTrip('t_should_abort')) === undefined, 'abort 后 trips 表残留脏行');
+        check(!(await store.listOutbox()).some((x) => x.id === 'ob_should_abort'), 'abort 后 outbox 表残留脏行');
+
+        return { ok: failures.length === 0, failures };
+      } catch (e) {
+        return { ok: false, failures: [...failures, String((e && e.stack) || e)] };
+      }
+    });
+    checkR: {
+      const all = [...(r.failures || []), ...idbErrs];
+      ok('C9 真实 IndexedDB v3→v4 升级/跨库迁移零丢失/单库单例/同事务 Outbox/abort 双表回滚', r.ok && all.length === 0, all.join(' | '));
+    }
+    await ictx.close();
+  }
 
   // 记录非地图页跳回地图的 MPA 整页重载基线（R3 单壳化的核心对照指标）
   metrics.mpaTabReloadMs = await (async () => {

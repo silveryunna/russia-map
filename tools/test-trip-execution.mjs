@@ -2,7 +2,7 @@
 // M1 行中执行质量门：Today 计算、到达/完成/跳过、ChangeEvent/TransitLeg 存储、Diff、核验任务
 // 用法: node tools/test-trip-execution.mjs
 import { createDay, createItem, createTrip, createVisit, validateChangeEvent, validateTransitLeg, validateTrip, validateVisit } from '../src/domain/trip/schema.js';
-import { createMemoryDriver, openTripStore } from '../src/pages/trip/store.js';
+import { createMemoryDriver, openTripStore } from '../src/client/storage/trip-store.js';
 import { completeItem, dayExecution, diffTrips, executionReport, findTodayDay, nearestDay, recordArrival, skipItem, summarizeDiff, verificationTasks } from '../src/domain/trip/execution.js';
 import { projectVisits } from '../src/pages/visits/repository.js';
 

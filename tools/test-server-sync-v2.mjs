@@ -152,6 +152,21 @@ function makeTrip(id, title = '同步行程', extra = {}) {
     const tomb = pullBDel.json().changes.find((c) => c.entity === 'leg' && c.id === leg1.id);
     assert.ok(tomb && tomb.deletedAt > 0 && tomb.op === 'delete', 'pull 下发 leg 软删墓碑');
 
+    // 5b) 单实体快照接口 GET /sync/v2/entity：鉴权、跨用户隔离（同 id 各读各的、B 独占 id 对 A 404）、已软删快照带 deletedAt、不存在 404
+    assert.equal((await call('GET', '/api/v1/sync/v2/entity?entity=leg&id=' + leg1.id)).statusCode, 401);
+    const snapA = (await call('GET', '/api/v1/sync/v2/entity?entity=leg&id=' + leg1.id, { token: tokA })).json();
+    assert.equal(snapA.data.actualMinutes, 16, '同 id 下 A 快照读到的是 A 自己的未删版本，不受 B 软删影响');
+    assert.equal((await call('GET', '/api/v1/sync/v2/entity?entity=leg&id=' + leg1.id, { token: tokB })).statusCode, 200);
+    const snapB = (await call('GET', '/api/v1/sync/v2/entity?entity=leg&id=' + leg1.id, { token: tokB })).json();
+    assert.ok(snapB.deletedAt > 0 && snapB.revision >= 2, 'B 已软删实体快照返回 deletedAt 墓碑信息');
+    await call('POST', '/api/v1/sync/v2/push', {
+      token: tokB,
+      body: { clientSchemaVersion: 1, mutations: [{ mutationId: mid('bonly'), entity: 'leg', id: 'leg_only_b_999', op: 'upsert', baseRevision: 0, data: { ...leg1, id: 'leg_only_b_999' } }] },
+    });
+    assert.equal((await call('GET', '/api/v1/sync/v2/entity?entity=leg&id=leg_only_b_999', { token: tokA })).statusCode, 404, 'B 独占 leg 对 A 快照 404（不泄露存在性）');
+    assert.equal((await call('GET', '/api/v1/sync/v2/entity?entity=trip&id=no_such_trip_xyz', { token: tokB })).statusCode, 404);
+    assert.equal((await call('GET', '/api/v1/sync/v2/entity?entity=unregistered_thing&id=x', { token: tokB })).statusCode, 404);
+
     // 分页游标推进单调且无遗漏：limit=1 逐页拉完全部流水，最终 nextCursor == MAX(sync_ops.seq)
     const uidB = (await call('GET', '/api/v1/auth/me', { token: tokB })).json().user.id;
     let cur = 0;

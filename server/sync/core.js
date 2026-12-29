@@ -200,5 +200,22 @@ export function createSyncCore({ db, tx, adapters = createBaseRevisionAdapters()
     });
   }
 
-  return { push, pull, registry };
+  // 单实体服务端权威快照（只读，严格 owner_id 隔离；供客户端 Discard/保留服务端精确回滚，不依赖游标流水）
+  function getEntity(userId, entityType, entityId) {
+    const adapter = registry.get(entityType);
+    if (!adapter || !entityId) return null;
+    const c = compiled.get(adapter.entityType);
+    const row = c.select.get(userId, String(entityId));
+    if (!row) return null;
+    return {
+      entity: adapter.entityType,
+      id: row.id,
+      op: row.deleted_at ? 'delete' : 'upsert',
+      revision: row.revision,
+      deletedAt: row.deleted_at || null,
+      data: adapter.toDto(row),
+    };
+  }
+
+  return { push, pull, getEntity, registry };
 }

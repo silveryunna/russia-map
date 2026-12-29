@@ -11,7 +11,7 @@ import { apiFetch } from '../shared/http.js';
 import { readToken } from '../shared/auth-session.js';
 import { createAlbumsApi } from '../client/api/modules/albums.js';
 import { prepareImageForUpload } from '../client/media/image-prepare.js';
-import { openTripStore, createIdbDriver } from './trip/store.js';
+import { openLocalDatabase } from '../client/storage/local-db.js';
 import { registerSW } from '../shared/sw-register.js';
 import { renderIcpFooter } from '../shared/icp-footer.js';
 import { installAppNav } from '../shared/app-nav.js';
@@ -177,7 +177,7 @@ function renderImmichPanel() {
 
 async function prefillImmichDates() {
   try {
-    const store = await openTripStore({ driver: createIdbDriver() });
+    const store = await openLocalDatabase();
     const trips = await store.listTrips();
     const t = trips.find((x) => x.dateMode === 'fixed' && x.startDate && x.endDate && (x.status === 'active' || x.status === 'planned'))
       || trips.find((x) => x.dateMode === 'fixed' && x.startDate && x.endDate);

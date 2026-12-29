@@ -25,6 +25,17 @@ export function registerSyncRoutes(app, { db, tx }) {
     return core.pull(req.user.id, { cursor: req.query?.cursor, limit: req.query?.limit });
   };
 
+  // 单实体只读权威快照（仅 v2 路径；强制 owner_id = 当前用户，非本人或不存在统一 404）
+  app.get('/api/v1/sync/v2/entity', async (req, reply) => {
+    if (!requireUser(req, reply)) return;
+    const entity = String(req.query?.entity || '');
+    const id = String(req.query?.id || '');
+    if (!entity || !id) return reply.code(400).send({ error: '缺少 entity 或 id 参数' });
+    const snap = core.getEntity(req.user.id, entity, id);
+    if (!snap) return reply.code(404).send({ error: '实体不存在' });
+    return snap;
+  });
+
   app.post('/api/v1/sync/v2/push', pushHandler);
   app.get('/api/v1/sync/v2/pull', pullHandler);
   // 过渡期旧 URL 别名：与 v2 完全同一 handler（非第二套实现）

@@ -1,10 +1,10 @@
 // 浏览器运行时同步装配（同页同用户单例）：
-// - 未登录游客不启动云端引擎（游客数据只存本机 travel-trips 库，隐私零上云）；
-// - 登录成员：使用按 userId 分区的 IndexedDB 库；首次登录把本机游客库数据单向合并进账号一次并上传；
-// - 离线先读本地 IDB（不阻塞首屏），引擎在后台 start/pull/push，远端变更落库后 store 通知各仓库自动刷新；
-// - 其它标签页发生登出/换号时自动 reload，确保屏幕与打开的库始终属于当前登录用户（物理分区防串号）。
+// - 未登录游客不启动云端引擎（游客库只存本机，syncOutbox=false 不入上云队列，隐私零上云）；
+// - 登录成员：统一通过 openLocalDatabase 拿主库单例（与页面/打卡仓储共享同一 store 实例与同事务 Outbox 规则）；
+// - 首次登录把本机游客库单向合并进账号一次（importAll 在成员库同一事务内写入业务记录 + Outbox，无手动补队列入队）；
+// - 离线先读本地 IDB（不阻塞首屏），引擎在后台 start/pull/push；其它标签页登出/换号自动 reload 物理分区隔离。
 import { readUser, USER_KEY, TOKEN_KEY } from '../../shared/auth-session.js';
-import { createIdbDriver, openTripStore, TRIP_DB_NAME, dbNameForUser } from '../../pages/trip/store.js';
+import { openLocalDatabase } from './local-db.js';
 import { importGuestIntoUserOnce } from './legacy-import.js';
 import { createSyncEngine } from './sync-engine.js';
 import { createSyncApi } from '../api/modules/sync.js';
@@ -20,8 +20,7 @@ export function getUserSyncEngine() {
   if (instances.has(key)) return instances.get(key);
 
   const p = (async () => {
-    const expectedDb = dbNameForUser(user.id);
-    const store = await openTripStore({ driver: createIdbDriver(globalThis.indexedDB, expectedDb) });
+    const store = await openLocalDatabase({ userId: user.id });
     await store.getMeta('__probe');
 
     const engine = createSyncEngine({
@@ -31,23 +30,15 @@ export function getUserSyncEngine() {
       postsApi: createPostsApi(),
       autoFlush: true,
       autoPullOnStart: true,
-      bridge: true,
+      // 无 bridge：本地业务写已在 store 内与 Outbox 同事务提交，引擎不再监听 store 补队列
     });
 
-    // 先把游客本地数据并入（一次），并把新增条目显式排入 Outbox（importAll 的 'import' 通知不触发桥）
+    // 首次把游客本地数据并入（importAll 同事务写 Outbox，不再手动循环 enqueue）
     try {
-      const r = await importGuestIntoUserOnce({
+      await importGuestIntoUserOnce({
         userStore: store,
-        openGuestStore: async () => openTripStore({ driver: createIdbDriver(globalThis.indexedDB, TRIP_DB_NAME) }),
+        openGuestStore: () => openLocalDatabase({ userId: null }),
       });
-      if (r && r.imported) {
-        for (const t of r.newTrips || []) {
-          if (!t.deletedAt) await engine.outbox.enqueue({ entity: 'trip', entityId: t.id, op: 'upsert', data: t, visibility: t.visibility || 'private', baseRevision: t.serverRevision || 0 });
-        }
-        for (const v of r.newVisits || []) {
-          if (!v.deletedAt) await engine.outbox.enqueue({ entity: 'visit', entityId: v.id, op: 'upsert', data: v, baseRevision: v.serverRevision || 0 });
-        }
-      }
     } catch { /* 游客库读取失败不阻断账号本身同步 */ }
 
     if (typeof document !== 'undefined' && document.body) {

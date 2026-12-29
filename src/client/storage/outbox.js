@@ -1,9 +1,12 @@
-// Outbox 离线队列（持久化在当前用户的 IndexedDB 分区库 'outbox' 表）
+// Outbox 离线队列与纯合并规则
+// 两种使用方式共用**同一份合并纯函数 planOutboxEnqueue**（绝不写两份合并逻辑）：
+//  1) 本地主库业务写时：在 store 的同一个 IndexedDB 事务内调用 planOutboxEnqueue（见 trip-store.js enqueueOutboxInTx），
+//     业务记录与 Outbox 记录同事务提交或同事务回滚（废除异步 bridge 窗口）；
+//  2) 手动/离线短评队列操作：createOutboxQueue(store) 包装（带串行 promise 锁）。
 // 铁律：
-//  - 同一 entityKey 严格 FIFO（队首未成功前后续同实体变更不抢跑；队首 failed/conflict 时同实体后续挂起，异实体照跑）；
-//  - 同实体在「尚未发出过」（attempts===0）时合并多次本地修改为最新快照（省流量）；一旦已经发出过（attempts>0），
-//    合并新快照必须生成新 mutationId，否则服务端幂等表会把旧 mutationId 的缓存结果回放而丢掉新内容；
-//  - 网络超时重发沿用原 mutationId（服务端幂等回放防双写）；
+//  - 同一 entityKey 严格 FIFO（队首 failed/conflict/inflight 时同实体后续挂起，异实体照跑）；
+//  - 同实体在「尚未发出过」（attempts===0）时合并为最新快照保留 mutationId；已发出过（attempts>0）合并新内容换新 mutationId、attempts 归 0、
+//    status 回 pending、nextAttemptAt=0（新内容立即具备发送资格），防止服务端幂等表回放旧结果；
 //  - 每条携带 clientSchemaVersion，服务端高版本闸 409 schema-mismatch 时转 blocked 不硬写。
 
 import { SYNC_SCHEMA_VERSION } from '../../domain/sync-constants.js';
@@ -26,9 +29,67 @@ export function nextBackoffMs(attempts, baseMs = OUTBOX_BACKOFF_BASE_MS, capMs =
 }
 
 /**
+ * 纯函数（同步、零 IO、不修改入参）：计算一次入队在该实体当前 outbox 行集上的结果。
+ * @returns {{ changed: boolean, row: object }} changed=false 表示内容完全相同无需写；否则 row 为需 upsert 的单行记录
+ */
+export function planOutboxEnqueue(rowsForKey, incoming, { now = Date.now(), maxOrderSeq = 0, mutationIdFn = newMutationId } = {}) {
+  const { entity, entityId, op, data = null, visibility, baseRevision = 0, clientSchemaVersion = SYNC_SCHEMA_VERSION } = incoming;
+  const nextData = data === undefined ? null : JSON.parse(JSON.stringify(data ?? null));
+  const items = (Array.isArray(rowsForKey) ? rowsForKey : [])
+    .filter((r) => r && r.entityKey === entityKeyOf(entity, entityId))
+    .sort((a, b) => (b.orderSeq || 0) - (a.orderSeq || 0));
+
+  // 找最新一条尚未在飞的 pending/retrying 行合并（inflight 在飞不可改，failed/conflict 队首保护也不改）
+  const target = items.find((i) => i.status === 'pending' || i.status === 'retrying');
+  if (target) {
+    const nextVis = visibility || target.visibility;
+    if (target.op === op && JSON.stringify(target.data ?? null) === JSON.stringify(nextData) && target.visibility === nextVis) {
+      return { changed: false, row: target };
+    }
+    const nextRow = { ...target };
+    const alreadySent = (nextRow.attempts || 0) > 0;
+    nextRow.op = op;
+    nextRow.data = nextData;
+    if (nextVis) nextRow.visibility = nextVis;
+    nextRow.baseRevision = Number.isInteger(nextRow.baseRevision) ? nextRow.baseRevision : baseRevision;
+    nextRow.clientSchemaVersion = clientSchemaVersion;
+    if (alreadySent) {
+      nextRow.mutationId = mutationIdFn();
+      nextRow.attempts = 0;
+      nextRow.status = 'pending';
+      nextRow.nextAttemptAt = 0;
+    }
+    nextRow.updatedAt = now;
+    return { changed: true, row: nextRow };
+  }
+
+  const maxOrder = Math.max(maxOrderSeq, ...items.map((x) => Number(x.orderSeq) || 0));
+  const rec = {
+    id: mutationIdFn(),
+    entityKey: entityKeyOf(entity, entityId),
+    mutationId: mutationIdFn(),
+    entity,
+    entityId,
+    op,
+    baseRevision: Number.isInteger(baseRevision) ? baseRevision : 0,
+    data: nextData,
+    ...(visibility ? { visibility } : {}),
+    clientSchemaVersion,
+    status: 'pending',
+    attempts: 0,
+    nextAttemptAt: 0,
+    lastError: '',
+    serverData: null,
+    serverRevision: 0,
+    createdAt: now,
+    updatedAt: now,
+    orderSeq: maxOrder + 1,
+  };
+  return { changed: true, row: rec };
+}
+
+/**
  * 选出下一轮可并行执行的队首批次：每个 entityKey 只看「最老的一条活跃队列项」
- * （pending/retrying/inflight/failed/conflict 都算占住队首）。只有最老项是 pending/retrying 且已到期时才入选，
- * 因此不同 entityKey 互不阻塞，同 entityKey 绝不越序。
  */
 export function pickNextBatch(items, now, chainLimit = 4) {
   const ACTIVE = new Set(['pending', 'retrying', 'inflight', 'failed', 'conflict']);
@@ -70,60 +131,13 @@ export function createOutboxQueue(store, { now = () => Date.now() } = {}) {
     });
   }
 
-  async function enqueue({ entity, entityId, op, data = null, visibility, baseRevision = 0, clientSchemaVersion = SYNC_SCHEMA_VERSION }) {
+  async function enqueue(input) {
     return withLock(async () => {
-      const items = await store.listOutbox();
-      const key = entityKeyOf(entity, entityId);
-      const t = now();
-      // 合并尚未进入在飞状态的 pending/retrying 项（failed/conflict 保留状态等用户处理；若队首 failed/conflict 且本次为其同实体新修改，合并进该项快照并保留原状态提示用户）
-      let target = [...items].reverse().find((i) => i.entityKey === key && (i.status === 'pending' || i.status === 'retrying'));
-
-      if (target) {
-        const nextData = data === undefined ? null : JSON.parse(JSON.stringify(data ?? null));
-        const nextVis = visibility || target.visibility;
-        // 内容未变的重复通知（跨标签页/多 store 包装器重复触发）直接返回，不制造重复队列项或重置计数
-        if (target.op === op && JSON.stringify(target.data ?? null) === JSON.stringify(nextData) && target.visibility === nextVis) {
-          return target;
-        }
-        const alreadySent = (target.attempts || 0) > 0;
-        target.op = op;
-        target.data = nextData;
-        if (nextVis) target.visibility = nextVis;
-        target.baseRevision = Number.isInteger(target.baseRevision) ? target.baseRevision : baseRevision;
-        target.clientSchemaVersion = clientSchemaVersion;
-        if (alreadySent) {
-          target.mutationId = newMutationId();
-          target.attempts = 0; // 新变更重来计数，但下次发送即会带上新 baseRevision（若前次已在服务端落地，冲突机制会安全接住）
-        }
-        target.updatedAt = t;
-        await store.putOutboxRecord(target);
-        return target;
-      }
-
-      const maxOrder = items.reduce((m, x) => Math.max(m, Number(x.orderSeq) || 0), 0);
-      const rec = {
-        id: newMutationId(),
-        entityKey: key,
-        mutationId: newMutationId(),
-        entity,
-        entityId,
-        op,
-        baseRevision: Number.isInteger(baseRevision) ? baseRevision : 0,
-        data: data === undefined ? null : JSON.parse(JSON.stringify(data ?? null)),
-        ...(visibility ? { visibility } : {}),
-        clientSchemaVersion,
-        status: 'pending',
-        attempts: 0,
-        nextAttemptAt: 0,
-        lastError: '',
-        serverData: null,
-        serverRevision: 0,
-        createdAt: t,
-        updatedAt: t,
-        orderSeq: maxOrder + 1,
-      };
-      await store.putOutboxRecord(rec);
-      return rec;
+      const all = await store.listOutbox();
+      const maxOrderSeq = all.reduce((m, x) => Math.max(m, Number(x.orderSeq) || 0), 0);
+      const plan = planOutboxEnqueue(all, input, { now: now(), maxOrderSeq });
+      if (plan.changed) await store.putOutboxRecord(plan.row);
+      return plan.row;
     });
   }
 

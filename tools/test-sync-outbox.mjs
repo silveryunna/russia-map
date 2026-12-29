@@ -2,7 +2,7 @@
 // Phase 2 Outbox / 同步引擎 / 分区隔离 综合测试（内存驱动 + 真实 Fastify app.inject 服务端路由）
 import assert from 'node:assert/strict';
 import { createApp } from '../server/app.js';
-import { openTripStore, createMemoryDriver, dbNameForUser } from '../src/pages/trip/store.js';
+import { openTripStore, createMemoryDriver, dbNameForUser } from '../src/client/storage/trip-store.js';
 import { createVisitRepository } from '../src/pages/visits/repository.js';
 import { createDay, createItem, createTrip } from '../src/domain/trip/schema.js';
 import { createOutboxQueue, pickNextBatch, nextBackoffMs } from '../src/client/storage/outbox.js';
@@ -173,11 +173,11 @@ try {
   {
     const u = await makeUserAppDeps('devuser', 'DevUserPass!123');
     let online = true;
-    const store1 = await openTripStore({ driver: isoDriver() });
+    const store1 = await openTripStore({ driver: isoDriver(), syncOutbox: true });
     const engine1 = createSyncEngine({
       store: store1, userId: u.userId,
       api: createSyncApi({ fetchImpl: u.fetchImpl }), postsApi: createPostsApi({ fetchImpl: u.fetchImpl }),
-      onlineFn: () => online, autoFlush: false, bridge: true, debounceMs: 0,
+      onlineFn: () => online, autoFlush: false, debounceMs: 0,
     });
     const repo1 = await createVisitRepository({ store: store1, storage: null, skipLegacyImport: true });
 
@@ -186,11 +186,11 @@ try {
     await repo1.toggle('p002');
     await repo1.update('p001', { note: '离线写的短评感想', rating: { 出片: 5, 拥挤度: 3 } });
     await store1.saveTrip(makeTrip('t_offline_dev1', '离线时编辑的行程'));
-    await engine1.drainBridge();
+    // P1.2 起无 bridge：业务写完成即已同事务入 Outbox，直接读 outbox 表即可见
 
     assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM visits').get().c, 0, '断网时服务端零写入');
     const obOffline = await store1.listOutbox();
-    assert(obOffline.length >= 3, '离线操作已写入本地 Outbox');
+    assert(obOffline.length >= 3, '离线操作已同事务写入本地 Outbox');
 
     online = true;
     await engine1.syncNow();
@@ -198,11 +198,11 @@ try {
     assert.equal(engine1.getStatus().pendingCount, 0, '同步后队列清空');
 
     // 设备 2 拉取后一致
-    const store2 = await openTripStore({ driver: isoDriver() });
+    const store2 = await openTripStore({ driver: isoDriver(), syncOutbox: true });
     const engine2 = createSyncEngine({
       store: store2, userId: u.userId,
       api: createSyncApi({ fetchImpl: u.fetchImpl }), postsApi: createPostsApi({ fetchImpl: u.fetchImpl }),
-      autoFlush: false, bridge: true,
+      autoFlush: false,
     });
     await engine2.syncNow();
     assert.equal((await store2.listVisits()).length, 2, '设备 2 拉到设备 1 的打卡');
@@ -214,7 +214,6 @@ try {
     // 设备 2 取消打卡 p002（软删）→ 设备 1 pull 收到墓碑但本地记录仍留档
     const vP2_2 = (await store2.listVisits({ placeId: 'p002' }))[0];
     await store2.softDeleteVisitsByPlace('p002', Date.now());
-    await engine2.drainBridge();
     await engine2.syncNow();
     assert(vP2_2, 'p002 存在');
     await engine1.syncNow();
@@ -235,7 +234,7 @@ try {
     const engine = createSyncEngine({
       store, userId: u.userId,
       api: createSyncApi({ fetchImpl: u.fetchImpl }), postsApi: createPostsApi({ fetchImpl: u.fetchImpl }),
-      onlineFn: () => online, autoFlush: false, bridge: false,
+      onlineFn: () => online, autoFlush: false,
     });
     await engine.enqueueOfflineMoment({ pointId: 'p001', body: '离线短评一号', visibility: 'public' });
     await engine.enqueueOfflineMoment({ pointId: 'p001', body: '离线短评二号', visibility: 'private' });
@@ -272,10 +271,12 @@ try {
     const failingApi = {
       pullChanges: async () => ({ changes: [], nextCursor: 0, hasMore: false }),
       pushMutations: async () => { pushCalls++; throw Object.assign(new Error('模拟网关 503'), { status: 503 }); },
+      // Discard 时拉服务端权威快照：模拟该实体服务端不存在（404 → 本地按不存在落墓碑清理）
+      getEntitySnapshot: async () => { throw Object.assign(new Error('实体不存在'), { status: 404 }); },
     };
     const engine = createSyncEngine({
       store, userId: 'u-retry', api: failingApi, postsApi: {},
-      now: () => nowVal, onlineFn: () => true, autoFlush: false, bridge: false,
+      now: () => nowVal, onlineFn: () => true, autoFlush: false,
       backoffBaseMs: 1000, maxAttempts: 8, debounceMs: 0,
     });
     await engine.outbox.enqueue({ entity: 'trip', entityId: 't1', op: 'upsert', data: { id: 't1', title: 'x' }, baseRevision: 0 });
@@ -311,7 +312,7 @@ try {
       pullChanges: async () => ({ changes: [], nextCursor: 0, hasMore: false }),
       pushMutations: async (muts) => { retriedBody = muts; return { results: muts.map((m) => ({ mutationId: m.mutationId, entity: m.entity, id: m.id, status: 'applied', revision: 1 })), cursor: 0, serverTimeMs: nowVal, serverSchemaVersion: 1 }; },
     };
-    const engineRetry = createSyncEngine({ store, userId: 'u-retry', api: okApi, postsApi: {}, now: () => nowVal, onlineFn: () => true, autoFlush: false, bridge: false });
+    const engineRetry = createSyncEngine({ store, userId: 'u-retry', api: okApi, postsApi: {}, now: () => nowVal, onlineFn: () => true, autoFlush: false });
     const remainingFailed = (await store.listOutbox()).find((i) => i.status === 'failed');
     await engineRetry.retryItem(remainingFailed.id);
     assert(retriedBody && retriedBody.length === 1 && retriedBody[0].id === 't1', 'Retry 把保留的失败项重新上传成功');
@@ -324,8 +325,8 @@ try {
     const u = await makeUserAppDeps('confuser', 'ConfPass!12345');
     const s1 = await openTripStore({ driver: isoDriver() });
     const s2 = await openTripStore({ driver: isoDriver() });
-    const e1 = createSyncEngine({ store: s1, userId: u.userId, api: createSyncApi({ fetchImpl: u.fetchImpl }), autoFlush: false, bridge: false });
-    const e2 = createSyncEngine({ store: s2, userId: u.userId, api: createSyncApi({ fetchImpl: u.fetchImpl }), autoFlush: false, bridge: false });
+    const e1 = createSyncEngine({ store: s1, userId: u.userId, api: createSyncApi({ fetchImpl: u.fetchImpl }), autoFlush: false });
+    const e2 = createSyncEngine({ store: s2, userId: u.userId, api: createSyncApi({ fetchImpl: u.fetchImpl }), autoFlush: false });
 
     // 初始同步同一 trip（rev1）
     const t0 = makeTrip('t_conf', '初始标题');
@@ -393,7 +394,7 @@ try {
         return realRes;
       },
     };
-    const eIdem = createSyncEngine({ store: sIdem, userId: u2.userId, api: flakyApi, now: () => Date.now(), autoFlush: false, bridge: false });
+    const eIdem = createSyncEngine({ store: sIdem, userId: u2.userId, api: flakyApi, now: () => Date.now(), autoFlush: false });
     await eIdem.outbox.enqueue({ entity: 'trip', entityId: 't_idem', op: 'upsert', data: makeTrip('t_idem', '幂等防双写'), baseRevision: 0 });
     await eIdem.flush(); // 第 1 次：服务端已写 rev=1，但客户端收到网络错误 → retrying
     assert.equal(sIdem && (await sIdem.listOutbox()).length, 1);
@@ -419,7 +420,7 @@ try {
       pullChanges: async () => ({ changes: [], nextCursor: 0, hasMore: false }),
       pushMutations: async () => { n++; throw Object.assign(new Error('客户端版本过新'), { status: 409, code: 'schema-mismatch' }); },
     };
-    const engine = createSyncEngine({ store, userId: 'u-sch', api, autoFlush: false, bridge: false, onlineFn: () => true });
+    const engine = createSyncEngine({ store, userId: 'u-sch', api, autoFlush: false, onlineFn: () => true });
     await engine.outbox.enqueue({ entity: 'visit', entityId: 'v1', op: 'upsert', data: { id: 'v1', placeId: 'p1' }, baseRevision: 0 });
     await engine.flush();
     assert.equal(engine.getStatus().schemaBlocked, true);

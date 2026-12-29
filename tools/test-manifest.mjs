@@ -30,6 +30,7 @@ export const MANIFEST = [
   { cmd: ["tools/test-native-track-recorder.mjs"] },
   { cmd: ["tools/test-taxonomy-sync.mjs"] },
   { cmd: ["tools/test-sync-outbox.mjs"] },
+  { cmd: ["tools/test-one-db-sync.mjs"] },
   { cmd: ["tools/test-client-http.mjs"] },
   { cmd: ["tools/test-ai-plan-domain.mjs"] },
   { cmd: ["tools/test-server-auth-users.mjs"] },

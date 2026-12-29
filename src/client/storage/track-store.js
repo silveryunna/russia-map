@@ -1,18 +1,16 @@
-// 本地轨迹库（IndexedDB 按身份物理分区，对照 Trip 库 dbNameForUser 规范；不可用退回内存驱动并置 degraded=true 显式告警）
-// 当前 GPX-1 本地持久化口径：游客与成员的本机库严格隔离；游客永不上云。成员云端轨迹同步（ptc1+gzip chunk）留 GPX-2 端口。
+// 本地轨迹库适配层（P1.2 起改为读写统一主库 trackSessions store，不再打开独立 travel-tracks 库）
+// - 对外方法签名与原 openLocalTrackStore 完全兼容（put/getSession/listSessions/findByFingerprint/deleteSession），
+//   调用方（GPX 工具箱、跑步日历、账号统计、GPX-2 云端协调器）零改动即可获得「单一主库」；
+// - 跨库一次性迁移由 local-db.js 的 openLocalDatabase 自动执行（含迁移前自动快照与零丢失校验）；
+// - IndexedDB 不可用/打开失败时退回内存驱动并置 degraded=true 显式告警（绝不静默降级）。
 import { canonicalFingerprintInput } from '../../domain/track/model.js';
+import { openLocalDatabase, TRACK_DB_BASE, trackDbNameForUser } from './local-db.js';
 
-export const TRACK_DB_BASE = 'travel-tracks';
-const STORE_NAME = 'sessions';
-const INDEX_FP = 'by_fingerprint';
+export { TRACK_DB_BASE, trackDbNameForUser };
 export const PRIVACY_ZONES_KEY_BASE = 'travel-privacy-zones-v1';
 
 export function privacyZonesStorageKey(userId = null) {
   return userId ? `${PRIVACY_ZONES_KEY_BASE}:u-${encodeURIComponent(String(userId))}` : `${PRIVACY_ZONES_KEY_BASE}:guest`;
-}
-
-export function trackDbNameForUser(userId = null) {
-  return userId ? `${TRACK_DB_BASE}-u-${encodeURIComponent(String(userId))}` : TRACK_DB_BASE;
 }
 
 export async function computeTrackFingerprint(session, cryptoObj = globalThis.crypto) {
@@ -31,26 +29,6 @@ export async function computeTrackFingerprint(session, cryptoObj = globalThis.cr
   return `fnv:${h1.toString(16)}${h2.toString(16)}`;
 }
 
-function reqPromise(req) {
-  return new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
-}
-
-function openIdbDatabase(idb, dbName) {
-  return new Promise((res, rej) => {
-    const req = idb.open(dbName, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-        store.createIndex(INDEX_FP, 'fingerprint', { unique: false });
-      }
-    };
-    req.onsuccess = () => res(req.result);
-    req.onerror = () => rej(req.error || new Error('本机数据库打开失败'));
-    req.onblocked = () => rej(new Error('本机数据库被其它页面占用'));
-  });
-}
-
 function createMemoryStore({ userId, reason }) {
   const map = new Map();
   const sortOut = (recs) => recs.map((r) => r.session).sort((a, b) => (a.startMs ?? a.createdAtMs ?? 0) - (b.startMs ?? b.createdAtMs ?? 0));
@@ -64,36 +42,35 @@ function createMemoryStore({ userId, reason }) {
   };
 }
 
-export async function openLocalTrackStore({ userId = null, idb = globalThis.indexedDB } = {}) {
-  const dbName = trackDbNameForUser(userId);
-  if (!idb || typeof idb.open !== 'function') return createMemoryStore({ userId, reason: '当前环境不支持 IndexedDB' });
+const sortSessions = (rows) => rows.map((r) => r.session).sort((a, b) => (a.startMs ?? a.createdAtMs ?? 0) - (b.startMs ?? b.createdAtMs ?? 0));
 
-  let db;
-  try { db = await openIdbDatabase(idb, dbName); }
-  catch (e) { return createMemoryStore({ userId, reason: String(e && e.message || e) }); }
-
-  const txStore = (mode) => db.transaction(STORE_NAME, mode).objectStore(STORE_NAME);
-
+export async function openLocalTrackStore({ userId = null, idb = globalThis.indexedDB, mainStore = null } = {}) {
+  let store = mainStore;
+  if (!store) {
+    try { store = await openLocalDatabase({ userId, idb }); }
+    catch (e) { return createMemoryStore({ userId, reason: String(e && e.message || e) }); }
+  }
+  const dbName = store.dbName || 'travel-trips';
   return {
-    mode: 'indexeddb', degraded: false, userId, dbName,
+    mode: 'indexeddb', degraded: !!store.degraded, userId, dbName, mainStore: store,
     async put(session, fingerprint) {
-      await reqPromise(txStore('readwrite').put({ id: session.id, fingerprint, session }));
+      await store.putTrackRecord({ id: session.id, fingerprint, session });
       return { ok: true };
     },
     async getSession(id) {
-      const r = await reqPromise(txStore('readonly').get(id));
+      const r = await store.getTrackRecord(id);
       return r ? r.session : null;
     },
     async listSessions() {
-      const rows = await reqPromise(txStore('readonly').getAll());
-      return rows.map((r) => r.session).sort((a, b) => (a.startMs ?? a.createdAtMs ?? 0) - (b.startMs ?? b.createdAtMs ?? 0));
+      return sortSessions(await store.listTrackRecords());
     },
     async findByFingerprint(fp) {
-      const r = await reqPromise(txStore('readonly').index(INDEX_FP).get(fp));
-      return r ? r.session : null;
+      const rows = await store.listTrackRecords();
+      const hit = rows.find((r) => r.fingerprint === fp);
+      return hit ? hit.session : null;
     },
     async deleteSession(id) {
-      await reqPromise(txStore('readwrite').delete(id));
+      await store.deleteTrackRecord(id);
       return { ok: true };
     },
   };

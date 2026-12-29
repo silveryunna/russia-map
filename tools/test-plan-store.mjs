@@ -3,7 +3,7 @@
 // 覆盖：parseLegacyPlans 纯解析（裸数组/信封/损坏备份/坏条目过滤/槽位规范化）+
 // runLegacyImport 真实落库、原文备份进 IDB meta 后才删 localStorage、绝不写 localStorage 旧键、只跑一次。
 import { parseLegacyPlans, migrateLegacyPlanItem, runLegacyImport, LEGACY_PLANS_KEY, LEGACY_CHECKIN_KEY, LEGACY_CHECKIN_V1_KEY } from '../src/client/storage/legacy-import.js';
-import { createMemoryDriver, openTripStore } from '../src/pages/trip/store.js';
+import { createMemoryDriver, openTripStore } from '../src/client/storage/trip-store.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

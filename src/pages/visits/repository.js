@@ -2,7 +2,8 @@
 // - 不再向 localStorage 写 travel-checkin-v2 投影（旧 localStorage 只由 legacy-import.js 一次性读取迁移）。
 // - 取消打卡＝软删除（store.softDeleteVisitsByPlace 标记 deletedAt），5 分钟内可 undoDelete 恢复，历史永不物理删除。
 
-import { createIdbDriver, createMemoryDriver, openTripStore } from '../trip/store.js';
+import { createMemoryDriver, openTripStore } from '../../client/storage/trip-store.js';
+import { openLocalDatabase } from '../../client/storage/local-db.js';
 import { createVisit, isDateString } from '../../domain/trip/schema.js';
 import { dateInZone } from '../../domain/local-date.js';
 import { projectVisits, hasCheckin, totalVisits } from '../../domain/trip/visit-projection.js';
@@ -159,10 +160,10 @@ export async function openVisitRepository({ now = () => Date.now(), idFn, storag
   let store;
   let degraded = false;
   try {
-    store = await openTripStore({ driver: createIdbDriver(), now, idFn });
+    store = await openLocalDatabase({ now, idFn });
     await store.getMeta('__probe');
   } catch {
-    store = await openTripStore({ driver: createMemoryDriver(), now, idFn });
+    store = await openTripStore({ driver: createMemoryDriver(), now, idFn, syncOutbox: false });
     degraded = true;
   }
   const repo = await createVisitRepository({ store, storage, now, idFn, onChange, timeZone });

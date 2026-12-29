@@ -1,11 +1,14 @@
-// 同步引擎（每用户分区库一个实例）：Outbox 调度 + /sync/push、/sync/pull + 离线短评队列 + 冲突/失败处置 + 状态订阅。
-// 核心不变量：
-//  1) 拉取游标只由 /sync/pull 的 nextCursor 推进，绝不用 push 返回的 maxSeq（防跳过别的设备新写入而漏拉）；
-//  2) pull 覆盖保护：本地仍有 Outbox 未决项的实体一律不被 pull 覆盖（防回声覆盖离线未传修改）；
-//     已 clean 的实体仅在 change.revision > 本地 serverRevision 时应用（store.applyRemoteChanges 内还有一层防回退）；
-//  3) 同 entityKey 严格 FIFO（队首 failed/conflict 挂起同实体后续，异实体照常并行）；单实体连续网络/5xx 失败 8 次转 failed；
-//     Retry 保留原 mutationId（防已落地请求重复执行）；Discard 仅从队列移除（不删本机内容，不做全量覆盖）；
-//     冲突支持「保留我的」（以最新 serverRevision 为 baseRevision 重推）与「保留服务端」（重新全量 pull 服务端权威值）。
+// 统一同步调度器（SyncCore 客户端引擎）：唯一 Outbox 调度 + /sync/v2/push|pull + 离线短评队列 + 冲突/失败处置 + 状态订阅。
+// P1.2 架构不变量：
+//  1) 废除「store 写库 → BroadcastChannel/subscribe 异步桥补 Outbox」机制：成员库业务写在 store 内与 Outbox 同事务提交，
+//     本引擎只读/调度同一个 outbox 表（不再有 bridge 参数、不再有第二条入队路径）；
+//  2) 实体类型：trip / visit / leg 走服务端 SyncCore（/api/v1/sync/v2/push|pull），moment 走帖子幂等端点 —— 但仍共用一个 Outbox 表、
+//     一个调度器、一个同步胶囊与冲突面板（Prefs/分类/Track 元数据在 P1.3 接入同一调度器）；
+//  3) 拉取游标只由 /sync/v2/pull 的 nextCursor 推进（键名 'sync:v2:cursor'，绝不复用旧 change_seq 游标防跨表 seq 编号错位），
+//     且必须等 store.applyRemoteChanges 成功落库之后才写游标（若落库失败游标不动，下轮重拉幂等收敛，绝不先推游标丢数据）；
+//  4) pull 覆盖保护：本地 Outbox 未决项的实体不被 pull 覆盖；已 clean 的实体在 store 内做防回退保护；
+//  5) Discard 与「保留服务端」不再只删队列（假丢弃/游标超前永久分歧根因），而是调 /sync/v2/entity 拉服务端当前权威快照
+//     并 force 强制覆盖本地；离线或拉取失败时不删队列、不改本地并明确返回错误原因。
 import {
   createOutboxQueue, pickNextBatch, nextBackoffMs, newMutationId, entityKeyOf,
   MAX_OUTBOX_ATTEMPTS, OUTBOX_BACKOFF_BASE_MS, OUTBOX_BACKOFF_CAP_MS,
@@ -15,16 +18,16 @@ import { createSyncApi } from '../api/modules/sync.js';
 import { createPostsApi } from '../api/modules/posts.js';
 
 const ACTIVE_STATUSES = ['pending', 'inflight', 'retrying', 'failed', 'conflict', 'blocked'];
+const SYNC_CURSOR_META_KEY = 'sync:v2:cursor'; // 与旧 change_seq 游标 'sync:cursor' 物理隔离，首次自动从 0 全量拉齐 sync_ops 流水
 
 export function summarizeOutbox(items) {
   const list = Array.isArray(items) ? items : [];
   const count = (s) => list.filter((i) => i.status === s).length;
-  const retryingDue = list.filter((i) => i.status === 'retrying');
   return {
     total: list.filter((i) => ACTIVE_STATUSES.includes(i.status)).length,
     pending: list.filter((i) => i.status === 'pending').length,
     inflight: count('inflight'),
-    retrying: retryingDue.length,
+    retrying: list.filter((i) => i.status === 'retrying').length,
     waiting: list.filter((i) => i.status === 'pending' || i.status === 'retrying').length,
     failed: count('failed'),
     conflict: count('conflict'),
@@ -40,9 +43,8 @@ export function createSyncEngine({
   outbox = createOutboxQueue(store),
   now = () => Date.now(),
   onlineFn = () => (globalThis.navigator ? globalThis.navigator.onLine !== false : true),
-  autoFlush = true,          // true=真实浏览器自动调度；false=测试手动调 syncNow()/flush() 精确驱动
-  autoPullOnStart = true,    // start() 时是否先 pull 一次（生产 true，测试可关）
-  bridge = true,             // 是否订阅 store 本地写入自动入队（测试纯手动 enqueue 可传 false）
+  autoFlush = true,
+  autoPullOnStart = true,
   debounceMs = 800,
   pollIntervalMs = 30_000,
   backoffBaseMs = OUTBOX_BACKOFF_BASE_MS,
@@ -66,8 +68,6 @@ export function createSyncEngine({
   let lastOnline = true;
 
   let started = false;
-  let unsubStore = null;
-  let bridgeChain = Promise.resolve();
   let flushTimer = null;
   let retryTimer = null;
   let pollTimer = null;
@@ -93,7 +93,6 @@ export function createSyncEngine({
       lastSyncAt,
       lastError,
       counts,
-      // 供顶部胶囊直接展示的汇总字段
       pendingCount: counts.waiting + counts.inflight,
       failedCount: counts.failed,
       conflictCount: counts.conflict,
@@ -137,57 +136,8 @@ export function createSyncEngine({
     }, Math.max(0, delayMs));
   }
 
-  // 订阅本地 store 写入 → 自动写入 Outbox（忽略远端同步落库 sync-remote 与导入事件，防回声循环）
-  async function handleStoreChange(change) {
-    if (!change || !change.detail) return;
-    if (change.area === 'trips' && change.detail.id) {
-      const all = await store.listTrips({ includeDeleted: true });
-      const t = all.find((x) => x.id === change.detail.id);
-      if (!t) return;
-      if (t.deletedAt) {
-        await outbox.enqueue({ entity: 'trip', entityId: t.id, op: 'delete', baseRevision: t.serverRevision || 0 });
-      } else {
-        await outbox.enqueue({ entity: 'trip', entityId: t.id, op: 'upsert', data: t, visibility: t.visibility || 'private', baseRevision: t.serverRevision || 0 });
-      }
-    } else if (change.area === 'visits') {
-      let ids = Array.isArray(change.detail.ids) ? change.detail.ids : (change.detail.id ? [change.detail.id] : []);
-      if (!ids.length && change.detail.placeId) {
-        const forPlace = await store.listVisits({ placeId: change.detail.placeId, includeDeleted: true });
-        ids = forPlace.map((v) => v.id);
-      }
-      if (!ids.length) return;
-      const idSet = new Set(ids);
-      const all = await store.listVisits({ includeDeleted: true });
-      for (const v of all.filter((x) => idSet.has(x.id))) {
-        if (v.deletedAt) await outbox.enqueue({ entity: 'visit', entityId: v.id, op: 'delete', baseRevision: v.serverRevision || 0 });
-        else await outbox.enqueue({ entity: 'visit', entityId: v.id, op: 'upsert', data: v, baseRevision: v.serverRevision || 0 });
-      }
-    } else if (change.area === 'execution') {
-      if (change.detail.savedTrip && change.detail.tripId) {
-        const t = await store.getTrip(change.detail.tripId);
-        if (t) await outbox.enqueue({ entity: 'trip', entityId: t.id, op: 'upsert', data: t, visibility: t.visibility || 'private', baseRevision: t.serverRevision || 0 });
-      }
-      if (change.detail.visitId) {
-        const vs = await store.listVisits({ includeDeleted: true });
-        const v = vs.find((x) => x.id === change.detail.visitId);
-        if (v) {
-          if (v.deletedAt) await outbox.enqueue({ entity: 'visit', entityId: v.id, op: 'delete', baseRevision: v.serverRevision || 0 });
-          else await outbox.enqueue({ entity: 'visit', entityId: v.id, op: 'upsert', data: v, baseRevision: v.serverRevision || 0 });
-        }
-      }
-    } else {
-      return;
-    }
-    scheduleFlush();
-  }
-
-  function onStoreChange(change) {
-    if (!change || change.area === 'sync-remote' || change.detail?.fromSync) return;
-    bridgeChain = bridgeChain.then(() => handleStoreChange(change)).catch(() => {});
-  }
-
   async function loadCursor() {
-    return Number(await store.getMeta('sync:cursor')) || 0;
+    return Number(await store.getMeta(SYNC_CURSOR_META_KEY)) || 0;
   }
 
   async function pull({ reset = false } = {}) {
@@ -200,11 +150,12 @@ export function createSyncEngine({
       const busyKeys = new Set(obItems.map((i) => i.entityKey));
       const applicable = (page.changes || []).filter((c) => c && !busyKeys.has(entityKeyOf(c.entity, c.id)));
       if (applicable.length) {
+        // 先落库成功（可能抛错中止）：只有落库成功后才推进持久化游标，绝不允许游标超前导致永久丢拉
         const r = await store.applyRemoteChanges(applicable);
         totalApplied += r.applied || 0;
       }
       cursor = Number(page.nextCursor) || cursor;
-      await store.setMeta('sync:cursor', cursor);
+      await store.setMeta(SYNC_CURSOR_META_KEY, cursor);
       pages += 1;
       if (!page.hasMore) break;
     } while (pages < 200);
@@ -231,9 +182,7 @@ export function createSyncEngine({
 
     if (statusCode === 401) {
       authRequired = true;
-      for (const it of items) {
-        toWrite.push({ ...it, status: 'pending' }); // 登录过期不消耗重试次数、不丢队列
-      }
+      for (const it of items) toWrite.push({ ...it, status: 'pending' });
       await outbox.patchMany(toWrite);
       lastError = '登录已过期，重新登录后继续同步';
       return;
@@ -275,12 +224,8 @@ export function createSyncEngine({
   async function processMomentItem(item) {
     await outbox.patch(item.id, { status: 'inflight' });
     try {
-      if (item.op === 'delete') {
-        await postsApi.deletePost(item.entityId);
-      } else {
-        const body = { ...(item.data || {}), id: item.entityId, kind: 'moment' };
-        await postsApi.createPost(body);
-      }
+      if (item.op === 'delete') await postsApi.deletePost(item.entityId);
+      else await postsApi.createPost({ ...(item.data || {}), id: item.entityId, kind: 'moment' });
       await outbox.remove(item.id);
     } catch (e) {
       await failItems([item], e, { allowBackoff: true });
@@ -299,13 +244,11 @@ export function createSyncEngine({
       const batch = pickNextBatch(items, now(), chainConcurrency);
       if (!batch.length) break;
 
-      // 先把整批标为 inflight（持久化，崩溃重启由 recoverInflight 还原）
       await outbox.patchMany(batch.map((b) => ({ ...b, status: 'inflight' })));
       await refreshItemsAndEmit();
 
-      const syncBatch = batch.filter((b) => b.entity === 'trip' || b.entity === 'visit');
+      const syncBatch = batch.filter((b) => b.entity === 'trip' || b.entity === 'visit' || b.entity === 'leg');
       const momentBatch = batch.filter((b) => b.entity === 'moment');
-
       const tasks = momentBatch.map((m) => processMomentItem(m));
 
       if (syncBatch.length) {
@@ -320,7 +263,7 @@ export function createSyncEngine({
               if (r.status === 'applied') {
                 await outbox.remove(it.id);
                 await store.setServerRevision(it.entity, it.entityId, r.revision);
-                // 同实体排在后面尚未发送的新项继承新 serverRevision，避免无谓冲突
+                // 同实体后续未发送项继承新 serverRevision，避免无谓冲突
                 const rest = await outbox.list();
                 const toRebase = rest.filter((x) => x.entityKey === it.entityKey && (x.status === 'pending' || x.status === 'retrying'));
                 for (const x of toRebase) x.baseRevision = r.revision;
@@ -333,7 +276,6 @@ export function createSyncEngine({
                   lastError: '远端已有更新版本，请选择保留哪一份',
                 });
               } else {
-                // rejected：参数级拒绝不会靠重试变好，直接转 failed 供 Retry/Discard
                 await outbox.patch(it.id, {
                   status: 'failed',
                   attempts: maxAttempts,
@@ -350,12 +292,9 @@ export function createSyncEngine({
 
       await Promise.all(tasks);
       await refreshItemsAndEmit();
-
       if (authRequired || schemaBlocked) break;
-      // 若本轮出现了 conflict/failed，避免死循环空转（它们不占 pickNextBatch 可发送位，自然会在下一轮跳过）
       const after = await outbox.list();
-      const moreDue = pickNextBatch(after, now(), chainConcurrency);
-      if (!moreDue.length) break;
+      if (!pickNextBatch(after, now(), chainConcurrency).length) break;
     }
     scheduleAutoRetry();
     await refreshItemsAndEmit();
@@ -436,11 +375,52 @@ export function createSyncEngine({
     return syncNow();
   }
 
-  // Discard 只丢弃「待上传队列项」，不删除本机已有记录、不做全量拉取覆盖本机数据
+  /** 从服务端精确拉取该实体当前权威快照并强制覆盖本地（服务端 404 视为已不存在，本地落墓碑清理）。失败抛错不改本地。 */
+  async function restoreEntityFromServer(item) {
+    let change;
+    try {
+      const snap = await api.getEntitySnapshot(item.entity, item.entityId);
+      change = {
+        entity: item.entity, id: item.entityId,
+        revision: Number(snap.revision) || 0,
+        deletedAt: snap.deletedAt || null,
+        data: snap.data || null,
+      };
+    } catch (e) {
+      if (e && e.status === 404) {
+        change = { entity: item.entity, id: item.entityId, revision: 0, deletedAt: now(), data: null };
+      } else {
+        throw e; // 网络错误等：绝不删队列、不覆盖本地
+      }
+    }
+    await store.applyRemoteChanges([change], { force: true });
+  }
+
+  // Discard = 放弃本机未上传修改并用云端最新值覆盖本地（真回滚，非只删队列假丢弃）；离线时不执行破坏性操作
   async function discardItem(id) {
-    await outbox.remove(id);
-    await refreshItemsAndEmit();
-    return { ok: true };
+    const items = await outbox.list();
+    const item = items.find((x) => x.id === id);
+    if (!item) return { ok: false, error: '待处理项不存在或已处理' };
+    if (item.status === 'inflight') {
+      return { ok: false, busy: true, error: '这条记录正在上传中，请稍候再操作' };
+    }
+    if (!onlineFn() || typeof api.getEntitySnapshot !== 'function') {
+      const msg = '当前离线：放弃本地修改需要读取云端最新版本覆盖本机，请联网后再试（本地修改已保留）';
+      lastError = msg;
+      await refreshItemsAndEmit();
+      return { ok: false, offline: true, error: msg };
+    }
+    try {
+      await restoreEntityFromServer(item);
+      await outbox.remove(id);
+      lastError = '';
+      await refreshItemsAndEmit();
+      return { ok: true };
+    } catch (e) {
+      lastError = (e && e.message) || '拉取云端版本失败，已保留本地修改';
+      await refreshItemsAndEmit();
+      return { ok: false, offline: !!(e && e.status === 0), error: lastError };
+    }
   }
 
   async function resolveConflict(id, choice) {
@@ -465,9 +445,15 @@ export function createSyncEngine({
     }
 
     if (choice === 'server') {
+      // 精确用服务端当前权威快照 force 覆盖本实体（不依赖游标是否越过、不受本地 serverRevision 防回退阻挡、不扰动其它实体）
+      try {
+        await restoreEntityFromServer(item);
+      } catch (e) {
+        lastError = (e && e.message) || '拉取云端版本失败，冲突项已保留';
+        await refreshItemsAndEmit();
+        return { ok: false, error: lastError };
+      }
       await outbox.remove(item.id);
-      // 从 cursor=0 全量重拉服务端权威状态（pull 自动跳过其它仍在 Outbox 未决的实体），杜绝旧 serverData 过期
-      if (onlineFn()) await pull({ reset: true });
       await refreshItemsAndEmit();
       return { ok: true };
     }
@@ -489,10 +475,6 @@ export function createSyncEngine({
     started = true;
     await outbox.recoverInflight();
     await refreshItemsAndEmit();
-    if (bridge && typeof store.subscribe === 'function' && !unsubStore) {
-      unsubStore = store.subscribe(onStoreChange); // stop() 后重新 start 时再挂
-    }
-
     if (eventTarget && typeof eventTarget.addEventListener === 'function') {
       eventTarget.addEventListener('online', onWindowOnline);
     }
@@ -519,12 +501,7 @@ export function createSyncEngine({
     if (eventTarget && typeof eventTarget.removeEventListener === 'function') {
       eventTarget.removeEventListener('online', onWindowOnline);
     }
-    if (typeof unsubStore === 'function') { try { unsubStore(); } catch { /* ignore */ } }
-    unsubStore = null;
   }
-
-  // 桥订阅在工厂创建时立即挂载（start() 只负责恢复 inflight、网络事件与初始自动同步），避免漏调 start 丢变更
-  if (bridge && typeof store.subscribe === 'function') unsubStore = store.subscribe(onStoreChange);
 
   return {
     store,
@@ -543,10 +520,7 @@ export function createSyncEngine({
     discardItem,
     resolveConflict,
     enqueueOfflineMoment,
-    // 测试辅助：直接触发手动入队并等待桥队列清空
-    async drainBridge() { await bridgeChain; await refreshItemsAndEmit(); },
   };
 }
 
-// 供需要跨引擎共享订阅的工具（若同一 store 只 create 一次则不需要）
-export { ACTIVE_STATUSES };
+export { ACTIVE_STATUSES, SYNC_CURSOR_META_KEY };

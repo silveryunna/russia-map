@@ -4,7 +4,7 @@
 import {
   META_CHECKINS_BACKUP, META_CHECKINS_MIGRATED, META_PLANS_BACKUP, META_PLANS_MIGRATED,
   createMemoryDriver, openTripStore,
-} from '../src/pages/trip/store.js';
+} from '../src/client/storage/trip-store.js';
 import { createDay, createItem, createTrip, createVisit } from '../src/domain/trip/schema.js';
 
 let bad = 0;

@@ -15,7 +15,8 @@ import { suggestAlternatives } from '../domain/plan/alternatives.js';
 import { optimizeDayOrder } from '../domain/plan/solver.js';
 import { currencySymbol, taxiFareFor } from '../domain/plan/fare-table.js';
 import { registerSW } from '../shared/sw-register.js';
-import { createIdbDriver, createMemoryDriver, openTripStore } from './trip/store.js';
+import { createMemoryDriver, openTripStore } from '../client/storage/trip-store.js';
+import { openLocalDatabase } from '../client/storage/local-db.js';
 import { createChangeEvent, tripItemCount } from '../domain/trip/schema.js';
 import { diffTrips, summarizeDiff } from '../domain/trip/execution.js';
 import { isValidTimeZone, todayInZone } from '../domain/local-date.js';
@@ -1139,7 +1140,7 @@ async function refreshTrips() {
 
 async function bootStore() {
   try {
-    const idb = await openTripStore({ driver: createIdbDriver() });
+    const idb = await openLocalDatabase();
     await idb.getMeta('__probe'); // 真正打开一次数据库，隐私模式下会在这里失败
     store = idb;
   } catch {

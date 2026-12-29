@@ -6,7 +6,8 @@ import { installAppNav } from '../shared/app-nav.js';
 import '../shared/base.css';
 import './today.css';
 import { renderIcpFooter } from '../shared/icp-footer.js';
-import { createIdbDriver, createMemoryDriver, openTripStore } from './trip/store.js';
+import { createMemoryDriver, openTripStore } from '../client/storage/trip-store.js';
+import { openLocalDatabase } from '../client/storage/local-db.js';
 import { initDataSafety } from '../shared/data-safety.js';
 import { registerSW } from '../shared/sw-register.js';
 import {
@@ -578,7 +579,7 @@ async function openDefault() {
   pointsById = new Map(list.map(p => [p.id, p]));
   matrix = indexTransitMatrix(trs);
   try {
-    store = await openTripStore({ driver: createIdbDriver() });
+    store = await openLocalDatabase();
     await store.getMeta('__probe');
   } catch {
     store = await openTripStore({ driver: createMemoryDriver() });

@@ -3,8 +3,10 @@
 // 点开面板：逐条 Retry / Discard、冲突「保留我的 / 保留服务端」、一键重试全部失败、立即同步。
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+const ENTITY_LABELS = { trip: '行程', visit: '打卡', leg: '通行段', moment: '心得' };
+
 function describeItem(i) {
-  const kind = i.entity === 'trip' ? '行程' : (i.entity === 'visit' ? '打卡' : '心得');
+  const kind = ENTITY_LABELS[i.entity] || i.entity || '记录';
   const name = i.data?.title || i.data?.note || i.data?.placeId || i.entityId;
   const opLabel = i.op === 'delete' ? '删除' : '更新';
   return `${kind} · ${opLabel} · ${String(name || '').slice(0, 24)}`;
@@ -104,16 +106,18 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
     panel.querySelectorAll('[data-retry]').forEach((b) => { b.onclick = () => { b.disabled = true; engine.retryItem(b.dataset.retry).catch(() => {}); }; });
     panel.querySelectorAll('[data-discard]').forEach((b) => {
       b.onclick = async () => {
-        if (!globalThis.confirm('从待同步队列中丢弃这条记录？（不会删除你本机已保存的内容）')) return;
+        if (!globalThis.confirm('放弃这条本机尚未上传的修改，并恢复为云端最新版本？（需要联网读取云端版本；离线时不会执行）')) return;
         b.disabled = true;
-        await engine.discardItem(b.dataset.discard);
+        const r = await engine.discardItem(b.dataset.discard).catch((e) => ({ ok: false, error: e && e.message }));
+        if (r && r.ok === false && r.error) globalThis.alert(r.error);
         renderFromLatest();
       };
     });
     panel.querySelectorAll('[data-conflict]').forEach((b) => {
       b.onclick = async () => {
         b.disabled = true;
-        await engine.resolveConflict(b.dataset.id, b.dataset.conflict).catch(() => {});
+        const r = await engine.resolveConflict(b.dataset.id, b.dataset.conflict).catch((e) => ({ ok: false, error: e && e.message }));
+        if (r && r.ok === false && r.error) globalThis.alert(r.error);
         renderFromLatest();
       };
     });

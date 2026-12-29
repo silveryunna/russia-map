@@ -2,7 +2,7 @@
 // Visit repository 质量门：IndexedDB 是唯一事实源，travel-checkin-v2 只是派生缓存
 // 用法: node tools/test-visit-repository.mjs
 const CHECKIN_KEY = 'travel-checkin-v2';
-import { createMemoryDriver, openTripStore, META_CHECKINS_BACKUP } from '../src/pages/trip/store.js';
+import { createMemoryDriver, openTripStore, META_CHECKINS_BACKUP } from '../src/client/storage/trip-store.js';
 import { createVisitRepository } from '../src/pages/visits/repository.js';
 
 let bad = 0;
