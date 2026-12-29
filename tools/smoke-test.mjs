@@ -102,7 +102,7 @@ async function probe(name, viewport, shot) {
   const markers = await page.locator('.leaflet-marker-icon').count();
   ok(`${name} 地图标记渲染`, markers > 0, `${markers} 个`);
   // 白屏事故的特征错误（压缩产物补丁失败的表现就是 SyntaxError / JSON.parse）
-  const fatal = errors.filter(e => /SyntaxError|JSON\.parse/i.test(e));
+  const fatal = errors.filter(e => e.startsWith('pageerror:') || /SyntaxError|JSON\.parse|Uncaught/i.test(e));
   ok(`${name} 无致命 JS 错误`, fatal.length === 0, fatal[0] || '');
   if (errors.length) console.log(`  [${name} 全部 console 错误]`, JSON.stringify(errors.slice(0, 5)));
   await page.screenshot({ path: shot, fullPage: false });
@@ -223,7 +223,7 @@ async function probePlan(name, viewport, shot) {
     ok(`${name} 打车费用显示`, taxiChip.includes('₽'), taxiChip);
   }
 
-  const fatal = errors.filter(e => /SyntaxError|JSON\.parse|is not defined/i.test(e));
+  const fatal = errors.filter(e => e.startsWith('pageerror:') || /SyntaxError|JSON\.parse|Uncaught/i.test(e));
   ok(`${name} 行程页无致命 JS 错误`, fatal.length === 0, fatal[0] || '');
   if (errors.length) console.log(`  [${name} 行程页全部 console 错误]`, JSON.stringify(errors.slice(0, 5)));
   await page.screenshot({ path: shot, fullPage: false });
@@ -262,7 +262,7 @@ async function probePlanMobile(name, viewport, shot) {
   ok(`${name} 小屏时间轴可切换`, blocks === items, `${blocks} 块 / ${items} 项`);
   ok(`${name} 时间轴无横向溢出`, await overflow() <= 1, `${await overflow()}px`);
 
-  const fatal = errors.filter(e => /SyntaxError|JSON\.parse|is not defined/i.test(e));
+  const fatal = errors.filter(e => e.startsWith('pageerror:') || /SyntaxError|JSON\.parse|Uncaught/i.test(e));
   ok(`${name} 行程页无致命 JS 错误`, fatal.length === 0, fatal[0] || '');
   if (errors.length) console.log(`  [${name} 行程页全部 console 错误]`, JSON.stringify(errors.slice(0, 5)));
   await page.screenshot({ path: shot, fullPage: false });
@@ -326,7 +326,7 @@ async function probeToday(name, viewport, shot) {
     ok(`${name} 完成按钮可点`, false, '没有找到 [data-act="done"]');
   }
 
-  const fatal = errors.filter(e => /SyntaxError|JSON\.parse|is not defined/i.test(e));
+  const fatal = errors.filter(e => e.startsWith('pageerror:') || /SyntaxError|JSON\.parse|Uncaught/i.test(e));
   ok(`${name} 今日页无致命 JS 错误`, fatal.length === 0, fatal[0] || '');
   if (errors.length) console.log(`  [${name} 今日页全部 console 错误]`, JSON.stringify(errors.slice(0, 5)));
   await page.screenshot({ path: shot, fullPage: false });

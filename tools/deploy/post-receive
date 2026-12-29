@@ -11,7 +11,7 @@
 #     node_modules/      ← 钩子内 npm ci --omit=dev 预装（纯 JS、npmmirror ~1s，放在 public 之外防公网下载）
 # 安全特性：
 #   1) 切软链前完成 public 白名单装配、HTML 资源引用校验、后端 import 预检（失败不切换、线上零感知）
-#   2) 原子软链切换（mv -Tf）+ systemctl restart niuma-api + 双健康自检（前端 version.json sha 匹配 + 后端 /api/v1/health）
+#   2) 原子软链切换（mv -Tf）+ systemctl restart niuma-api + 双健康自检（前端 version.json sha 匹配 + 后端 /api/v1/health；PHP 已彻底退出上线门禁）
 #   3) 任一自检失败自动切回 PREV 软链并恢复 PREV 后端状态（有 server 则重启，无 server 则停新后端），前后端一起回滚
 #   4) 钩子母本在仓库中：每次部署若 git 内母本有更新且 bash -n 通过，原子替换钩子自身供下次使用
 set -euo pipefail
@@ -92,14 +92,13 @@ while read -r oldrev newrev refname; do
   mv -Tf "$BASE/.current-tmp" "$CURRENT"
   systemctl restart niuma-api.service || true
 
-  # ── 切后自检：前端 version.json 等于 newrev，Node /api/v1/health 就绪，旧 PHP /api/ 过渡期内正常 ──
+  # ── 切后自检：前端 version.json 等于 newrev，本机与公网 Node /api/v1/health 就绪（不再依赖旧 PHP 服务）──
   ok=0
   for i in $(seq 1 20); do
     live_sha=$(curl -s --max-time 5 --resolve julyyunna.art:443:127.0.0.1 https://julyyunna.art/version.json | grep -o '"sha":"[a-f0-9]*"' | cut -d'"' -f4 || true)
-    api_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --resolve julyyunna.art:443:127.0.0.1 'https://julyyunna.art/api/index.php?a=me' || true)
     health_body=$(curl -s --max-time 5 http://127.0.0.1:8787/api/v1/health || true)
     pub_api_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --resolve julyyunna.art:443:127.0.0.1 'https://julyyunna.art/api/v1/health' || true)
-    if [ "$live_sha" = "$newrev" ] && [ "$api_code" = "401" -o "$api_code" = "200" ] && echo "$health_body" | grep -q '"ok":true' && [ "$pub_api_code" = "200" ]; then
+    if [ "$live_sha" = "$newrev" ] && echo "$health_body" | grep -q '"ok":true' && [ "$pub_api_code" = "200" ]; then
       ok=1
       break
     fi

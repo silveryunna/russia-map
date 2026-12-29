@@ -13,9 +13,27 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BASELINE_FILE = resolve(root, 'tools/fixtures/perf-baseline.json');
 const writeBaseline = process.argv.includes('--baseline');
+const SERVE_ROOT = process.env.BEHAVIOR_ROOT ? resolve(process.env.BEHAVIOR_ROOT) : root;
 
-const req = createRequire((process.env.SMOKE_DEPS || '.') + '/x.js');
-const { chromium } = req('playwright');
+function loadPlaywright() {
+  const candidates = [
+    process.env.SMOKE_DEPS,
+    resolve(root, '../.smoke-deps'),
+    'D:/KIMI/MAP/.smoke-deps',
+    '/tmp/smoke',
+    root,
+  ].filter(Boolean);
+  const errs = [];
+  for (const c of candidates) {
+    try {
+      const req = createRequire(resolve(c) + '/x.js');
+      return req('playwright');
+    } catch (e) { errs.push(`${c}: ${String(e.message || e).split('\n')[0]}`); }
+  }
+  // 发布行为门绝不静默跳过：找不到 Playwright 直接失败退出
+  throw new Error('行为契约门找不到 playwright（拒绝静默跳过）。请设置 SMOKE_DEPS 指向含 playwright 的目录。尝试记录：' + errs.join(' | '));
+}
+const { chromium } = loadPlaywright();
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
 
@@ -24,8 +42,14 @@ function startStaticServer() {
     const srv = createServer((rq, rs) => {
       try {
         const urlPath = decodeURIComponent(new URL(rq.url, 'http://127.0.0.1').pathname);
-        let p = resolve(root, '.' + (urlPath === '/' ? '/map.html' : urlPath));
-        if (!p.startsWith(root)) { rs.writeHead(403); rs.end(); return; }
+        let p = resolve(SERVE_ROOT, '.' + (urlPath === '/' ? '/map.html' : urlPath));
+        if (!p.startsWith(SERVE_ROOT)) { rs.writeHead(403); rs.end(); return; }
+        if (urlPath.startsWith('/api/')) {
+          // 静态产物测试服务器无后端：返回真实形态的 JSON 错误而非 HTML 404，检验前端 API 失败降级是否优雅
+          rs.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          rs.end(JSON.stringify({ error: '测试静态环境未连接后端', code: 'unauthorized' }));
+          return;
+        }
         if (!existsSync(p) || statSync(p).isDirectory()) { rs.writeHead(404); rs.end(); return; }
         rs.writeHead(200, { 'Content-Type': MIME[extname(p)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
         rs.end(readFileSync(p));
@@ -96,6 +120,61 @@ async function pickClickableMarkerPoint(page) {
 
 let metrics = {};
 try {
+  // ===== C0 · 全 8 页生产产物冷加载零 pageerror / 零 unhandledrejection =====
+  const PAGES_8 = [
+    { file: 'index.html', label: '首页' },
+    { file: 'map.html', label: '地图' },
+    { file: 'list.html', label: '清单' },
+    { file: 'notes.html', label: '笔记与心得' },
+    { file: 'album.html', label: '相册' },
+    { file: 'plan.html', label: '行程计划' },
+    { file: 'today.html', label: '今日执行' },
+    { file: 'account.html', label: '账号' },
+  ];
+  const hookScript = () => {
+    window.__c0UnhandledRej = [];
+    window.addEventListener('unhandledrejection', (e) => {
+      window.__c0UnhandledRej.push(String((e.reason && e.reason.message) || e.reason || 'unknown rejection'));
+    });
+  };
+  const coldCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  await coldCtx.addInitScript(hookScript);
+  for (const item of PAGES_8) {
+    const p = await coldCtx.newPage();
+    const localErrs = [];
+    p.on('pageerror', (e) => localErrs.push(String(e.message || e)));
+    try {
+      await p.goto(BASE + '/' + item.file, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await p.waitForTimeout(1800); // 留足异步启动与懒加载落定时间
+      const rej = await p.evaluate(() => window.__c0UnhandledRej || []);
+      const all = [...new Set([...localErrs, ...rej])];
+      const bodyLen = await p.evaluate(() => (document.body && document.body.innerText ? document.body.innerText.trim().length : 0));
+      ok(`C0 ${item.label}（${item.file}）冷加载零未捕获异常且有实质内容`,
+        all.length === 0 && bodyLen > 40, all.length ? all.join(' | ') : `文本长度=${bodyLen}`);
+    } catch (e) {
+      ok(`C0 ${item.label}（${item.file}）加载过程无中断`, false, String((e && e.message) || e));
+    }
+    await p.close();
+  }
+  await coldCtx.close();
+
+  // 桌面上下文跨页连续导航：模拟用户依次点导航栏访问其它 7 个页面，均不得串入地图启动或抛异常
+  const navCtx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await navCtx.addInitScript(hookScript);
+  const np = await navCtx.newPage();
+  const navErrs = [];
+  np.on('pageerror', (e) => navErrs.push(String(e.message || e)));
+  for (const item of PAGES_8) {
+    await np.goto(BASE + '/' + item.file, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await np.waitForTimeout(900);
+  }
+  const navRej = await np.evaluate(() => window.__c0UnhandledRej || []);
+  const navAll = [...new Set([...navErrs, ...navRej])];
+  ok('C0b 桌面跨页连续访问全部 8 页零未捕获异常（含 chunk 不跨页执行地图启动）', navAll.length === 0, navAll.join(' | '));
+  await navCtx.close();
+
+  // ===== 原地图核心交互契约（单块失败记入 fail，不中断剩余汇总） =====
+  try {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -214,6 +293,9 @@ try {
     await c.close();
     return ms;
   })();
+  } catch (flowErr) {
+    ok('地图核心交互契约流程完整执行无中断', false, String((flowErr && flowErr.message) || flowErr));
+  }
 } finally {
   await browser.close();
   if (serverInfo.srv) serverInfo.srv.close();

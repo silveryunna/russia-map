@@ -1,0 +1,4 @@
+# 服务器与 Android shell 脚本必须 LF，禁止 Windows CRLF 混入导致 bash 语法错误
+*.sh text eol=lf
+tools/deploy/post-receive text eol=lf
+gradlew text eol=lf

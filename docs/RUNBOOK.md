@@ -19,7 +19,7 @@ npm run publish              # 体检 → build:data + check-data → vite build
 - 钩子母本是 `tools/deploy/post-receive`。改了母本时，**push 前先手动把它 scp 到服务器 bare 仓 `hooks/post-receive` 并 `chmod 755` + `bash -n`**，保证本次 push 就按新规则装配（钩子自身虽会自更新，但自更新在本次部署末尾才生效）。
 
 ### 回滚（钩子已自动回滚时的背景知识）
-钩子在任何自检失败（前端 `version.json` sha 不符、后端 `/api/v1/health` 非 200 等）时**会自动切回 PREV 软链并恢复旧后端**。需要人工回滚时：
+钩子在任何自检失败（前端 `version.json` sha 不符、后端 `/api/v1/health` 非 200 等；不再检查旧 PHP）时**会自动切回 PREV 软链并恢复旧后端**。需要人工回滚时：
 ```bash
 ssh russia-vps
 ls -1dt /srv/niuma/releases/*/
@@ -32,17 +32,61 @@ curl -s https://julyyunna.art/api/v1/health
 - 数据库 `/srv/niuma/data/app.db` 与媒体目录在 release 之外，切软链不动数据；相册签名密钥 `.media-sign-secret`、Immich 加密密钥 `.immich-crypto-key` 在 DB 目录，不随发版改变。
 - 安卓安装包目录 `/srv/niuma/app/` 也在 release 之外，任何回滚/发版都不丢 APK。
 
-### 后端数据库快照与恢复（当前 Node `app.db`）
-- **自动备份**：服务器每天 03:53 把 `/srv/niuma/data/app.db` 快照到 `/srv/niuma/backups/`（保留 14 天）。
-- **手动备份**：用组长账号调 `POST /api/v1/admin/backup`（服务端用 SQLite `VACUUM INTO` 写一致性快照到 `/srv/niuma/backups/`，**禁止直接 cp 正在写入的 WAL 库文件**）。也可在服务器执行：
-  ```bash
-  sudo -u niuma /opt/node22/bin/node --no-warnings -e "const{DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('/srv/niuma/data/app.db');db.exec(\"VACUUM INTO '/srv/niuma/backups/manual-\"+new Date().toISOString().slice(0,10)+\".db'\");db.close();"
-  ```
-- **恢复**（低峰执行，先另存一份当前库）：
-  1. `systemctl stop niuma-api.service`
-  2. `cp -a /srv/niuma/data/app.db /srv/niuma/data/app.db.before-restore`（连同 `-wal`/`-shm` 若有先 `checkpoint` 或一起拷）
-  3. 用选定备份文件替换 `/srv/niuma/data/app.db`（保持属主 `niuma:niuma`、权限 `640`/`600`），删除残留旧 `-wal`/`-shm`
-  4. `systemctl start niuma-api.service`，检查 `curl -s http://127.0.0.1:8787/api/v1/health` 与一次真实登录。
+### 备份范围与真实恢复（当前 Node + 磁盘资产，P0 起）
+
+服务器每天 **03:53** cron 跑 `/srv/niuma/bin/backup-app-db.sh`（版本受控母本 `tools/deploy/backup-app-db.sh`），同时产出两类文件（均保留 14 天）：
+- `/srv/niuma/backups/app-YYYYMMDD.db`：SQLite 在线热备快照（`.backup`）；
+- **`/srv/niuma/backups/full/niuma-full-YYYYMMDD.tar.gz`（推荐用这个恢复）**，内含：
+  - `app.db`（一致性快照）
+  - `media-files/`（相册图片，若在）
+  - `track-files/`（轨迹压缩块，若在）
+  - `.immich-crypto-key`、`.media-sign-secret`、`immich-config.json`（密钥与 Immich 配置，若在，0600）
+  - `BACKUP-INFO.txt`（备份时间、release 路径、git sha、DB 大小）
+
+手动立即备份：`ssh russia-vps "/srv/niuma/bin/backup-app-db.sh"`。
+> 边界说明（站主拍板）：目前只做了服务器本地完整备份，**未做异地自动拉取**（备份与数据库在同一台 VPS 磁盘上；异地 NAS/本机拉取列为远期项）。手动异地留档可随时在本机跑：`scp "russia-vps:/srv/niuma/backups/full/niuma-full-*.tar.gz" ./`。
+
+**完整恢复演练/操作步骤**（先恢复到临时目录校验，再替换）：
+1. 校验包完好（无需停服）：
+   ```bash
+   TMP=$(mktemp -d /tmp/restore-check-XXXX)
+   tar -xzf /srv/niuma/backups/full/niuma-full-YYYYMMDD.tar.gz -C "$TMP"
+   /opt/node22/bin/node --no-warnings -e 'const{DatabaseSync}=require("node:sqlite");const db=new DatabaseSync(process.argv[1],{readOnly:true});console.log(db.prepare("PRAGMA integrity_check").get());db.close();' "$TMP/app.db"
+   ```
+   `integrity_check` 必须返回 `ok`（P0 安装时已实测通过）。
+2. 正式替换（低峰执行，先另存当前库）：
+   ```bash
+   systemctl stop niuma-api.service
+   cp -a /srv/niuma/data/app.db /srv/niuma/data/app.db.before-restore.$(date +%s)
+   install -o niuma -g niuma -m 600 "$TMP/app.db" /srv/niuma/data/app.db
+   rm -f /srv/niuma/data/app.db-wal /srv/niuma/data/app.db-shm
+   # 媒体与轨迹目录：把包内目录合并回去（不删除现有目录中多出文件，避免误删用户新传数据）
+   [ -d "$TMP/media-files" ] && cp -a "$TMP/media-files/." /srv/niuma/data/media-files/ && chown -R niuma:niuma /srv/niuma/data/media-files
+   [ -d "$TMP/track-files" ] && cp -a "$TMP/track-files/." /srv/niuma/data/track-files/ && chown -R niuma:niuma /srv/niuma/data/track-files
+   # 密钥文件：仅当当前目录缺失或确认要回滚密钥时覆盖，保持属主 niuma 与 600 权限
+   for f in .immich-crypto-key .media-sign-secret immich-config.json; do
+     if [ -f "$TMP/$f" ]; then install -o niuma -g niuma -m 600 "$TMP/$f" "/srv/niuma/data/$f"; fi
+   done
+   systemctl start niuma-api.service
+   curl -s http://127.0.0.1:8787/api/v1/health
+   rm -rf "$TMP"
+   ```
+
+### 腾讯云自带监控告警配置（站主拍板方案，控制台 3 分钟，需站主本人操作）
+
+后端 `/etc/niuma-api.env` 未存腾讯云 OpenAPI `SecretId/SecretKey`，因此云监控策略由站主在控制台点选创建（服务器侧健康脚本与 URL 已就绪）：
+1. **主告警（前后端可用性，最关键）**：打开腾讯云控制台 → 搜索进入「**云拨测（CAT）/ 云监控 → 云拨测**」（或「云监控 → 可用性监控」）→ 新建监控任务：
+   - 监控类型：`HTTP(S)`，地址填 `https://julyyunna.art/api/v1/health`，监测频率 `1 分钟`；
+   - 判定条件：HTTP 状态码 `!= 200` 或响应正文**不包含** `"ok":true` 时告警（连续 2 次异常触发，防单次抖动误报）；
+   - 关联「通知模板」→ 新建通知模板：告警接收人添加站主账号，通知方式勾选**微信（关注腾讯云助手公众号绑定）/ 邮件 / 短信**。
+2. **主机资源兜底告警（磁盘满 / CPU 打满 / 宕机）**：腾讯云控制台 → 「**轻量应用服务器 Lighthouse**」→ 选中实例 `lhins-81y4je7a`（`124.221.104.242`）→ 「监控/告警」或在「云监控 → 告警管理 → 告警策略」新建策略，策略类型选「云产品监控 → 轻量应用服务器」，指标勾 `CPU 利用率`、`内存利用率`、`磁盘使用率`（建议阈值 >85% 持续 5 分钟），绑定同一个通知模板。
+3. **服务器本地兜底自检**（已配置每 10 分钟 cron）：`/srv/niuma/bin/health-check.sh`（母本 `tools/deploy/health-check.sh`）检查 `version.json` sha 与 git main 一致 + 本机与公网 `/api/v1/health` 200，异常写 `/srv/niuma/.health-alert` 文件（供未来需要时读取）；仓库内 `node tools/site-monitor.mjs` 可随时在任意电脑手动做全站外探针（含前后端版本一致性与 TLS 证书剩余天数）。
+
+### 换行与钩子维护纪律（P0 新增）
+- 根 `.gitattributes` 已强制 `*.sh`、`tools/deploy/post-receive`、`gradlew` 用 LF 入库/检出（CRLF 会导致 Linux `bash` 报 `\r: command not found`）。
+- 修改 `tools/deploy/post-receive` 母本后，**push 前先手动预装到服务器钩子**（本次就生效）：
+  `scp tools/deploy/post-receive russia-vps:/tmp/post-receive.new` 然后 `ssh russia-vps "sed -i 's/\r$//' /tmp/post-receive.new && bash -n /tmp/post-receive.new && chmod 755 /tmp/post-receive.new && mv -f /tmp/post-receive.new /srv/niuma/git/russia-map.git/hooks/post-receive"`。
+- 修改 `health-check.sh` / `backup-app-db.sh` 母本同理上传到 `/srv/niuma/bin/` 并 `chmod 755`、`bash -n`。
 
 ---
 

@@ -58,6 +58,9 @@ step(2, 'build:data + check-data');
 run('node', ['tools/build-points.mjs'], { stdio: 'inherit' });
 run('node', ['tools/build-ratings.mjs'], { stdio: 'inherit' });
 run('node', ['tools/check-data.mjs', './data'], { stdio: 'inherit' });
+// P0 起：发布必经全部本地质量门（含 test-chunk-isolation 打包隔离门）
+if (process.platform === 'win32') execSync('npm test', { cwd: ROOT, stdio: 'inherit' });
+else run('npm', ['test'], { stdio: 'inherit' });
 
 // ── 3) 构建 + 组装（assemble 内注入 sw.js VERSION = git short sha） ──
 step(3, 'vite build + assemble');
@@ -105,6 +108,17 @@ execSync(
 step(5.1, '产物引用与体积');
 run('node', ['tools/check-artifact-refs.mjs'], { stdio: 'inherit' });
 run('node', ['tools/check-asset-budget.mjs'], { stdio: 'inherit' });
+
+// ── 5.2) 生产产物真实浏览器行为门（全 8 页零 pageerror / 零未处理拒绝） ──
+// 测的是 assemble 刚产出的 site-out/（与即将提交/上线的文件逐字节一致），不过门绝不 commit/push
+step(5.2, '生产产物浏览器行为契约门（全 8 页零异常）');
+if (args.includes('--skip-browser-gate')) {
+  console.warn('⚠️ 本次发布显式传了 --skip-browser-gate，跳过了浏览器行为门（仅限紧急运维场景，正常发布严禁使用）');
+} else {
+  const bEnv = { ...process.env, BEHAVIOR_ROOT: join(ROOT, 'site-out') };
+  if (!bEnv.SMOKE_DEPS && existsSync('D:/KIMI/MAP/.smoke-deps')) bEnv.SMOKE_DEPS = 'D:/KIMI/MAP/.smoke-deps';
+  run('node', ['tools/behavior-contract-test.mjs'], { env: bEnv, stdio: 'inherit' });
+}
 
 const trackedDiff = run('git', ['status', '--porcelain']).split('\n').filter((l) => l && !l.startsWith('??')).join('\n');
 if (trackedDiff) {

@@ -16,8 +16,9 @@
 | `/srv/niuma/current` | 当前生效 release 软链（前端 nginx root 与后端 systemd `ExecStart` 同时指向它 → 前后端永远同 commit） |
 | `niuma-api.service` | systemd 单元：`User=niuma`（无登录权限系统账号）、`/opt/node22/bin/node /srv/niuma/current/server/index.js` 监听 `127.0.0.1:8787` |
 | `/etc/niuma-api.env` | 后端环境变量（`root:niuma 0640`）：`APP_DB_PATH`、`TOKENHUB_API_KEY`、`TOKENHUB_MODEL`、`ADMIN_INITIAL_PASSWORD`（仅无可用 admin 时首次建库引导生效）等 |
-| `/srv/niuma/data/app.db` | Node 后端 SQLite 数据库（WAL 模式，`node:sqlite`，外键开启）；每天 03:53 备份到 `/srv/niuma/backups/app-YYYYMMDD.db`（保留 14 天） |
-| `/srv/niuma/backups/` | `app.db` 每日备份目录 |
+| `/srv/niuma/data/app.db` | Node 后端 SQLite 数据库（WAL 模式，`node:sqlite`，外键开启）；每天 03:53 由 `/srv/niuma/bin/backup-app-db.sh` 做在线热备 |
+| `/srv/niuma/backups/` | 每日备份目录：`app-YYYYMMDD.db`（单 DB 快照）与 `full/niuma-full-YYYYMMDD.tar.gz`（完整包：app.db + `media-files/` + `track-files/` + `.immich-crypto-key` + `.media-sign-secret` + `immich-config.json`），均保留 14 天。母本 `tools/deploy/backup-app-db.sh` |
+| `/srv/niuma/bin/health-check.sh` | 每 10 分钟检查 `version.json` sha == git main、本机与公网 `/api/v1/health` 200（**不查 PHP**）。母本 `tools/deploy/health-check.sh` |
 | `/srv/niuma/app/` | 安卓签名 APK（`niuma-travel.apk`）与元数据（`release.json`）持久目录（不入 git）；`post-receive` 每次把此目录内容合并进新 release 的 `public/app/`，配合 git 内 `app/index.html` 下载页提供 `https://julyyunna.art/app/` 下载，发版与软链回滚均不丢安装包 |
 | `/opt/node22` | Node 22 LTS（`/opt/node-v22.x.x-linux-x64` 软链，npmmirror 官方包 + SHA256 校验安装） |
 | `/www/wwwroot/julyyunna.art` | **旧 PHP 冻结目录**（非 webroot）：nginx `location ^~ /api/` 的 `root` 指到此处，仅供过渡期旧 release 回滚兜底；新前端全部走 `/api/v1/` |
@@ -32,7 +33,7 @@
 ## Git 远端约定
 
 - `origin`：`ssh://root@124.221.104.242/srv/niuma/git/russia-map.git`（唯一上线主通道，SSH 直推，无需代理）
-- `github`：`https://github.com/silveryunna/russia-map.git`（镜像备份；本机代理开启时手动 `git push github main`）
+- `github`：`https://github.com/silveryunna/russia-map.git`（镜像备份；本机代理开启时手动 `git push github main`。**注意：GitHub Actions `on:[push]` 因不向 GitHub 推送而不会运行**，真正的本地与发布门禁为 `npm test` 与 `npm run publish` 内置的生产产物浏览器行为门）
 - 新机器配置：`git config core.sshCommand "ssh -i <你的 VPS 私钥路径>"`（私钥绝不入库）
 - 旧的 `tools/deploy/update-site.sh`（服务器 cron 拉 GitHub）与 `tools/apply-changesets.mjs`（投稿 changeset）**已于 Phase 1 删除，禁止恢复**。
 

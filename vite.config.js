@@ -96,6 +96,25 @@ export default defineConfig({
         plan: resolve(ROOT, 'src/plan.html'),
         today: resolve(ROOT, 'src/today.html'),
       },
+      output: {
+        // P0 架构红线：Rolldown 运行时帮助模块（__exportAll/__commonJSMin 等）绝不允许并入任何 HTML 入口 chunk，
+        // 否则引用帮助模块的其它 chunk 会被迫静态 import 整个页面入口 chunk，导致非地图页执行地图启动代码。
+        codeSplitting: {
+          groups: [
+            {
+              name: 'runtime-vendor',
+              test: (id) => /rolldown[^\w]+runtime/.test(id),
+              minSize: 0,
+              includeDependenciesRecursively: false,
+            },
+            {
+              name: 'map-vendor',
+              test: (id) => /node_modules[\\/](?:leaflet(?:[.-][^\\/]+)?)(?:[\\/]|$)/.test(id),
+              minSize: 0,
+            },
+          ],
+        },
+      },
     },
   },
 });

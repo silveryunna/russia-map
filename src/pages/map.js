@@ -12,8 +12,6 @@ import './map.css';
 import '../shared/layout-wide.css';
 import { installShortcuts } from '../shared/shortcuts.js';
 import '../shared/leaflet-default-icon.js';
-import { renderIcpFooter } from '../shared/icp-footer.js';
-import { registerSW } from '../shared/sw-register.js';
 import { apiFetch } from '../shared/http.js';
 import { installAppNav } from '../shared/app-nav.js';
 import { showUndoToast } from '../shared/undo-toast.js';
@@ -62,7 +60,7 @@ import { initDataSafety } from '../shared/data-safety.js';
 import { loadRegions, visiblePoints as filterVisiblePoints, regionOf } from '../shared/regions.js';
 
 // 兼容只认全局 L 的老插件（leaflet.markercluster 的 UMD 内部引用自由变量 L）
-window.L = L;
+// window.L 在 main() 内挂载前再设置（模块 import 时绝不写全局 window）
 
 // 全屏控件：原生请求被拒（iOS/部分浏览器）时自动降级为伪全屏
 class SafeFullScreen extends FullScreen {
@@ -350,7 +348,7 @@ let pointById = new Map();
 let map, routesGroup, miniCards = null, detailPresenter = null;
 let mapMobileShell = null;
 let checkinArm = null, checkinArmView = null;
-let mapLensState = (() => { try { return loadLensFilter(localStorage); } catch { return loadLensFilter(null); } })();
+let mapLensState = loadLensFilter(null);
 let mapLensPred = null;
 function rebuildLensPred() {
   mapLensPred = createLensPredicate(mapLensState, {
@@ -367,8 +365,8 @@ const regionGroups = new Map();   // 板块 id → markerClusterGroup（按板�
 let suppressFit = false;  // 手动飞向点位后，阻止本次重新 fitBounds
 let lastFitKey = '';      // 上次 fitBounds 的视图钥匙
 
-// SelectionStore 是唯一选中事实源：state.selected 作为兼容镜像由订阅器同步，图标与侧栏统一在这里原地响应
-selectionStore.subscribe((nextId) => {
+// SelectionStore 订阅回调（由 main() 在页面挂载时注册，模块 import 时不订阅、不触 DOM）
+function onSelectionStoreChange(nextId) {
   const prev = state.selected;
   state.selected = nextId;
   if (prev && prev !== nextId) {
@@ -380,7 +378,7 @@ selectionStore.subscribe((nextId) => {
     if (m && fn) m.setIcon(fn(true));
   }
   if (map) renderSidebar();
-});
+}
 
 // ===== 派生数据 =====
 const geoPoints = () => points.filter(p => !p.pending);
@@ -521,7 +519,6 @@ function pointRowHtml(p, loc, withBadges = false) {
 }
 
 let sbViewMode = 'tree';
-try { sbViewMode = localStorage.getItem('map.sb.view.v1') === 'cards' ? 'cards' : 'tree'; } catch { /* 隐私模式默认树表 */ }
 
 function pointsTabHtml() {
   let html = '';
@@ -1387,6 +1384,13 @@ function bindEvents() {
 
 // ===== 启动 =====
 async function main() {
+  if (typeof window === 'undefined' || !document.getElementById('map')) {
+    throw new Error('当前页面不存在 #map 容器，拒绝启动地图模块');
+  }
+  window.L = L;
+  try { mapLensState = loadLensFilter(localStorage); } catch { mapLensState = loadLensFilter(null); }
+  try { sbViewMode = localStorage.getItem('map.sb.view.v1') === 'cards' ? 'cards' : 'tree'; } catch { sbViewMode = 'tree'; }
+  selectionStore.subscribe(onSelectionStoreChange);
   // markercluster 的 UMD 引用全局 L，须在设置 window.L 后动态加载
   await import('leaflet.markercluster');
   initTheme(); // 先应用本机保存的信号黄/纯黄主题变量，再渲染地图壳
@@ -1605,9 +1609,15 @@ async function main() {
   });
 }
 
-main().catch(err => {
-  console.error(err);
-  document.getElementById('sb-stats').textContent = '⚠️ 加载失败:' + (err && err.message);
-});
-registerSW();
-renderIcpFooter();
+// 页面挂载入口：模块被 import 时顶层零 DOM / window / localStorage 写入 / 订阅副作用。
+// 由 src/entries/map.js（仅 map.html 加载）显式调用 mountMapPage()；幂等返回同一 Promise。
+let mountPromise = null;
+export function mountMapPage() {
+  if (mountPromise) return mountPromise;
+  mountPromise = main().catch(err => {
+    console.error(err);
+    const statsEl = typeof document !== 'undefined' ? document.getElementById('sb-stats') : null;
+    if (statsEl) statsEl.textContent = '⚠️ 加载失败:' + ((err && err.message) || '未知错误');
+  });
+  return mountPromise;
+}
