@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// 分类双层覆盖服务端路由契约测试（真实 Fastify app.inject + node:sqlite 内存库 + 005 迁移）：
-// 覆盖：公共层游客可读、写仅管理员；baseRevision 乐观锁冲突 409 零写入；个人层强制登录、owner_id 严格隔离、
-// 不同成员同点位分类互不覆盖、删号 ON DELETE CASCADE 清理个人覆盖。
+// 分类服务端路由契约测试（P2.3 公共分类 Git 单源版）：
+//  - 在线公共覆盖读/写接口（/api/v1/catalog/taxonomy-overrides 与 /api/v1/admin/catalog/taxonomy-overrides）已退役：任何身份一律 404，
+//    且数据库 catalog_category_overrides 表保持零写入（公共分类只走 Git data/category-overrides.json → build:data → publish）；
+//  - 个人偏好层：强制登录、owner_id 严格隔离、同点位各成员互不覆盖、baseRevision 409 零写入、PUT 兼容壳同写 sync_ops、删号级联清理。
 import assert from 'node:assert/strict';
 import { createApp } from '../server/app.js';
 
@@ -27,37 +28,17 @@ try {
   const tokA = await mkUser('taxusera', 'TaxPassA!123');
   const tokB = await mkUser('taxuserb', 'TaxPassB!123');
 
-  // 1) 公共覆盖：初始公开可读（游客无需登录），初始 revision=0
-  const g0 = await call('GET', '/api/v1/catalog/taxonomy-overrides');
-  assert.equal(g0.statusCode, 200);
-  assert.equal(g0.json().revision, 0);
-  assert.deepEqual(g0.json().overrides, {});
+  // 1) 在线公共覆盖接口彻底退役：游客 / 普通成员 / 管理员 GET 与 PUT 全部 404，绝不写公共表
+  for (const tok of [undefined, tokA, adminTok]) {
+    assert.equal((await call('GET', '/api/v1/catalog/taxonomy-overrides', { token: tok })).statusCode, 404, '在线公共覆盖 GET 已退役 404');
+    assert.equal((await call('PUT', '/api/v1/admin/catalog/taxonomy-overrides', {
+      token: tok, body: { overrides: { p029: { categoryId: 'food.dining', facets: ['feature.free'] } }, baseRevision: 0 },
+    })).statusCode, 404, '在线公共覆盖 PUT 已退役 404（含 admin 也不能直写）');
+  }
+  assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM catalog_category_overrides').get().c, 0, '在线公共覆盖表保持零写入');
+  assert.equal(app.niuma.db.prepare('SELECT revision FROM catalog_taxonomy_state WHERE id=1').get().revision, 0);
 
-  // 2) 写公共层权限闸：游客 401、普通成员 403
-  assert.equal((await call('PUT', '/api/v1/admin/catalog/taxonomy-overrides', { body: { overrides: {}, baseRevision: 0 } })).statusCode, 401);
-  assert.equal((await call('PUT', '/api/v1/admin/catalog/taxonomy-overrides', { token: tokA, body: { overrides: {}, baseRevision: 0 } })).statusCode, 403);
-
-  // 3) 非法分类校验 400 且零写入
-  const bad = await call('PUT', '/api/v1/admin/catalog/taxonomy-overrides', { token: adminTok, body: { overrides: { p001: { categoryId: 'bad.type', facets: [] } }, baseRevision: 0 } });
-  assert.equal(bad.statusCode, 400);
-  assert.equal((await call('GET', '/api/v1/catalog/taxonomy-overrides')).json().revision, 0);
-
-  // 4) 管理员发布公共覆盖 → 游客立即可读；旧 baseRevision 写入 409 且原值不被覆盖
-  const pubDraft = { p029: { categoryId: 'food.dining', facets: ['feature.free'] } };
-  const p1 = await call('PUT', '/api/v1/admin/catalog/taxonomy-overrides', { token: adminTok, body: { overrides: pubDraft, baseRevision: 0 } });
-  assert.equal(p1.statusCode, 200);
-  assert.equal(p1.json().revision, 1);
-  const g1 = await call('GET', '/api/v1/catalog/taxonomy-overrides');
-  assert.equal(g1.json().overrides.p029.categoryId, 'food.dining');
-  assert.deepEqual(g1.json().overrides.p029.facets, ['feature.free']);
-
-  const stale = await call('PUT', '/api/v1/admin/catalog/taxonomy-overrides', { token: adminTok, body: { overrides: { p029: { categoryId: 'stay.lodging', facets: [] } }, baseRevision: 0 } });
-  assert.equal(stale.statusCode, 409);
-  assert.equal(stale.json().code, 'revision-conflict');
-  assert.equal(stale.json().overrides.p029.categoryId, 'food.dining', '409 响应携带当前服务端版本供前端刷新');
-  assert.equal((await call('GET', '/api/v1/catalog/taxonomy-overrides')).json().overrides.p029.categoryId, 'food.dining');
-
-  // 5) 个人覆盖：未登录 401；A 写入后 B 不可见；同点位各自隔离
+  // 2) 个人覆盖：未登录 401；A 写入后 B 不可见；同点位各自隔离
   assert.equal((await call('GET', '/api/v1/me/taxonomy-overrides')).statusCode, 401);
   assert.equal((await call('PUT', '/api/v1/me/taxonomy-overrides', { body: { drafts: {}, baseRevision: 0 } })).statusCode, 401);
 
@@ -73,22 +54,23 @@ try {
   assert.equal((await call('GET', '/api/v1/me/taxonomy-overrides', { token: tokA })).json().drafts.p029.categoryId, 'culture.museum', 'B 改同点位不影响 A');
   assert.equal((await call('GET', '/api/v1/me/taxonomy-overrides', { token: tokB })).json().drafts.p029.categoryId, 'stay.lodging');
 
-  // 6) 个人层 baseRevision 冲突 409 零写入；整表置空可删除已同步条目
+  // 3) 个人层 baseRevision 冲突 409 零写入；整表置空可删除已同步条目；写同一 sync_ops 流水
   const pc = await call('PUT', '/api/v1/me/taxonomy-overrides', { token: tokA, body: { drafts: { p029: { categoryId: 'nature.park', facets: [] } }, baseRevision: 0 } });
   assert.equal(pc.statusCode, 409);
   assert.equal((await call('GET', '/api/v1/me/taxonomy-overrides', { token: tokA })).json().drafts.p029.categoryId, 'culture.museum');
   const clearA = await call('PUT', '/api/v1/me/taxonomy-overrides', { token: tokA, body: { drafts: {}, baseRevision: 1 } });
   assert.equal(clearA.statusCode, 200);
   assert.deepEqual((await call('GET', '/api/v1/me/taxonomy-overrides', { token: tokA })).json().drafts, {});
+  assert.ok(app.niuma.db.prepare("SELECT COUNT(*) AS c FROM sync_ops WHERE entity_type='taxonomy_personal'").get().c >= 1, '个人分类兼容壳同写统一 sync_ops 流水');
 
-  // 7) 删号级联清理个人覆盖行（公共表不受个人删号影响）
+  // 4) 删号级联清理个人覆盖行
   const userBRow = app.niuma.db.prepare('SELECT id FROM users WHERE username = ?').get('taxuserb');
   assert.ok(userBRow);
   const del = await call('DELETE', `/api/v1/users/${userBRow.id}`, { token: adminTok });
   assert.equal(del.statusCode, 200);
   assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM member_taxonomy_overrides WHERE owner_id = ?').get(userBRow.id).c, 0, '删除用户后其个人覆盖行级联清除');
 
-  console.log('分类双层覆盖服务端路由契约测试通过');
+  console.log('分类服务端契约测试通过（在线公共接口 404 退役零写入，个人层隔离/乐观锁/同流水/级联正常）');
 } finally {
   await app.close();
 }

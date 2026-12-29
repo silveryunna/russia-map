@@ -16,6 +16,7 @@ import { mountThemePanel } from '../shared/theme/panel.js';
 import { initTheme } from '../shared/theme/runtime.js';
 import { openVisitRepository } from './visits/repository.js';
 import { openLocalTrackStore } from '../client/storage/track-store.js';
+import { getPlaceDirectory } from '../shared/place-directory.js';
 
 const $app = document.getElementById('account-app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -187,7 +188,7 @@ async function loadDossierStats(me) {
     put('checkins', Object.keys(ck || {}).length);
   } catch { put('checkins', 0); }
   try {
-    const pts = await fetch('./data/points.json').then((r) => r.json());
+    const pts = await getPlaceDirectory().getAll();
     put('points', Array.isArray(pts) ? pts.length : 0);
   } catch { put('points', null); }
   try {

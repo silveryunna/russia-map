@@ -15,6 +15,7 @@ import { openLocalDatabase } from '../client/storage/local-db.js';
 import { registerSW } from '../shared/sw-register.js';
 import { renderIcpFooter } from '../shared/icp-footer.js';
 import { installAppNav } from '../shared/app-nav.js';
+import { getPlaceDirectory } from '../shared/place-directory.js';
 
 const $app = document.getElementById('album-app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -615,7 +616,7 @@ globalThis.addEventListener?.('keydown', (e) => {
   try {
     await Promise.all([
       loadMe(),
-      fetch('./data/points.json').then((r) => (r.ok ? r.json() : [])).then((p) => { points = Array.isArray(p) ? p : []; }).catch(() => {}),
+      getPlaceDirectory().getAll().then((p) => { points = Array.isArray(p) ? p : []; }).catch(() => {}),
     ]);
     await loadAlbums();
     render();

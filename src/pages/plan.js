@@ -42,6 +42,7 @@ import {
   reorderDay, replaceItemPlace, setDateMode, setDayNote, setDayTransportMode, setDayWindow, setItemDuration, setItemMustVisit, setItemPinnedStart,
   shiftTripStart, splitStartLocal, updateTrip,
 } from '../domain/trip/edit.js';
+import { getPlaceDirectory } from '../shared/place-directory.js';
 
 // 行程计划（Trip v2）：本次旅行可编辑、可恢复、可导出
 // - 存储：按用户分区的 IndexedDB 库，旧 localStorage 计划/打卡仅由 legacy-import.js 一次性迁入
@@ -1170,9 +1171,9 @@ async function runMigration() {
 
 (async () => {
   const [pts, rts, mt, trs, fts, regions] = await Promise.all([
-    fetch('./data/points.json').then(r => r.json()),
-    fetch('./data/routes.json').then(r => r.json()),
-    fetch('./data/meta.json').then(r => r.json()),
+    getPlaceDirectory().getAll(),
+    getPlaceDirectory().getRoutes(),
+    getPlaceDirectory().getMeta(),
     fetch('./data/transit-matrix.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
     loadFactLedger(),
     loadRegions(),

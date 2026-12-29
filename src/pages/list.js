@@ -269,8 +269,8 @@ async function main() {
         if (points.length) render();
       },
     }),
-    fetch('./data/points.json').then(r => r.json()),
-    fetch('./data/meta.json').then(r => r.json()),
+    getPlaceDirectory().getAll(),
+    getPlaceDirectory().getMeta(),
     loadRegions(),
   ]);
   // 关闭板块（enabled=false）的点位不进列表、不计入统计；数据本身保留
@@ -321,6 +321,7 @@ main().catch(err => {
 });
 import { registerSW } from '../shared/sw-register.js';
 import { mountShareButton } from '../shared/share.js';
+import { getPlaceDirectory } from '../shared/place-directory.js';
 installAppNav();
 registerSW();
 renderIcpFooter();

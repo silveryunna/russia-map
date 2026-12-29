@@ -21,6 +21,7 @@ import { registerSW } from '../shared/sw-register.js';
 import { showUndoToast } from '../shared/undo-toast.js';
 import { installAppNav } from '../shared/app-nav.js';
 import { loadRegions, visiblePoints } from '../shared/regions.js';
+import { getPlaceDirectory } from '../shared/place-directory.js';
 
 const $app = document.getElementById('notes-app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -329,8 +330,8 @@ $app.addEventListener('change', async (e) => {
   renderShell();
   const [repo, pts, mt, regions] = await Promise.all([
     openVisitRepository({ onChange: (next) => { checked = next; if (points.length && mainTab === 'footprint') renderFootprint(); } }),
-    fetch('./data/points.json').then((r) => r.json()),
-    fetch('./data/meta.json').then((r) => r.json()),
+    getPlaceDirectory().getAll(),
+    getPlaceDirectory().getMeta(),
     loadRegions(),
   ]);
   visitRepo = repo;

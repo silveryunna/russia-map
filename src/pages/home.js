@@ -24,7 +24,7 @@ async function loadStats() {
 
   try {
     const [all, regionIndex, checkins] = await Promise.all([
-      fetch('./data/points.json').then(r => r.json()),
+      getPlaceDirectory().getAll(),
       loadRegions(),
       openVisitRepository().then(repo => repo.getCheckins()).catch(() => ({})),
     ]);
@@ -55,4 +55,5 @@ async function loadStats() {
 loadStats();
 renderIcpFooter();
 import { registerSW } from '../shared/sw-register.js';
+import { getPlaceDirectory } from '../shared/place-directory.js';
 registerSW();

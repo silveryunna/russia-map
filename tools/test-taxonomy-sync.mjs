@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
 import { createTaxonomyIndex } from '../src/shared/taxonomy/index-store.js';
 import { createTaxonomyRuntime, taxonomyDraftStorageKey, TAXONOMY_PUBLIC_CACHE_KEY } from '../src/shared/taxonomy/runtime.js';
-import { createPublicCatalogPublisher, refreshPublicCatalog } from '../src/shared/taxonomy/public-publish.js';
+import { bootstrapTaxonomySync } from '../src/shared/taxonomy/cloud-bootstrap.js';
+import { buildCategoryOverrideProposal } from '../src/domain/taxonomy/git-proposal.js';
+import { getCategoryNode } from '../src/domain/taxonomy/registry.js';
 import { validateDraftsMap } from '../src/domain/taxonomy/model.js';
 import { openTripStore, createMemoryDriver } from '../src/client/storage/trip-store.js';
 import { createSyncEngine } from '../src/client/storage/sync-engine.js';
@@ -196,48 +198,46 @@ try {
   await app.close();
 }
 
-// 4) 公共发布器：写前拉新 revision、409 重试一次、保留其它公共点、绝不触碰个人层（保留原用例）
+// 4) 公共分类 Git 单源提案：纯函数合并/撤销/排序确定性；cloud-bootstrap 绝不拉取或直写在线公共表、绝不污染个人层
 {
   const target = pts[3];
-  const pubState = { overrides: { p_ext: { categoryId: 'stay.lodging', facets: [] } }, revision: 1, failOnce: true };
-  const api = {
-    async getPublicOverrides() { return { overrides: clone(pubState.overrides), revision: pubState.revision }; },
-    async putPublicOverrides(overrides, baseRev) {
-      if (pubState.failOnce) {
-        pubState.failOnce = false;
-        pubState.overrides.p_other_admin = { categoryId: 'culture.museum', facets: [] };
-        pubState.revision += 1;
-        throw Object.assign(new Error('conflict'), { status: 409, code: 'revision-conflict' });
-      }
-      if (baseRev !== pubState.revision) throw Object.assign(new Error('conflict'), { status: 409, code: 'revision-conflict' });
-      pubState.overrides = clone(overrides); pubState.revision += 1;
-      return { overrides: clone(pubState.overrides), revision: pubState.revision };
-    },
-  };
-  const idx = createTaxonomyIndex({ points: [target] });
-  let cached = null;
-  const pub = createPublicCatalogPublisher({ api, index: idx, onCached: (v) => { cached = v; } });
-  const r = await pub.publishChange({ placeId: target.id, draft: { categoryId: 'food.dining', facets: [] } });
-  assert.equal(r.ok, true);
-  assert.equal(pubState.overrides[target.id].categoryId, 'food.dining');
-  assert.ok(pubState.overrides.p_other_admin, '管理员并发新增其它公共点被保留');
-  assert.ok(pubState.overrides.p_ext, '原有公共点被保留');
-  assert.equal(idx.categoryIdOfPoint(target), 'food.dining');
-  assert.deepEqual(idx.serializeDrafts(), {}, '公共发布绝不写个人偏好层');
-  assert.ok(cached && cached.revision === pubState.revision, '公共缓存回调写入最新版本');
+  const p1 = buildCategoryOverrideProposal({ currentOverrides: { p_ext: 'stay.lodging' }, placeId: target.id, draft: { categoryId: 'food.dining', facets: ['feature.free'] } });
+  assert.equal(p1.ok, true);
+  assert.equal(p1.categoryOverrides.p_ext, 'stay.lodging', '保留已有其它公共覆盖');
+  assert.equal(p1.categoryOverrides[target.id], 'food.dining');
+  const p2 = buildCategoryOverrideProposal({ currentOverrides: p1.categoryOverrides, placeId: target.id, draft: null });
+  assert.ok(!(target.id in p2.categoryOverrides), 'draft=null 撤销该点覆盖');
+  assert.equal(p2.categoryOverrides.p_ext, 'stay.lodging');
+  const badP = buildCategoryOverrideProposal({ currentOverrides: {}, placeId: target.id, draft: { categoryId: 'not.a.cat', facets: [] } });
+  assert.equal(badP.ok, false, '非法分类提案拒绝');
 
-  await refreshPublicCatalog({ api, index: idx, onCached: () => {} });
-  assert.equal(idx.categoryIdOfPoint(target), 'food.dining');
+  const st = memStorage();
+  const gitBaseCat = pts[0].categoryId;
+  const fakePoints = [Object.assign({}, pts[0], { categoryId: gitBaseCat }), Object.assign({}, target, { categoryId: 'food.dining' })];
+  const ctl = bootstrapTaxonomySync({ points: fakePoints, storage: st, gitCategoryOverrides: { [target.id]: 'food.dining' }, autoStart: false, personalSyncFactory: null });
+  assert.equal(ctl.index.categoryIdOfPoint(fakePoints[1]), 'food.dining', 'base 直接采信 Git 构建的 points.categoryId');
+  const { computeBaseBinding } = await import('../src/domain/taxonomy/model.js');
+  const baseFacetsCount = computeBaseBinding(fakePoints[1]).facets.size;
+  assert.equal(ctl.index.bindingOf(fakePoints[1].id).facets.size, baseFacetsCount, 'publicMap 恒空不得因空 facets 草稿清空 base 派生标签');
+  const r = await ctl.publishPublicChange({ placeId: fakePoints[0].id, draft: { categoryId: 'nature.park', facets: [] }, downloadFile: false });
+  assert.equal(r.ok, true);
+  assert.ok(r.text.includes('nature.park') && r.text.includes('food.dining'), '提案文本包含新提案与累积公共覆盖');
+  assert.deepEqual(ctl.index.serializeDrafts(), {}, 'Git 公共提案绝不写入个人偏好层');
+  assert.equal(ctl.index.categoryIdOfPoint(fakePoints[0]), fakePoints[0].categoryId, '未合入 Git 前本机 base 不被伪装成已发布生效');
+  assert.equal(st.getItem('travel-taxonomy-public-cache-v1'), null, '不再写在线公共缓存键');
+  ctl.dispose();
 }
 
-// 5) 静态单轨守卫：旧个人协调器已删、cloud-bootstrap 不引用旧轨、客户端 taxonomy API 无个人直写方法
+// 5) 静态单轨守卫：旧个人协调器与在线公共读写模块均已物理删除，cloud-bootstrap 不引用公共写接口
 {
-  assert.ok(!existsSync(resolve(repoRoot, 'src/shared/taxonomy/sync-personal.js')), '旧 sync-personal.js 必须已删除');
+  for (const gone of [
+    'src/shared/taxonomy/sync-personal.js',
+    'src/shared/taxonomy/public-publish.js',
+    'src/client/api/modules/taxonomy.js',
+  ]) assert.ok(!existsSync(resolve(repoRoot, gone)), '退役文件必须已删除：' + gone);
   const stripC = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l)).join('\n');
   const cb = stripC(readFileSync(resolve(repoRoot, 'src/shared/taxonomy/cloud-bootstrap.js'), 'utf8'));
-  assert.ok(!cb.includes('sync-personal.js') && !cb.includes('createPersonalTaxonomySync'), 'cloud-bootstrap 不得再装配旧个人协调器');
-  const apiSrc = stripC(readFileSync(resolve(repoRoot, 'src/client/api/modules/taxonomy.js'), 'utf8'));
-  assert.ok(!apiSrc.includes('/api/v1/me/taxonomy-overrides'), '客户端 taxonomy API 不再包含个人直写接口路径');
+  assert.ok(!cb.includes('sync-personal.js') && !cb.includes('public-publish') && !cb.includes('taxonomy-overrides'), 'cloud-bootstrap 不得引用任何旧个人/公共在线覆盖接口');
 }
 
-console.log('分类双层索引与统一 SyncCore 个人分类同步（合并/deletedKeys/重启补推/同流水壳/单轨守卫）测试全部通过');
+console.log('分类个人层统一 SyncCore 同步 + 公共分类 Git 单源提案与退役守卫测试全部通过');

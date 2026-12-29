@@ -28,6 +28,7 @@ export const MANIFEST = [
   { cmd: ["tools/test-server-track-shares.mjs"] },
   { cmd: ["tools/test-server-share-packs.mjs"] },
   { cmd: ["tools/test-place-ratings.mjs"] },
+  { cmd: ["tools/test-place-directory.mjs"] },
   { cmd: ["tools/test-track-calendar.mjs"] },
   { cmd: ["tools/test-native-track-recorder.mjs"] },
   { cmd: ["tools/test-taxonomy-sync.mjs"] },

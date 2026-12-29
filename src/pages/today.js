@@ -22,6 +22,7 @@ import { planOfflineTiles, packingOptionsForPersistence, OFFLINE_TILE_SOURCE_IDS
 import { requestPersistence } from '../shared/storage-health.js';
 import { download } from '../shared/download.js';
 import { isNativeApp, scheduleTodayReminders, minutesToHHMM } from '../shared/native-bridge.js';
+import { getPlaceDirectory } from '../shared/place-directory.js';
 
 const $app = document.getElementById('today-app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -570,7 +571,7 @@ async function openDefault() {
 
 (async () => {
   const [pts, trs, regions] = await Promise.all([
-    fetch('./data/points.json').then(r => r.json()),
+    getPlaceDirectory().getAll(),
     fetch('./data/transit-matrix.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
     loadRegions(),
   ]);

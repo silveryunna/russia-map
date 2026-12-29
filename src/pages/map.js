@@ -59,6 +59,7 @@ import { openVisitRepository } from './visits/repository.js';
 import { showDegradedBanner } from '../shared/degraded-banner.js';
 import { initDataSafety } from '../shared/data-safety.js';
 import { loadRegions, visiblePoints as filterVisiblePoints, regionOf } from '../shared/regions.js';
+import { getPlaceDirectory } from '../shared/place-directory.js';
 
 // 兼容只认全局 L 的老插件（leaflet.markercluster 的 UMD 内部引用自由变量 L）
 // window.L 在 main() 内挂载前再设置（模块 import 时绝不写全局 window）
@@ -218,12 +219,12 @@ function bindTaxonomyEditor(e) {
   if (!pid || !taxRuntime.bindingOf(pid)) return;
   mountTaxonomyEditor(root, {
     getPersonalFormDraft: () => taxRuntime.formDraftFor(pid, 'personal'),
-    getPublicFormDraft: () => taxRuntime.formDraftFor(pid, 'public'),
-    getPublicOverridesText: () => taxRuntime.publicOverridesPayload(),
+    getPublicFormDraft: () => (taxCloud && taxCloud.publicDraftFor ? taxCloud.publicDraftFor(pid, taxRuntime.formDraftFor(pid, 'effective')) : taxRuntime.formDraftFor(pid, 'effective')),
+    getPublicOverridesText: () => (taxCloud && taxCloud.publicOverridesPayload ? taxCloud.publicOverridesPayload() : { version: 1, categoryOverrides: {} }),
     getSyncStatusText: () => taxCloud.personalStatusText(),
     getBadgeState: () => {
       const per = taxRuntime.hasPersonalDraft(pid);
-      const pub = taxRuntime.hasPublicDraft(pid);
+      const pub = taxCloud && taxCloud.hasGitCategoryOverride ? taxCloud.hasGitCategoryOverride(pid) : false;
       return { text: per ? '个人已定制' : (pub ? '含公共修正' : '默认分类'), custom: per || pub };
     },
     onApplyPersonal: (draft) => {
@@ -242,11 +243,11 @@ function bindTaxonomyEditor(e) {
     },
     onApplyPublic: async (draft) => {
       const r = await taxCloud.publishPublicChange({ placeId: pid, draft });
-      return { ok: r.ok, message: r.ok ? '公共分类已发布（游客与全员刷新后生效）' : r.message };
+      return { ok: r.ok, message: r.message };
     },
     onResetPublic: async () => {
       const r = await taxCloud.publishPublicChange({ placeId: pid, draft: null });
-      return { ok: r.ok, message: r.ok ? '已撤销该点的公共修正（恢复公共基准）' : r.message };
+      return { ok: r.ok, message: r.message };
     },
   });
 }
@@ -1401,20 +1402,22 @@ async function main() {
   // Visit repository 启动时会通过 legacy-import 做一次性迁移；之后打卡只读 IndexedDB 分区库内存投影
   let overlays = [];
   // 全命名解构（不用跳逗号，避免漏项错位白屏）；所有页面离线预缓存由 SW 负责
-  const [rVisitRepo, rPoints, rRoutes, rMeta, rOverlays, chinaBoundaryData, ratingsData, rRegionIndex] = await Promise.all([
+  const placeDir = getPlaceDirectory();
+  const [rVisitRepo, rPoints, rRoutes, rMeta, rOverlays, chinaBoundaryData, ratingsData, rRegionIndex, rGitCategoryOverrides] = await Promise.all([
     openVisitRepository({
       onChange: (checkins) => {
         state.checked = new Set(Object.keys(checkins));
         if (map) { refreshMarkers(); renderSidebar(); renderChrome(); }
       },
     }),
-    fetch('./data/points.json').then(r => r.json()),
-    fetch('./data/routes.json').then(r => r.json()),
-    fetch('./data/meta.json').then(r => r.json()),
-    fetch('./data/overlays.json').then(r => r.json()),
+    placeDir.getAll(),
+    placeDir.getRoutes(),
+    placeDir.getMeta(),
+    placeDir.getOverlays(),
     fetch('./data/china-boundary.json').then(r => r.json()).catch(() => null),
-    fetch('./data/ratings.json').then(r => r.json()).catch(() => ({ items: {} })),
+    placeDir.getRatings(),
     loadRegions(),
+    placeDir.getCategoryOverrides().catch(() => ({})),
   ]);
   visitRepo = rVisitRepo; points = rPoints; routes = rRoutes; meta = rMeta; overlays = rOverlays;
   regionIndex = rRegionIndex;
@@ -1424,11 +1427,13 @@ async function main() {
   points = filterVisiblePoints(points, regionIndex);
   taxCloud = bootstrapTaxonomySync({
     points,
+    gitCategoryOverrides: rGitCategoryOverrides || {},
     personalSyncFactory: ({ index }) => createTaxonomyPersonalSyncController({
       index,
       engineProvider: () => import('../client/storage/runtime-sync.js').then((m) => m.getUserSyncEngine()).then((r) => (r && r.engine) || null),
     }),
   }); taxRuntime = taxCloud.index;
+  if (placeDir && placeDir.attachTaxonomy) placeDir.attachTaxonomy(taxCloud.index);
   if (meta && Array.isArray(meta.cities)) meta.cities = meta.cities.filter(c => points.some(p => p.city === c));
   state.checked = new Set(Object.keys(visitRepo.getCheckins()));
   if (visitRepo.degraded) showDegradedBanner('IndexedDB 不可用，打卡改动只会留在内存、刷新即丢；请关闭隐私模式或检查浏览器存储权限');

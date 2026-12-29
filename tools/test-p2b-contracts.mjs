@@ -23,6 +23,7 @@ for (const gone of [
   'tools/publish-content.mjs', 'tools/api-smoke.mjs',
   'api/index.php', 'server/modules/trips.js', 'src/domain/contracts/sync.js',
   'src/client/storage/track-sync-coordinator.js', 'src/shared/prefs/cloud-sync.js', 'src/shared/taxonomy/sync-personal.js',
+  'src/shared/taxonomy/public-publish.js', 'src/client/api/modules/taxonomy.js',
 ]) {
   assert(!existsSync(resolve(root, gone)), `退役文件仍存在：${gone}`);
 }

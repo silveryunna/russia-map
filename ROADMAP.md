@@ -44,8 +44,8 @@
 - 服务端通用变更流水 `sync_ops`（`entity_type` 用应用层注册表校验，去掉 SQL `CHECK` 枚举限制）+ `/api/v1/sync/v2/push|pull`；**一个 Outbox、一个调度器、一个同步胶囊、一个冲突面板**。实体只写 `EntityAdapter`（validate / baseRevision 或 fieldMerge），先迁 Trip/Visit/**Leg（补上 D1 通行先验跨设备同步）**，再迁 Prefs、个人分类覆盖、Track 元数据；Track 二进制块与相册图片共用 `BlobStore`（内容寻址 + 标记清除 GC + 24h 宽限期，替代手写引用计数）。修复 `Discard` 假丢弃与游标超前导致的永久分歧（放弃本地未传修改时拉服务端值覆盖本地）。
 - 可见性三态落地：`posts`/`contracts` 默认值由 `public` 改为 `private`；读权限按 `private` 仅本人、`team` 需登录成员、`public` 所有人；新增统一 `SharePack` 快照表与 `/s/:token` 只读页（内嵌最小点位几何与名称），迁移现有 `track_share_snapshots`（兼容旧 token 跳转），删除 `/trips/shared` 与有撞 id 缺陷的裸 `/trips/:id` 半链接口，仓库旧 `api/` PHP 目录正式删除。
 
-### P2 · 评分三分离 + 三级权重翻页详情卡 + `PlaceDirectory` + 分类单源
-> 施工进度：**P2.1（评分三分离数据底座）与 P2.2（三级权重翻页 `PlaceCard` + 无全屏黑遮罩悬浮 `BottomSheet` 入共享 `OverlayStack` + 根治 `autoPanOnFocus` 点针平移）已完成上线**；P2.3 `PlaceDirectory` 与公共分类 Git 单源随后施工。
+### P2 · 评分三分离 + 三级权重翻页详情卡 + `PlaceDirectory` + 分类单源 ✅（P2.1/P2.2/P2.3 已全部上线，2026-12-29）
+> 三批全部完成上线：P2.1 `place_ratings` 入 SyncCore 与本地 DB v5 Outbox（Visit/Post 剥离评分、013 迁移、`michelin-manual` 归位）；P2.2 三级权重翻页 `PlaceCard` + 无黑遮罩悬浮 `BottomSheet` 入共享 `OverlayStack`（点针 0 位移根治 `autoPanOnFocus`、Esc/安卓返回 LIFO 只关详情不退出地图）；P2.3 `PlaceDirectory` 统一查询入口（`baseUrl`/`source` 可注入、预留 `customPlacesProvider`）+ 公共分类 Git 单源（在线公共读写 404 退役、`--from-url` 退役、管理员改出 Git 提案 JSON 走仓库发布）。
 - 概念解耦：`Visit` 只管到访事实；新建 `place_ratings` 表（**`(owner_id, place_id)` 复合唯一主键**——一人一点位永远一行，天然防刷票、可改分、`visibility` 独立，走 `SyncCore`）；`Post` 只存心得文字不再背 `rating_json`（迁移现有 `Visit.rating` 与评分帖进 `place_ratings`，处理 `michelin-manual.json` 命名错位）。
 - 新建 `PlaceDirectory` 查询服务作为全站点位唯一查询入口（合并公共库、个人覆盖、个人分类三层纯函数；预留给未来私有自定义点统一 `get/query`）。公共分类改单源：移除在线公共写库 `public-publish` 或改为生成 Git 补丁提案，撤掉 `--from-url` 双向搬运。
 - UI 落地统一 `BottomSheet` + `PlaceCard`（含三级权重翻页评分：页 1 平台分+朋友去重均分、页 2 我的私人米其林维度卡可编辑），并按定稿 v2 0.2 把详情做成**无全屏黑遮罩的悬浮卡并注册进 `OverlayStack`**（修复安卓返回键退出地图而非关详情的线上行为）。

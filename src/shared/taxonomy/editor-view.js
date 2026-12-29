@@ -1,13 +1,13 @@
 // 可复用的双层分类编辑器视图（不 import Leaflet、不依赖 map.js，只操作自身 [data-tax-root] 容器内 DOM）
 // 双层语义：
 //  - 我的偏好（personal）：游客存本机 guest 分区不上云；登录成员自动云端同步，仅自己可见。
-//  - 公共修正（public，仅 isAdmin 渲染）：写公共目录覆盖表并立即发布，游客与全员刷新后生效。
+//  - 公共 Git 提案（public，仅 isAdmin 渲染）：P2.3 起不再在线直写公共表，只生成 Git 提案 JSON 供合入仓库后 publish 全员生效。
 import { CATEGORY_NODES } from '../../domain/taxonomy/registry.js';
 import { EDITABLE_FACET_DEFS } from '../../domain/taxonomy/facets.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function formHtml(kind, draft, { caption, saveLabel, showImportGuest = false, syncStatusText = '', withExport = false } = {}) {
+function formHtml(kind, draft, { caption, saveLabel, resetLabel = '恢复默认', showImportGuest = false, syncStatusText = '', withExport = false } = {}) {
   const catOpts = CATEGORY_NODES.filter((c) => c.filterableInExplorer).map((c) =>
     '<option value="' + esc(c.id) + '"' + (draft && draft.categoryId === c.id ? ' selected' : '') + '>' + esc(c.label) + '</option>'
   ).join('');
@@ -25,12 +25,12 @@ function formHtml(kind, draft, { caption, saveLabel, showImportGuest = false, sy
     + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 6px;max-height:92px;overflow:auto;background:var(--surface);padding:4px;border-radius:6px">' + facBoxes + '</div>'
     + '<div style="display:flex;gap:6px;margin-top:6px">'
     + '<button type="button" data-pf-save style="font-size:12px;background:var(--accent);color:var(--surface);border:0;border-radius:6px;padding:4px 10px;cursor:pointer">' + esc(saveLabel) + '</button>'
-    + '<button type="button" data-pf-reset style="font-size:12px;background:var(--surface);color:var(--text-1);border:1px solid var(--border);border-radius:6px;padding:4px 8px;cursor:pointer">恢复默认</button>'
+    + '<button type="button" data-pf-reset style="font-size:12px;background:var(--surface);color:var(--text-1);border:1px solid var(--border);border-radius:6px;padding:4px 8px;cursor:pointer">' + esc(resetLabel) + '</button>'
     + '</div>'
     + (showImportGuest ? '<button type="button" data-tax-import-guest style="margin-top:5px;font-size:11px;background:var(--surface);color:var(--text-1);border:1px solid var(--border);border-radius:6px;padding:3px 7px;cursor:pointer">导入本机游客时的调整</button>' : '')
     + (kind === 'personal' ? '<div data-pf-sync style="font-size:11px;color:var(--text-3);margin-top:4px">' + esc(syncStatusText) + '</div>' : '')
     + '<div data-pf-status style="font-size:11px;color:var(--text-2);margin-top:2px"></div>'
-    + (withExport ? '<details style="margin-top:4px;font-size:11px;color:var(--text-2)"><summary style="cursor:pointer">导出公共主分类覆盖 JSON（可并入仓库）</summary><textarea data-pf-export readonly rows="2" style="width:100%;font-size:11px;margin-top:3px;box-sizing:border-box"></textarea></details>' : '')
+    + (withExport ? '<details style="margin-top:4px;font-size:11px;color:var(--text-2)"><summary style="cursor:pointer">查看/复制完整提案 JSON（可直接更新仓库 data/category-overrides.json）</summary><textarea data-pf-export readonly rows="2" style="width:100%;font-size:11px;margin-top:3px;box-sizing:border-box"></textarea></details>' : '')
     + '</div>';
 }
 
@@ -45,7 +45,7 @@ export function taxonomyEditorMountHtml(pid, opts = {}) {
   const tabBar = isAdmin
     ? '<div style="display:flex;gap:5px;margin-bottom:6px">'
       + '<button type="button" data-tax-tab="personal" style="flex:1;font-size:11px;padding:3px;border:1px solid var(--accent);border-radius:5px;background:var(--surface);color:var(--text-1);cursor:pointer;font-weight:700">我的偏好</button>'
-      + '<button type="button" data-tax-tab="public" style="flex:1;font-size:11px;padding:3px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text-1);cursor:pointer;font-weight:400">公共修正（全员）</button></div>'
+      + '<button type="button" data-tax-tab="public" style="flex:1;font-size:11px;padding:3px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text-1);cursor:pointer;font-weight:400">公共 Git 提案</button></div>'
     : '';
 
   return '<div data-tax-root="' + esc(pid) + '" style="margin:6px 0;padding:6px;border:1px solid var(--border);border-radius:8px;background:var(--surface-sunken)">'
@@ -63,8 +63,9 @@ export function taxonomyEditorMountHtml(pid, opts = {}) {
     })
     + (isAdmin
       ? formHtml('public', opts.publicDraft, {
-        caption: '官方公共分类修正：发布后立即写入服务端，游客与所有成员刷新即生效',
-        saveLabel: '发布公共修正',
+        caption: '官方公共分类 Git 提案：不直写线上库，只生成主分类提案 JSON（标签请用「我的偏好」）；提交 Git 并发布后全员生效',
+        saveLabel: '生成并下载提案 JSON',
+        resetLabel: '撤销该点覆盖提案',
         withExport: true,
       })
       : '')
