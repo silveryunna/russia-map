@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TYPE_VOCAB as TYPE_VOCAB_LIST } from './type-vocab.mjs';
+import { CATEGORY_NODES } from '../src/domain/taxonomy/registry.js';
 
 const dir = resolve(process.argv[2] || './public/data');
 let fail = 0;
@@ -24,6 +25,7 @@ const TYPE_VOCAB = new Set(TYPE_VOCAB_LIST);
 const WEEKDAYS = new Set(['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']);
 const CLOCK_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+const VALID_CATEGORY_IDS = new Set(CATEGORY_NODES.filter(c => c.filterableInExplorer).map(c => c.id));
 const isClock = (s) => typeof s === 'string' && CLOCK_RE.test(s);
 const WD_ORDER = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 // 与 src/domain/plan/feasibility.js 的 parseDays 同口径：'Mo-Fr,Sa' 或 ['Mo','Tu']
@@ -150,6 +152,7 @@ for (const [i, p] of points.entries()) {
   if (!p.cluster) err(`${where} 缺少 cluster`);
   // type 受控词表校验（词表来自 tools/type-vocab.mjs）
   if (!TYPE_VOCAB.has(p.type)) err(`${where} type 不在受控词表：${p.type}`);
+  if (p.categoryId !== undefined && !VALID_CATEGORY_IDS.has(p.categoryId)) err(`${where} categoryId 非法或非可筛选主分类：${p.categoryId}`);
   const hasCoord = typeof p.lat === 'number' && typeof p.lon === 'number';
   if (hasCoord) {
     if (p.lat < -90 || p.lat > 90 || p.lon < -180 || p.lon > 180) err(`${where} 坐标越界 ${p.lat},${p.lon}`);

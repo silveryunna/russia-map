@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         // 必须在 super.onCreate 之前注册：BridgeActivity.onCreate 内部同步 create bridge，
         // 提前注册确保 NativeShell 进入初始插件表与 PluginHeaders（壳页立即可调）
         registerPlugin(NativeShellPlugin.class);
+        registerPlugin(TrackRecorderPlugin.class);
         super.onCreate(savedInstanceState);
         if (getBridge() != null) {
             NiumaBridgeInjector.install(getBridge());

@@ -18,7 +18,15 @@ import { apiFetch } from '../shared/http.js';
 import { installAppNav } from '../shared/app-nav.js';
 import { showUndoToast } from '../shared/undo-toast.js';
 import { xy } from './map/coords.js';
-import { categoryIcon } from './map/icons.js';
+import { categoryIdForPoint } from '../domain/taxonomy/registry.js';
+import { buildPinStyle } from '../domain/taxonomy/pin-style.js';
+import { beaconPinHtml, beaconClusterHtml } from './map/beacon-html.js';
+import { categoryBadgeForPoint, filterChipsHtml } from '../shared/category-badge.js';
+import { matchCategoryAndFacets } from '../domain/taxonomy/facets.js';
+import { bootstrapTaxonomySync } from '../shared/taxonomy/cloud-bootstrap.js';
+import { taxonomyEditorMountHtml, mountTaxonomyEditor } from '../shared/taxonomy/editor-view.js';
+import { installGpxToolboxEntry } from './map/track/entry-control.js';
+import { installTrackCalendarEntry } from './map/track/calendar-entry.js';
 import { ratingTabs, ratingBadges, validRatings } from './map/ratings.js';
 import { navLinks, navHref } from './map/nav.js';
 import { drawOverlays, rebuildOverlays } from './map/overlays.js';
@@ -82,30 +90,15 @@ function esc(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-// 点位圆点图标：checked=灰色置灰，selected=大号黑边，highlighted=金色描边+光圈
-function dotIcon(color, checked, selected, highlighted) {
-  const size = selected ? 22 : highlighted ? 20 : 16;
-  return L.divIcon({
-    className: '',
-    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;` +
-      `background:${checked ? '#9E9E9E' : color};` +
-      `border:${selected || highlighted ? 3 : 2}px solid ${selected ? '#111' : highlighted ? '#FFB300' : '#fff'};` +
-      `box-shadow:0 1px 4px rgba(0,0,0,.45)${highlighted ? ',0 0 10px 2px rgba(255,179,0,.65)' : ''};` +
-      `${checked ? 'opacity:.55;' : ''}"></div>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-  });
-}
-
 // 动线编号图标
 function numberIcon(color, num, selected) {
   const size = selected ? 30 : 24;
   return L.divIcon({
     className: '',
     html: `<div style="width:${size}px;height:${size}px;border-radius:50%;` +
-      `background:${color};color:#fff;font:700 ${Math.round(size * 0.52)}px/1 system-ui;` +
+      `background:${color};color:var(--surface);font:700 ${Math.round(size * 0.52)}px/1 system-ui;` +
       `display:flex;align-items:center;justify-content:center;` +
-      `border:${selected ? 3 : 2}px solid ${selected ? '#111' : '#fff'};` +
+      `border:${selected ? 3 : 2}px solid ${selected ? 'var(--text-1)' : 'var(--surface)'};` +
       `box-shadow:0 1px 5px rgba(0,0,0,.5)">${num}</div>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
@@ -185,6 +178,7 @@ function popupHtml(p) {
     <div style="max-width:260px;font-family:system-ui">
       <div style="font-weight:700;font-size:14px;margin-bottom:2px">${esc(p.name)}</div>${p.name_en ? `<div style="display:flex;align-items:center;gap:5px;font-size:11px;color:#1E5A8A;margin:2px 0 4px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name_en)}</span><button type="button" data-copy-en="${esc(p.name_en)}" style="flex-shrink:0;border:1px solid #B9CCE0;background:#F2F7FC;border-radius:4px;padding:1px 7px;font-size:10px;color:#1E5A8A;cursor:pointer">复制</button></div>` : ''}
       <div style="font-size:11px;color:#777;margin-bottom:6px">${esc(p.cluster)} · ${esc(p.type)}</div>
+      ${taxRuntime && taxCloud ? taxonomyEditorMountHtml(p.id, { personalDraft: taxRuntime.formDraftFor(p.id, 'personal'), publicDraft: taxRuntime.formDraftFor(p.id, 'public'), hasPersonalDraft: taxRuntime.hasPersonalDraft(p.id), hasPublicDraft: taxRuntime.hasPublicDraft(p.id), mode: taxCloud.mode, isAdmin: taxCloud.isAdmin, showImportGuest: taxCloud.mode === 'member' && taxCloud.guestDraftCount() > 0, syncStatusText: taxCloud.personalStatusText() }) : ''}
       ${(p.tags && p.tags.length) ? `<div style="margin-bottom:6px">${p.tags.map(t =>
         `<span style="display:inline-block;background:#EFEBE0;color:#5D4A1F;border-radius:4px;padding:1px 6px;margin:0 4px 3px 0;font-size:10px">#${esc(t)}</span>`).join('')}</div>` : ''}
       <div style="font-size:12px;line-height:1.5;margin-bottom:6px">${esc(p.highlight)}</div>
@@ -201,6 +195,49 @@ function popupHtml(p) {
         <a href="${nav.googleNav}" target="_blank" rel="noopener" style="color:#1E5A8A">🧭 到这里去</a>`}
       </div>
     </div>`;
+}
+
+// 分类草稿编辑挂载：保存后只原地换该点 marker 图标并刷新侧栏，绝不重写弹窗 HTML 或重建 marker
+// 双层分类编辑挂载：个人偏好立即本地生效并由同步器后台推送；公共修正（管理员）写服务端覆盖表后全局广播
+function bindTaxonomyEditor(e) {
+  const root = e.popup && e.popup.getElement && e.popup.getElement();
+  if (!root || !taxRuntime || !taxCloud) return;
+  const box = root.querySelector('[data-tax-root]');
+  const pid = box && box.getAttribute('data-tax-root');
+  if (!pid || !taxRuntime.bindingOf(pid)) return;
+  mountTaxonomyEditor(root, {
+    getPersonalFormDraft: () => taxRuntime.formDraftFor(pid, 'personal'),
+    getPublicFormDraft: () => taxRuntime.formDraftFor(pid, 'public'),
+    getPublicOverridesText: () => taxRuntime.publicOverridesPayload(),
+    getSyncStatusText: () => taxCloud.personalStatusText(),
+    getBadgeState: () => {
+      const per = taxRuntime.hasPersonalDraft(pid);
+      const pub = taxRuntime.hasPublicDraft(pid);
+      return { text: per ? '个人已定制' : (pub ? '含公共修正' : '默认分类'), custom: per || pub };
+    },
+    onApplyPersonal: (draft) => {
+      const r = taxRuntime.applyDraft(pid, draft);
+      if (!r.ok) return { ok: false, message: '保存失败：' + r.errors.join('；') };
+      if (!r.persisted) return { ok: true, message: '已临时生效（浏览器本地存储不可用）' };
+      return { ok: true, message: taxCloud.mode === 'member' ? '已保存个人偏好（后台自动同步云端）' : '已保存到本机浏览器（游客不上云）' };
+    },
+    onResetPersonal: () => {
+      const r = taxRuntime.resetDraft(pid);
+      return { ok: r.ok, message: r.persisted ? '已恢复个人默认分类归属' : '已临时恢复默认' };
+    },
+    onImportGuest: () => {
+      const r = taxCloud.importGuestDrafts();
+      return { ok: r.ok, message: r.count ? ('已导入 ' + r.count + ' 条游客本机调整（仅当前账号可见）') : '本机暂无可导入的游客调整' };
+    },
+    onApplyPublic: async (draft) => {
+      const r = await taxCloud.publishPublicChange({ placeId: pid, draft });
+      return { ok: r.ok, message: r.ok ? '公共分类已发布（游客与全员刷新后生效）' : r.message };
+    },
+    onResetPublic: async () => {
+      const r = await taxCloud.publishPublicChange({ placeId: pid, draft: null });
+      return { ok: r.ok, message: r.ok ? '已撤销该点的公共修正（恢复公共基准）' : r.message };
+    },
+  });
 }
 
 // 弹窗内「复制英文名」按钮：CSP script-src 'self' 下用真实事件监听替代内联 onclick
@@ -278,7 +315,8 @@ const state = {
   region: '',             // 板块筛选：'' = 全部启用板块
   collapsed: new Set(),   // 'region:名' | '市||群' | 'life:市' | 'rg:市' | '__pending'
   opened: new Set(),      // 'city:名'（城市默认折叠，点开进这里）
-  tagFilter: new Set(),   // 标签筛选（多选 = 并集）
+  catFilter: new Set(),   // 分类筛选（多选 = 并集）
+  facetFilter: new Set(), // 受控 Facet 筛选（多选 = 并集；与分类取交集）
   tagsExpanded: false,
   citiesExpanded: false,
   selected: null,         // 选中点位 id（弹窗/高亮行）
@@ -318,9 +356,9 @@ function visiblePoints() {
   return state.tab === 'life' ? list.filter(lifeCat) : list.filter(matchTags);
 }
 
-// 标签筛选：未选时全部通过；多选 = 并集（命中任一即通过）
+// 分类 + 受控 Facet 联合筛选：未选全部通过，各自多选并集、两类条件之间取交集
 function matchTags(p) {
-  return !state.tagFilter.size || (p.tags && p.tags.some(t => state.tagFilter.has(t)));
+  return taxRuntime ? taxRuntime.matches(p, state.catFilter, state.facetFilter) : matchCategoryAndFacets(p, state.catFilter, state.facetFilter);
 }
 
 // 动线落点：steps 中引用了点位的条目，编上序号；pointId 为准，名称兜底
@@ -421,16 +459,16 @@ function renderSidebar() {
   }
 }
 
-// 点位行：id 作键；prefix 用于美食住行页签的分类 emoji；withBadges 追加评分徽章
-function pointRowHtml(p, loc, prefix, withBadges) {
+// 点位行：id 作键；统一前置分类迷你徽标（与地图信标同源 categoryId），withBadges 追加评分徽章
+function pointRowHtml(p, loc, withBadges = false) {
   const done = state.checked.has(p.id);
   const d = loc ? fmtDist(map.distance(loc, [p.lat, p.lon])) : null;
   return `
     <div class="point-row${state.selected === p.id ? ' selected' : ''}" data-pid="${esc(p.id)}">
       <input type="checkbox" data-check="${esc(p.id)}" style="accent-color:${meta.cityColors[p.city] || CITY_FALLBACK}" ${done ? 'checked' : ''} title="标记已打卡">
       <div class="pr-main">
-        <div class="pr-name${done ? ' done' : ''}">${prefix || ''}${hlRaw(esc(p.name), state.query)}${withBadges ? ratingBadges(p.id) : ''}</div>
-        <div class="pr-sub">${p.confidence != null && p.confidence < 100 ? '⚠ ' : ''}${esc(p.type)} · ${esc(p.highlight)}${d ? ` · 📏 ${d}` : ''}</div>
+        <div class="pr-name${done ? ' done' : ''}">${categoryBadgeForPoint(p, 20, taxRuntime ? taxRuntime.categoryIdOfPoint(p) : null)}${hlRaw(esc(p.name), state.query)}${withBadges ? ratingBadges(p.id) : ''}</div>
+        <div class="pr-sub">${p.confidence != null && p.confidence < 100 ? '待核 · ' : ''}${esc(p.type)} · ${esc(p.highlight)}${d ? ` · 距我 ${d}` : ''}</div>
       </div>
     </div>`;
 }
@@ -438,20 +476,9 @@ function pointRowHtml(p, loc, prefix, withBadges) {
 function pointsTabHtml() {
   let html = '';
 
-  // 标签筛选 chips：网红机位置顶，其余按频次；默认折叠（CSS 限高），>5 出展开钮
-  const freq = new Map();
-  for (const p of geoPoints()) for (const t of p.tags || []) freq.set(t, (freq.get(t) || 0) + 1);
-  if (freq.size) {
-    const all = [...freq.entries()];
-    const pinned = ['网红机位'];
-    all.sort((a, b) => {
-      const ai = pinned.indexOf(a[0]), bi = pinned.indexOf(b[0]);
-      return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || b[1] - a[1];
-    });
-    html += `<div class="sb-tags${state.tagsExpanded ? ' expanded' : ''}">${all.map(([t, n]) =>
-      `<button class="tag-chip${state.tagFilter.has(t) ? ' active' : ''}" data-tag="${esc(t)}" title="筛选标签（可叠加）">#${esc(t)} ${n}</button>`).join('')}</div>${
-      all.length > 5 ? `<button class="tags-toggle" data-tags-toggle title="展开/收起标签">${state.tagsExpanded ? '▴ 收起标签' : '▾ 展开全部标签'}</button>` : ''}`;
-  }
+  // 分类 + 受控 Facet 两级筛选：退役 type/日历 tag 不再以原始 tag 平铺展示
+  html += `<div class="sb-tags${state.tagsExpanded ? ' expanded' : ''}">${filterChipsHtml({ catFilter: state.catFilter, facetFilter: state.facetFilter, expanded: state.tagsExpanded, places: geoPoints(), getCategoryId: taxRuntime ? (p) => taxRuntime.categoryIdOfPoint(p) : null })}</div>${
+    `<button class="tags-toggle" data-tags-toggle title="展开/收起分类与标签筛选">${state.tagsExpanded ? '▴ 收起筛选' : '▾ 展开分类与标签筛选'}</button>`}`;
 
   // 搜索行 + 排序切换（定位成功后出现"按距离"）
   html += `
@@ -474,6 +501,7 @@ function pointsTabHtml() {
     return html;
   }
 
+  const filterActive = state.catFilter.size > 0 || state.facetFilter.size > 0 || Boolean(state.query.trim());
   // 板块层：切换板块只改变侧栏分组与地图视野，不动已有的筛选/打卡状态
   const boards = (regionIndex && regionIndex.regions ? regionIndex.regions : [])
     .filter(r => r.enabled !== false && points.some(p => regionOf(p, regionIndex) === r.id));
@@ -489,7 +517,7 @@ function pointsTabHtml() {
   for (const { id, name, cities } of groupedByRegion()) {
     const rs = REGION_STYLE[id] || REGION_STYLE.other;
     const rk = 'region:' + id;
-    const ropen = !state.collapsed.has(rk);
+    const ropen = filterActive || !state.collapsed.has(rk);
     const rcount = cities.reduce((n, c) => n + c.clusters.reduce((m, cl) => m + cl.points.length, 0), 0);
     html += `
       <div class="country-head region-head" data-toggle="${esc(rk)}" style="--cc:${rs.color}">
@@ -503,7 +531,7 @@ function pointsTabHtml() {
     for (const { city, clusters } of cities) {
       const color = meta.cityColors[city] || CITY_FALLBACK;
       const key = 'city:' + city;
-      const isCollapsed = !state.opened.has(key);
+      const isCollapsed = filterActive ? false : !state.opened.has(key);
       const count = clusters.reduce((n, c) => n + c.points.length, 0);
       const hl = state.highlight?.type === 'city' && state.highlight.value === city;
       html += `
@@ -516,7 +544,7 @@ function pointsTabHtml() {
       if (!isCollapsed) {
         for (const { cluster, points: pts } of clusters) {
           const ckey = city + '||' + cluster;
-          const cCollapsed = state.collapsed.has(ckey);
+          const cCollapsed = filterActive ? false : state.collapsed.has(ckey);
           const chl = state.highlight?.type === 'cluster' && state.highlight.value === cluster && state.highlight.city === city;
           html += `
         <div class="cluster-wrap">
@@ -569,7 +597,6 @@ function lifeTabHtml() {
     .filter(lifeCat)
     .filter(p => state.city === '全部' || p.city === state.city);
   if (q) list = list.filter(p => matchIds(q).has(p.id));
-  const icons = { 美食: '🍜 ', 住宿: '🏨 ', 交通: '🚇 ' };
   const byCity = new Map();
   for (const p of list) {
     if (!byCity.has(p.city)) byCity.set(p.city, []);
@@ -587,7 +614,7 @@ function lifeTabHtml() {
       <span class="head-dot" style="background:${meta.cityColors[city] || CITY_FALLBACK}"></span>${cf} 【${esc(cn)}-${esc(city)}】
       <span class="head-count">（${pts.length}）</span>
     </div>`;
-    if (!coll) for (const p of pts) html += pointRowHtml(p, state.myLoc, icons[lifeCat(p)], true);
+    if (!coll) for (const p of pts) html += pointRowHtml(p, state.myLoc, true);
   }
   if (!list.length) html += `<div style="padding:16px;font-size:12px;color:#999;text-align:center">无匹配条目</div>`;
   return html;
@@ -665,6 +692,12 @@ function routeDetailHtml(r) {
 // ===== 地图标记刷新 =====
 // 板块级聚合层：每个板块一个 markerClusterGroup，只在需要时创建；
 // 板块切换只做显隐（syncRegionVisibility），不 clearLayers/不重建标记。
+let pinCoatingMode = 'category';
+let taxRuntime = null;
+let taxCloud = null;
+const BEACON_ICON_SIZE = [38, 38];
+const beaconDivIcon = (html) => L.divIcon({ className: '', html, iconSize: BEACON_ICON_SIZE, iconAnchor: [BEACON_ICON_SIZE[0] / 2, BEACON_ICON_SIZE[1] / 2] });
+
 const CLUSTER_OPTS = {
   maxClusterRadius: 35,
   disableClusteringAtZoom: 12,
@@ -672,10 +705,9 @@ const CLUSTER_OPTS = {
   chunkedLoading: true,
   iconCreateFunction: (cluster) => L.divIcon({
     className: '',
-    html: `<div style="width:34px;height:34px;border-radius:50%;background:#B71C1C;color:#fff;` +
-      `font:700 14px/1 system-ui;display:flex;align-items:center;justify-content:center;` +
-      `border:3px solid #FFD54F;box-shadow:0 1px 6px rgba(0,0,0,.5)">${cluster.getChildCount()}</div>`,
-    iconSize: [34, 34],
+    html: beaconClusterHtml(cluster.getChildCount()),
+    iconSize: [38, 38],
+    iconAnchor: [19, 19],
   }),
 };
 
@@ -756,8 +788,10 @@ function refreshMarkers() {
   } else if (state.tab === 'points' || state.tab === 'life') {
     for (const p of visiblePoints()) {
       const color = meta.cityColors[p.city] || CITY_FALLBACK;
-      const makeIcon = (sel) => categoryIcon(p, state.checked.has(p.id), sel) ||
-        dotIcon(color, state.checked.has(p.id), sel, isHighlighted(p));
+      const makeIcon = (sel) => beaconDivIcon(beaconPinHtml(buildPinStyle({
+        categoryId: taxRuntime.categoryIdOfPoint(p), visited: state.checked.has(p.id), selected: sel,
+        highlighted: isHighlighted(p), coatingMode: pinCoatingMode, cityColor: color,
+      })));
       const m = L.marker(xy(p.lat, p.lon), { icon: makeIcon(state.selected === p.id) });
       m.bindPopup(popupHtml(p), { closeButton: true, autoPan: false });
       iconMakerById.set(p.id, makeIcon);
@@ -873,14 +907,6 @@ function renderChrome() {
   const done = geoPoints().filter(p => state.checked.has(p.id)).length;
   document.getElementById('sb-stats').textContent =
     `${geoPoints().length} 点位 · ${routes.length} 条动线 · 已打卡 ${done} · 待核 ${pendingPoints().length}`;
-
-  document.getElementById('legend').innerHTML =
-    sortCities(meta.cities.filter(c => geoPoints().some(p => p.city === c)))
-      .map(c => {
-        const n = geoPoints().filter(p => p.city === c).length;
-        return `<div><span class="lg-dot" style="background:${meta.cityColors[c]}"></span>${esc(c)}（${n}）</div>`;
-      }).join('') +
-    `<div class="lg-note">灰色 = 已打卡 · 数字 = 动线顺序 · ⭐ = 高亮</div>`;
 
   const pills = ['全部', ...sortCities(meta.cities)];
   document.getElementById('city-pills').innerHTML = pills.map(c => {
@@ -1175,11 +1201,19 @@ function bindEvents() {
       return;
     }
     // 标签筛选 chips——须放在 input/button 提前返回之前（chips 是 button）
-    const tagBtn = e.target.closest('[data-tag]');
-    if (tagBtn) {
-      const t = tagBtn.dataset.tag;
-      if (state.tagFilter.has(t)) state.tagFilter.delete(t);
-      else state.tagFilter.add(t);
+    const catBtn = e.target.closest('[data-cat-chip]');
+    if (catBtn) {
+      const id = catBtn.dataset.catChip;
+      if (state.catFilter.has(id)) state.catFilter.delete(id);
+      else state.catFilter.add(id);
+      refreshMarkers(); renderSidebar();
+      return;
+    }
+    const facBtn = e.target.closest('[data-facet-chip]');
+    if (facBtn) {
+      const key = facBtn.dataset.facetChip;
+      if (state.facetFilter.has(key)) state.facetFilter.delete(key);
+      else state.facetFilter.add(key);
       refreshMarkers(); renderSidebar();
       return;
     }
@@ -1277,6 +1311,7 @@ async function main() {
   window.__ratings__ = ratingsData;
   // 关闭板块（enabled=false）的点位不进地图、不计入统计；数据文件本身保留（当前全部板块含中国 cn 均已启用）
   points = filterVisiblePoints(points, regionIndex);
+  taxCloud = bootstrapTaxonomySync({ points }); taxRuntime = taxCloud.index;
   if (meta && Array.isArray(meta.cities)) meta.cities = meta.cities.filter(c => points.some(p => p.city === c));
   state.checked = new Set(Object.keys(visitRepo.getCheckins()));
   if (visitRepo.degraded) showDegradedBanner('IndexedDB 不可用，打卡改动只会留在内存、刷新即丢；请关闭隐私模式或检查浏览器存储权限');
@@ -1289,7 +1324,48 @@ async function main() {
   await initMap();
   map.on('popupopen', onPopupOpenMoments);
   map.on('popupopen', bindPopupButtons);
+  map.on('popupopen', bindTaxonomyEditor);
+  // 个人云端拉取或公共覆盖刷新时：只原地换受影响 marker 图标并刷新一次侧栏，不重建 marker、不关弹窗
+  taxRuntime.onChange((ids) => {
+    for (const id of ids || []) {
+      const m = markerById.get(id);
+      const maker = iconMakerById.get(id);
+      if (m && maker) m.setIcon(maker(state.selected === id));
+    }
+    renderSidebar();
+  });
+  // 信标配色切换控件（Leaflet 原生角落控件，DOM 事件绑定符合 CSP；切换不触发 fitBounds 拉回视野）
+{
+  const modes = [
+    ['category', '信标：多彩分类'],
+    ['titanium', '信标：深钛黑'],
+    ['city', '信标：按城市色'],
+  ];
+  const PinModeControl = L.Control.extend({
+    onAdd() {
+      const btn = L.DomUtil.create('button', '');
+      btn.type = 'button';
+      btn.style.cssText = 'background:var(--surface);color:var(--text-1);border:1px solid var(--border);border-radius:8px;padding:6px 10px;cursor:pointer;box-shadow:var(--e2);font:12px system-ui';
+      let idx = 0;
+      btn.textContent = modes[idx][1];
+      L.DomEvent.on(btn, 'click', L.DomEvent.stop);
+      btn.addEventListener('click', () => {
+        idx = (idx + 1) % modes.length;
+        pinCoatingMode = modes[idx][0];
+        btn.textContent = modes[idx][1];
+        refreshMarkers();
+      });
+      return btn;
+    },
+  });
+  new PinModeControl({ position: 'topright' }).addTo(map);
+  installGpxToolboxEntry({ map, LRef: L }); // GPX 工具箱：懒加载分包，本地解析零上传
+  installTrackCalendarEntry({ map, LRef: L }); // 跑步日历：独立懒加载分包，游客纯本机、成员后台云端补拉
+  const shareTokenFromUrl = new URLSearchParams(location.search).get('trackShare'); // 公开轨迹只读分享快照：有参数才懒加载查看器
+  if (shareTokenFromUrl) import('./map/track/share-viewer.js').then((m) => m.mountTrackShareViewer({ map, LRef: L, token: shareTokenFromUrl })).catch(() => {});
+
   initPlayer({ map, state, markerById, routePoints, currentRoute, renderSidebar });
+}
 
   bindEvents();
   refreshMarkers();

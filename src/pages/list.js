@@ -9,6 +9,9 @@ import { showDegradedBanner } from '../shared/degraded-banner.js';
 import { initDataSafety } from '../shared/data-safety.js';
 import { showUndoToast } from '../shared/undo-toast.js';
 import { loadRegions, visiblePoints, regionOf, regionStats } from '../shared/regions.js';
+import { categoryBadgeForPoint, filterChipsHtml } from '../shared/category-badge.js';
+import { matchCategoryAndFacets } from '../domain/taxonomy/facets.js';
+import { bootstrapTaxonomySync } from '../shared/taxonomy/cloud-bootstrap.js';
 
 /* 设计门 L1 · 例外 · Leaflet 的 color/fillColor 会写进 SVG 属性，CSS 变量不解析 · 与 --city-other 同值，改令牌要同步这里 */
 const CITY_FALLBACK = '#546570';
@@ -23,17 +26,20 @@ let visitRepo = null;
 const state = {
   query: '',
   collapsed: new Set(),
-  tagFilter: new Set(),   // 标签筛选（多选 = 并集）
+  catFilter: new Set(),   // 分类筛选（多选 = 并集）
+  facetFilter: new Set(), // 受控 Facet 筛选
+  tagsExpanded: false,
   checked: new Set(),
   region: '',             // 板块筛选：'' = 全部启用板块
 };
 
+let taxRuntime = null;
 const geoPoints = () => points.filter(p => !p.pending);
 const pendingPoints = () => points.filter(p => p.pending);
 
-// 标签筛选：未选时全部通过；多选 = 并集（命中任一即通过）
+// 分类 + 受控 Facet 联合筛选（与地图页同一纯函数口径）
 function matchTags(p) {
-  return !state.tagFilter.size || (p.tags && p.tags.some(t => state.tagFilter.has(t)));
+  return taxRuntime ? taxRuntime.matches(p, state.catFilter, state.facetFilter) : matchCategoryAndFacets(p, state.catFilter, state.facetFilter);
 }
 
 function filteredGeo() {
@@ -104,14 +110,9 @@ function render() {
     </div>`;
   let html = `<input class="list-search" type="text" placeholder="搜索点位 / 类别 / 城市 / 标签…" value="${esc(state.query)}">`;
 
-  // 标签筛选 chips：全量点位按频次取前 12，多选 = 并集
-  const freq = new Map();
-  for (const p of geoPoints()) for (const t of p.tags || []) freq.set(t, (freq.get(t) || 0) + 1);
-  if (freq.size) {
-    const top = [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
-    html += `<div class="l-tags">${top.map(([t, n]) =>
-      `<button class="tag-chip${state.tagFilter.has(t) ? ' active' : ''}" data-tag="${esc(t)}" title="筛选标签（可叠加）">#${esc(t)} ${n}</button>`).join('')}</div>`;
-  }
+  // 分类 + 受控 Facet 两级筛选（替代旧 36 个原始 tag 平铺，退役 tag 不再出现）
+  html += `<div class="l-tags" style="flex-wrap:wrap;overflow-x:visible">${filterChipsHtml({ catFilter: state.catFilter, facetFilter: state.facetFilter, expanded: state.tagsExpanded, places: geoPoints(), getCategoryId: taxRuntime ? (p) => taxRuntime.categoryIdOfPoint(p) : null })}</div>
+    <button type="button" class="tags-toggle" data-tags-toggle style="font:inherit;font-size:12px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:4px 10px;cursor:pointer;margin-bottom:10px">${state.tagsExpanded ? '▴ 收起筛选' : '▾ 展开全部分类与标签筛选'}</button>`;
 
   // 板块统计：与首页共用 regionStats 的口径（点位数 / 已打卡 / 覆盖率）
   const stats = regionStats(points, regionIndex, id => state.checked.has(id));
@@ -163,7 +164,7 @@ function render() {
         <label class="l-point${doneP ? ' done' : ''}">
           <input type="checkbox" data-check="${esc(p.id)}" ${doneP ? 'checked' : ''}>
           <span class="lp-main">
-            <span class="lp-name">${esc(p.name)}</span>
+            <span class="lp-name">${categoryBadgeForPoint(p, 20, taxRuntime ? taxRuntime.categoryIdOfPoint(p) : null)}${esc(p.name)}</span>
             <span class="lp-sub">${p.confidence != null && p.confidence < 100 ? '⚠ ' : ''}${esc(p.type)} · ${esc(p.highlight || '')}${(p.tags && p.tags.length) ? ' · ' + p.tags.map(t => '#' + esc(t)).join(' ') : ''}</span>
           </span>
           <a class="lp-map" href="./map.html" title="打开地图页查看">🗺</a>
@@ -187,7 +188,7 @@ function render() {
         <div class="l-point pending">
           <span class="pr-badge">待核</span>
           <span class="lp-main">
-            <span class="lp-name">${esc(p.name)}</span>
+            <span class="lp-name">${categoryBadgeForPoint(p, 20, taxRuntime ? taxRuntime.categoryIdOfPoint(p) : null)}${esc(p.name)}</span>
             <span class="lp-sub">${esc(p.city)} · ${esc(p.type)}${p.highlight ? ' · ' + esc(p.highlight) : ''}</span>
           </span>
         </div>`).join('');
@@ -222,11 +223,24 @@ app.addEventListener('change', async (e) => {
 
 app.addEventListener('click', (e) => {
   // 标签筛选 chips——须放在 input 提前返回之前（chips 是 button）
-  const tagBtn = e.target.closest('[data-tag]');
-  if (tagBtn) {
-    const t = tagBtn.dataset.tag;
-    if (state.tagFilter.has(t)) state.tagFilter.delete(t);
-    else state.tagFilter.add(t);
+  const catBtn = e.target.closest('[data-cat-chip]');
+  if (catBtn) {
+    const id = catBtn.dataset.catChip;
+    if (state.catFilter.has(id)) state.catFilter.delete(id);
+    else state.catFilter.add(id);
+    render();
+    return;
+  }
+  const facBtn = e.target.closest('[data-facet-chip]');
+  if (facBtn) {
+    const key = facBtn.dataset.facetChip;
+    if (state.facetFilter.has(key)) state.facetFilter.delete(key);
+    else state.facetFilter.add(key);
+    render();
+    return;
+  }
+  if (e.target.closest('[data-tags-toggle]')) {
+    state.tagsExpanded = !state.tagsExpanded;
     render();
     return;
   }
@@ -260,6 +274,8 @@ async function main() {
   ]);
   // 关闭板块（enabled=false）的点位不进列表、不计入统计；数据本身保留
   points = visiblePoints(points, regionIndex);
+    taxRuntime = bootstrapTaxonomySync({ points }).index;
+  taxRuntime.onChange(() => render());
   state.checked = new Set(Object.keys(visitRepo.getCheckins()));
   if (visitRepo.degraded) showDegradedBanner('IndexedDB 不可用，打卡改动只会留在内存、刷新即丢；请关闭隐私模式或检查浏览器存储权限');
   else void initDataSafety({ store: visitRepo.store }).catch(() => {});

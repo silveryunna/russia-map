@@ -30,7 +30,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（开放广场，无需门票）"
+    "ticket": "免费（开放广场，无需门票）",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p002",
@@ -77,7 +78,8 @@
       "close": "17:00",
       "lastEntry": "16:30"
     },
-    "ticket": "教堂广场博物馆成人 1100 ₽、优惠 600 ₽；军械库成人 1400 ₽、优惠 800 ₽"
+    "ticket": "教堂广场博物馆成人 1100 ₽、优惠 600 ₽；军械库成人 1400 ₽、优惠 800 ₽",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p003",
@@ -136,7 +138,8 @@
         }
       ]
     },
-    "ticket": "俄/欧亚经济联盟成人 700 ₽，外国公民 2000 ₽；7–17 岁 350 ₽（外国 1000 ₽）"
+    "ticket": "俄/欧亚经济联盟成人 700 ₽，外国公民 2000 ₽；7–17 岁 350 ₽（外国 1000 ₽）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p004",
@@ -200,7 +203,8 @@
         }
       }
     },
-    "ticket": "成人票 700 ₽ 起（不同展览/票种至 2000 ₽）"
+    "ticket": "成人票 700 ₽ 起（不同展览/票种至 2000 ₽）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p005",
@@ -246,7 +250,8 @@
       "open": "10:00",
       "close": "22:00"
     },
-    "ticket": "免费进入（百货商场，无需门票）"
+    "ticket": "免费进入（百货商场，无需门票）",
+    "categoryId": "food.dining"
   },
   {
     "id": "p006",
@@ -274,7 +279,8 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "ent.performance"
   },
   {
     "id": "p007",
@@ -305,7 +311,8 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "nature.park"
   },
   {
     "id": "p008",
@@ -338,7 +345,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（开放步行街，无需门票）"
+    "ticket": "免费（开放步行街，无需门票）",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p009",
@@ -390,7 +398,8 @@
         }
       }
     },
-    "ticket": "免费（团体导览免费需预约；音乐会另购票）"
+    "ticket": "免费（团体导览免费需预约；音乐会另购票）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p010",
@@ -459,7 +468,8 @@
         }
       }
     },
-    "ticket": "成人 700 ₽，优惠 500 ₽"
+    "ticket": "成人 700 ₽，优惠 500 ₽",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p011",
@@ -528,7 +538,8 @@
         }
       ]
     },
-    "ticket": "成人 400 ₽，优惠 200 ₽；联票（常设展+1 个临展）500 ₽／250 ₽"
+    "ticket": "成人 400 ₽，优惠 200 ₽；联票（常设展+1 个临展）500 ₽／250 ₽",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p012",
@@ -576,7 +587,8 @@
           "note": "每月最后一个周四卫生日"
         }
       ]
-    }
+    },
+    "categoryId": "culture.museum"
   },
   {
     "id": "p013",
@@ -642,7 +654,8 @@
           "note": "每月最后一个周五闭馆"
         }
       ]
-    }
+    },
+    "categoryId": "culture.museum"
   },
   {
     "id": "p014",
@@ -688,7 +701,8 @@
       "open": "13:00",
       "close": "23:30"
     },
-    "ticket": "成人 2400–2700 ₽，儿童 1900–2200 ₽（主厅）"
+    "ticket": "成人 2400–2700 ₽，儿童 1900–2200 ₽（主厅）",
+    "categoryId": "transit.water"
   },
   {
     "id": "p015",
@@ -721,7 +735,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（建筑外观，无需门票）"
+    "ticket": "免费（建筑外观，无需门票）",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p016",
@@ -754,7 +769,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（开放广场，无需门票）"
+    "ticket": "免费（开放广场，无需门票）",
+    "categoryId": "culture.tech-heritage"
   },
   {
     "id": "p017",
@@ -818,7 +834,8 @@
         }
       }
     },
-    "ticket": "全票 500 ₽（优惠票另计，需带证明）"
+    "ticket": "全票 500 ₽（优惠票另计，需带证明）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p018",
@@ -858,7 +875,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费进入园区；园内展馆/博物馆单独售票"
+    "ticket": "免费进入园区；园内展馆/博物馆单独售票",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p019",
@@ -891,7 +909,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（公园与纪念区，无需门票）"
+    "ticket": "免费（公园与纪念区，无需门票）",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p020",
@@ -922,7 +941,8 @@
     "region": "ru",
     "country": "俄罗斯",
     "openCalendar": "unknown",
-    "ticket": "免费（教堂参观无需门票）"
+    "ticket": "免费（教堂参观无需门票）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p021",
@@ -955,7 +975,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（室外纪念建筑，无需门票）"
+    "ticket": "免费（室外纪念建筑，无需门票）",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p022",
@@ -1015,7 +1036,8 @@
         }
       }
     },
-    "ticket": "宫殿博物馆成人 900 ₽，优惠 540 ₽；公园免费"
+    "ticket": "宫殿博物馆成人 900 ₽，优惠 540 ₽；公园免费",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p023",
@@ -1046,7 +1068,8 @@
     "region": "ru",
     "country": "俄罗斯",
     "openCalendar": "unknown",
-    "ticket": "免费（教堂参观无需门票）"
+    "ticket": "免费（教堂参观无需门票）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p024",
@@ -1063,7 +1086,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p025",
@@ -1106,7 +1130,8 @@
       "close": "21:00",
       "lastEntry": "20:00"
     },
-    "ticket": "成人 700 ₽；优惠票 0／350／400 ₽（主楼单独售票）"
+    "ticket": "成人 700 ₽；优惠票 0／350／400 ₽（主楼单独售票）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p026",
@@ -1156,7 +1181,8 @@
       "open": "08:00",
       "close": "21:00"
     },
-    "ticket": "免费（教堂与博物馆「Дорога памяти」入场免费；导览/登塔等另收费）"
+    "ticket": "免费（教堂与博物馆「Дорога памяти」入场免费；导览/登塔等另收费）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p027",
@@ -1175,7 +1201,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p028",
@@ -1191,7 +1218,8 @@
     "estimatedDuration": 240,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p029",
@@ -1207,7 +1235,8 @@
     "estimatedDuration": 300,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p030",
@@ -1247,7 +1276,8 @@
         }
       }
     },
-    "ticket": "1200 ₽（11:00–16:00 场次）／700 ₽（16:00 起场次）／500 ₽（18:00 起场次，仅周二/五/六）"
+    "ticket": "1200 ₽（11:00–16:00 场次）／700 ₽（16:00 起场次）／500 ₽（18:00 起场次，仅周二/五/六）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p031",
@@ -1283,7 +1313,8 @@
         }
       }
     },
-    "ticket": "700 ₽（与主馆门票分开购买）"
+    "ticket": "700 ₽（与主馆门票分开购买）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p032",
@@ -1306,7 +1337,8 @@
       "close": "18:00",
       "lastEntry": "17:00"
     },
-    "ticket": "500 ₽（成人票）／300 ₽（学生、пенсионеры）"
+    "ticket": "500 ₽（成人票）／300 ₽（学生、пенсионеры）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p033",
@@ -1327,7 +1359,8 @@
     "region": "ru",
     "country": "俄罗斯",
     "openCalendar": "unknown",
-    "ticket": "免费"
+    "ticket": "免费",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p034",
@@ -1352,7 +1385,8 @@
       "open": "09:00",
       "close": "23:00"
     },
-    "ticket": "免费（书店自由进出）"
+    "ticket": "免费（书店自由进出）",
+    "categoryId": "sight.library"
   },
   {
     "id": "p035",
@@ -1375,7 +1409,8 @@
       "close": "18:00",
       "lastEntry": "17:30"
     },
-    "ticket": "700 ₽（成人票）"
+    "ticket": "700 ₽（成人票）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p036",
@@ -1398,7 +1433,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（城市广场）"
+    "ticket": "免费（城市广场）",
+    "categoryId": "nature.park"
   },
   {
     "id": "p037",
@@ -1421,7 +1457,8 @@
       "close": "18:00",
       "lastEntry": "17:30"
     },
-    "ticket": "700 ₽（参观）＋700 ₽（登顶观景台，无优惠）"
+    "ticket": "700 ₽（参观）＋700 ₽（登顶观景台，无优惠）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p038",
@@ -1444,7 +1481,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（广场纪念碑外观）"
+    "ticket": "免费（广场纪念碑外观）",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p039",
@@ -1483,7 +1521,8 @@
         }
       }
     },
-    "ticket": "1500 ₽（3 日联票含大教堂与监狱）／大教堂单买 1000 ₽／登岛免费"
+    "ticket": "1500 ₽（3 日联票含大教堂与监狱）／大教堂单买 1000 ₽／登岛免费",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p040",
@@ -1506,7 +1545,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（岸边外观拍照；登舰博物馆另购票）"
+    "ticket": "免费（岸边外观拍照；登舰博物馆另购票）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p041",
@@ -1526,7 +1566,8 @@
     "durationBasis": "estimate",
     "region": "ru",
     "country": "俄罗斯",
-    "openCalendar": "unknown"
+    "openCalendar": "unknown",
+    "categoryId": "transit.water"
   },
   {
     "id": "p042",
@@ -1543,7 +1584,8 @@
     "durationBasis": "estimate",
     "region": "ru",
     "country": "俄罗斯",
-    "openCalendar": "unknown"
+    "openCalendar": "unknown",
+    "categoryId": "ent.performance"
   },
   {
     "id": "p043",
@@ -1562,7 +1604,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p044",
@@ -1597,7 +1640,8 @@
         }
       ]
     },
-    "ticket": "2000 ₽ 起（外国游客全价，按日期浮动，官网观测 2000–2500）／900 ₽ 起（俄与欧亚联盟公民，观测 900–1100）"
+    "ticket": "2000 ₽ 起（外国游客全价，按日期浮动，官网观测 2000–2500）／900 ₽ 起（俄与欧亚联盟公民，观测 900–1100）",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p045",
@@ -1620,7 +1664,8 @@
       "close": "18:00",
       "lastEntry": "17:00"
     },
-    "ticket": "2200 ₽（外国游客基准价，含叶卡捷琳娜公园门票）／1200 ₽（俄与欧亚经济联盟公民优惠价）"
+    "ticket": "2200 ₽（外国游客基准价，含叶卡捷琳娜公园门票）／1200 ₽（俄与欧亚经济联盟公民优惠价）",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p046",
@@ -1641,7 +1686,8 @@
       "days": "We,Th,Fr,Sa,Su",
       "open": "10:00",
       "close": "18:00"
-    }
+    },
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p047",
@@ -1660,7 +1706,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "RU"
+    "country": "RU",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p048",
@@ -1676,7 +1723,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "RU"
+    "country": "RU",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p049",
@@ -1695,7 +1743,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "RU"
+    "country": "RU",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p050",
@@ -1711,7 +1760,8 @@
     "estimatedDuration": 15,
     "durationBasis": "estimate",
     "region": "ge",
-    "country": "GE"
+    "country": "GE",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p051",
@@ -1749,7 +1799,8 @@
           "note": "官网公告 2026-11-12 起闭馆维修，预告至 2026-12-14（可能延长，出行前复核）"
         }
       ]
-    }
+    },
+    "categoryId": "culture.museum"
   },
   {
     "id": "p052",
@@ -1777,7 +1828,8 @@
         }
       }
     },
-    "ticket": "200 ₽（优惠票 150 ₽）"
+    "ticket": "200 ₽（优惠票 150 ₽）",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p053",
@@ -1794,7 +1846,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.landmark"
   },
   {
     "id": "p054",
@@ -1826,7 +1879,8 @@
           "note": "夏季（5月1日–9月30日）延长至 18:00、кассы 9:30 起；冬季（10月1日起）10:00–17:00"
         }
       ]
-    }
+    },
+    "categoryId": "culture.religion"
   },
   {
     "id": "p055",
@@ -1858,7 +1912,8 @@
           "note": "夏季（5月1日–9月30日）延长至 18:00、кассы 9:30 起；冬季（10月1日起）10:00–17:00"
         }
       ]
-    }
+    },
+    "categoryId": "culture.religion"
   },
   {
     "id": "p056",
@@ -1890,7 +1945,8 @@
           "note": "夏季（5月1日–9月30日）延长至 18:00、кассы 9:30 起；冬季（10月1日起）10:00–17:00"
         }
       ]
-    }
+    },
+    "categoryId": "culture.religion"
   },
   {
     "id": "p057",
@@ -1940,7 +1996,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p058",
@@ -1990,7 +2047,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p059",
@@ -2026,7 +2084,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p060",
@@ -2076,7 +2135,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p061",
@@ -2112,7 +2172,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p062",
@@ -2148,7 +2209,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p063",
@@ -2184,7 +2246,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p064",
@@ -2201,7 +2264,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p065",
@@ -2215,7 +2279,8 @@
     "lat": 55.714414,
     "lon": 37.657907,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p066",
@@ -2232,7 +2297,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p067",
@@ -2249,7 +2315,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p068",
@@ -2266,7 +2333,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p069",
@@ -2283,7 +2351,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p070",
@@ -2300,7 +2369,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p071",
@@ -2317,7 +2387,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p072",
@@ -2334,7 +2405,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p073",
@@ -2351,7 +2423,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p074",
@@ -2374,7 +2447,8 @@
       "open": "05:30",
       "close": "23:00"
     },
-    "ticket": "公园免费；展馆单票 200 ₽ 起（各馆单独购票）"
+    "ticket": "公园免费；展馆单票 200 ₽ 起（各馆单独购票）",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p075",
@@ -2395,7 +2469,8 @@
       "close": "18:00",
       "lastEntry": "17:30"
     },
-    "ticket": "公园 100 ₽（优惠 50 ₽）；宫殿与展馆另购 300–1700 ₽"
+    "ticket": "公园 100 ₽（优惠 50 ₽）；宫殿与展馆另购 300–1700 ₽",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p076",
@@ -2409,7 +2484,8 @@
     "lat": 55.8237,
     "lon": 37.6136,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p077",
@@ -2459,7 +2535,8 @@
         }
       }
     },
-    "ticket": "成人 300 ₽，优惠 200 ₽"
+    "ticket": "成人 300 ₽，优惠 200 ₽",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p078",
@@ -2509,7 +2586,8 @@
         }
       }
     },
-    "ticket": "成人 400 ₽，优惠 300 ₽"
+    "ticket": "成人 400 ₽，优惠 300 ₽",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p079",
@@ -2559,7 +2637,8 @@
         }
       }
     },
-    "ticket": "成人 400 ₽，优惠 300 ₽"
+    "ticket": "成人 400 ₽，优惠 300 ₽",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p080",
@@ -2573,7 +2652,8 @@
     "lat": 55.76,
     "lon": 37.5783,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p081",
@@ -2587,7 +2667,8 @@
     "lat": 55.7831,
     "lon": 37.6136,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p082",
@@ -2604,7 +2685,8 @@
       "水上巴士"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.water"
   },
   {
     "id": "p083",
@@ -2621,7 +2703,8 @@
       "水上巴士"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.water"
   },
   {
     "id": "p084",
@@ -2638,7 +2721,8 @@
       "酒店/旅馆"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p085",
@@ -2652,7 +2736,8 @@
     "lat": 55.7461,
     "lon": 37.5844,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p086",
@@ -2666,7 +2751,8 @@
     "lat": 55.7583,
     "lon": 37.5811,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p087",
@@ -2680,7 +2766,8 @@
     "lat": 55.7033,
     "lon": 37.5306,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p088",
@@ -2694,7 +2781,8 @@
     "lat": 55.7689,
     "lon": 37.6489,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p089",
@@ -2711,7 +2799,8 @@
       "酒店/旅馆"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p090",
@@ -2725,7 +2814,8 @@
     "lat": 55.7469,
     "lon": 37.6445,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p091",
@@ -2739,7 +2829,8 @@
     "lat": 55.7677,
     "lon": 37.7534,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p092",
@@ -2755,7 +2846,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.tech-heritage"
   },
   {
     "id": "p093",
@@ -2787,7 +2879,8 @@
       "days": "Mo-Su",
       "open": "00:00",
       "close": "23:59"
-    }
+    },
+    "categoryId": "culture.tech-heritage"
   },
   {
     "id": "p094",
@@ -2803,7 +2896,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p095",
@@ -2820,7 +2914,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.library"
   },
   {
     "id": "p096",
@@ -2836,7 +2931,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.library"
   },
   {
     "id": "p097",
@@ -2855,7 +2951,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p098",
@@ -2871,7 +2968,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p099",
@@ -2885,7 +2983,8 @@
     "lat": 55.76429,
     "lon": 37.60679,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p100",
@@ -2901,7 +3000,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p101",
@@ -2920,7 +3020,8 @@
     "estimatedDuration": 40,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p102",
@@ -2939,7 +3040,8 @@
     "estimatedDuration": 40,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p103",
@@ -2958,7 +3060,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p104",
@@ -2977,7 +3080,8 @@
     "estimatedDuration": 10,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p105",
@@ -2993,7 +3097,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p106",
@@ -3012,7 +3117,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.rail"
   },
   {
     "id": "p107",
@@ -3028,7 +3134,8 @@
     "estimatedDuration": 150,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p108",
@@ -3044,7 +3151,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p109",
@@ -3060,7 +3168,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p110",
@@ -3076,7 +3185,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p111",
@@ -3092,7 +3202,8 @@
     "estimatedDuration": 15,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p112",
@@ -3118,7 +3229,8 @@
       "close": "00:55",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p113",
@@ -3134,7 +3246,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "KZ"
+    "country": "KZ",
+    "categoryId": "culture.tech-heritage"
   },
   {
     "id": "p114",
@@ -3150,7 +3263,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "RU"
+    "country": "RU",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p115",
@@ -3164,7 +3278,8 @@
     "lat": 55.767521,
     "lon": 37.641198,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p116",
@@ -3178,7 +3293,8 @@
     "lat": 55.757853,
     "lon": 37.615611,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p117",
@@ -3195,7 +3311,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p118",
@@ -3209,7 +3326,8 @@
     "lat": 55.712882,
     "lon": 37.62604,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p119",
@@ -3228,7 +3346,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p120",
@@ -3248,7 +3367,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（共和国广场开放空间）"
+    "ticket": "免费（共和国广场开放空间）",
+    "categoryId": "sight.landmark"
   },
   {
     "id": "p121",
@@ -3264,7 +3384,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.landmark"
   },
   {
     "id": "p122",
@@ -3287,7 +3408,8 @@
       "close": "18:00",
       "lastEntry": "17:30"
     },
-    "ticket": "1500 ₸（本国成人主展）／5000 ₸（外国游客主展）／10000 ₸（外国游客全馆）／学生、пенсионеры 700 ₸"
+    "ticket": "1500 ₸（本国成人主展）／5000 ₸（外国游客主展）／10000 ₸（外国游客全馆）／学生、пенсионеры 700 ₸",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p123",
@@ -3304,7 +3426,8 @@
     "durationBasis": "estimate",
     "region": "kz",
     "country": "哈萨克斯坦",
-    "openCalendar": "unknown"
+    "openCalendar": "unknown",
+    "categoryId": "ent.performance"
   },
   {
     "id": "p124",
@@ -3320,7 +3443,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.landmark"
   },
   {
     "id": "p125",
@@ -3336,7 +3460,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p126",
@@ -3352,7 +3477,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p127",
@@ -3368,7 +3494,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p128",
@@ -3404,7 +3531,8 @@
         }
       }
     },
-    "ticket": "缆车 6000 ₸（单程）／10000 ₸（往返）；6–12 岁 3000／5000 ₸；公园本身免费、游乐项目另计"
+    "ticket": "缆车 6000 ₸（单程）／10000 ₸（往返）；6–12 岁 3000／5000 ₸；公园本身免费、游乐项目另计",
+    "categoryId": "sight.landmark"
   },
   {
     "id": "p129",
@@ -3420,7 +3548,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p130",
@@ -3436,7 +3565,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p131",
@@ -3452,7 +3582,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.library"
   },
   {
     "id": "p132",
@@ -3468,7 +3599,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p133",
@@ -3484,7 +3616,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p134",
@@ -3502,7 +3635,8 @@
     "region": "kz",
     "country": "哈萨克斯坦",
     "openCalendar": "unknown",
-    "ticket": "免费（教堂参观自由捐献）"
+    "ticket": "免费（教堂参观自由捐献）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p135",
@@ -3518,7 +3652,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p136",
@@ -3535,7 +3670,8 @@
     "durationBasis": "estimate",
     "region": "kz",
     "country": "哈萨克斯坦",
-    "openCalendar": "unknown"
+    "openCalendar": "unknown",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p137",
@@ -3561,7 +3697,8 @@
       "close": "00:00",
       "crossDay": true
     },
-    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）"
+    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p138",
@@ -3587,7 +3724,8 @@
       "close": "00:00",
       "crossDay": true
     },
-    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）"
+    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p139",
@@ -3613,7 +3751,8 @@
       "close": "00:00",
       "crossDay": true
     },
-    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）"
+    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p140",
@@ -3639,7 +3778,8 @@
       "close": "00:00",
       "crossDay": true
     },
-    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）"
+    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p141",
@@ -3665,7 +3805,8 @@
       "close": "00:00",
       "crossDay": true
     },
-    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）"
+    "ticket": "120 ₸（单程，смарт-жетон／Onay／银行卡／QR）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p142",
@@ -3681,7 +3822,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p143",
@@ -3697,7 +3839,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p144",
@@ -3713,7 +3856,8 @@
     "estimatedDuration": 10,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p145",
@@ -3729,7 +3873,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p146",
@@ -3745,7 +3890,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p147",
@@ -3764,7 +3910,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p148",
@@ -3783,7 +3930,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p149",
@@ -3799,7 +3947,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p150",
@@ -3815,7 +3964,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.library"
   },
   {
     "id": "p151",
@@ -3835,7 +3985,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "food.dining"
   },
   {
     "id": "p152",
@@ -3851,7 +4002,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p153",
@@ -3867,7 +4019,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.landmark"
   },
   {
     "id": "p154",
@@ -3883,7 +4036,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p155",
@@ -3899,7 +4053,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p156",
@@ -3915,7 +4070,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p157",
@@ -3931,7 +4087,8 @@
     "estimatedDuration": 40,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p158",
@@ -3945,7 +4102,8 @@
     "lat": 55.7036741,
     "lon": 37.6420501,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.heritage-industry"
   },
   {
     "id": "p159",
@@ -3959,7 +4117,8 @@
     "lat": 55.6906068,
     "lon": 37.6330418,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.heritage-industry"
   },
   {
     "id": "p160",
@@ -3973,7 +4132,8 @@
     "lat": 55.697296,
     "lon": 37.6523226,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.heritage-industry"
   },
   {
     "id": "p161",
@@ -3987,7 +4147,8 @@
     "lat": 55.7123932,
     "lon": 37.6585664,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.heritage-industry"
   },
   {
     "id": "p162",
@@ -4001,7 +4162,8 @@
     "lat": 55.699905,
     "lon": 37.6512864,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.heritage-industry"
   },
   {
     "id": "p163",
@@ -4015,7 +4177,8 @@
     "lat": 55.69838,
     "lon": 37.64774,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.hub"
   },
   {
     "id": "p164",
@@ -4029,7 +4192,8 @@
     "lat": 55.6972236,
     "lon": 37.6369797,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p165",
@@ -4043,7 +4207,8 @@
     "lat": 55.6882643,
     "lon": 37.6416869,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p166",
@@ -4057,7 +4222,8 @@
     "lat": 55.7173066,
     "lon": 37.6115952,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.heritage-industry"
   },
   {
     "id": "p167",
@@ -4071,7 +4237,8 @@
     "lat": 55.7229945,
     "lon": 37.611335,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p168",
@@ -4085,7 +4252,8 @@
     "lat": 55.7146598,
     "lon": 37.6189375,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p169",
@@ -4099,7 +4267,8 @@
     "lat": 55.7195352,
     "lon": 37.6047896,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p170",
@@ -4113,7 +4282,8 @@
     "lat": 55.7003308,
     "lon": 37.6148718,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p171",
@@ -4127,7 +4297,8 @@
     "lat": 55.6635403,
     "lon": 37.5610662,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p172",
@@ -4141,7 +4312,8 @@
     "lat": 55.6826624,
     "lon": 37.5623613,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p173",
@@ -4155,7 +4327,8 @@
     "lat": 55.6638789,
     "lon": 37.5613455,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p174",
@@ -4169,7 +4342,8 @@
     "lat": 55.6626511,
     "lon": 37.6056223,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p175",
@@ -4183,7 +4357,8 @@
     "lat": 55.7104665,
     "lon": 37.655363,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.heritage-industry"
   },
   {
     "id": "p176",
@@ -4197,7 +4372,8 @@
     "lat": 55.7137468,
     "lon": 37.6565921,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p177",
@@ -4211,7 +4387,8 @@
     "lat": 55.7111205,
     "lon": 37.6539643,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p178",
@@ -4225,7 +4402,8 @@
     "lat": 55.7049922,
     "lon": 37.6484962,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.tech-heritage"
   },
   {
     "id": "p179",
@@ -4239,7 +4417,8 @@
     "lat": 55.7075225,
     "lon": 37.6586537,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p180",
@@ -4253,7 +4432,8 @@
     "lat": 55.7082808,
     "lon": 37.6575445,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p181",
@@ -4267,7 +4447,8 @@
     "lat": 55.710871,
     "lon": 37.6595706,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p182",
@@ -4281,7 +4462,8 @@
     "lat": 55.6998832,
     "lon": 37.6305968,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p183",
@@ -4295,7 +4477,8 @@
     "lat": 55.6970882,
     "lon": 37.6393601,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p184",
@@ -4309,7 +4492,8 @@
     "lat": 55.6970882,
     "lon": 37.6393601,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p185",
@@ -4323,7 +4507,8 @@
     "lat": 55.6966008,
     "lon": 37.6415217,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p186",
@@ -4337,7 +4522,8 @@
     "lat": 55.7446493,
     "lon": 37.6021502,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p187",
@@ -4351,7 +4537,8 @@
     "lat": 55.7479704,
     "lon": 37.5998925,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p188",
@@ -4365,7 +4552,8 @@
     "lat": 55.7447165,
     "lon": 37.5945799,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p189",
@@ -4379,7 +4567,8 @@
     "lat": 55.7451554,
     "lon": 37.5998857,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p190",
@@ -4393,7 +4582,8 @@
     "lat": 55.770845,
     "lon": 37.6013298,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p191",
@@ -4407,7 +4597,8 @@
     "lat": 55.7486781,
     "lon": 37.5982383,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p192",
@@ -4421,7 +4612,8 @@
     "lat": 55.7690244,
     "lon": 37.6489874,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p193",
@@ -4435,7 +4627,8 @@
     "lat": 55.7690523,
     "lon": 37.6537514,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p194",
@@ -4449,7 +4642,8 @@
     "lat": 55.7455169,
     "lon": 37.6654763,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p195",
@@ -4463,7 +4657,8 @@
     "lat": 55.7663307,
     "lon": 37.651403,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p196",
@@ -4477,7 +4672,8 @@
     "lat": 55.768125,
     "lon": 37.6473927,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p197",
@@ -4491,7 +4687,8 @@
     "lat": 55.767701,
     "lon": 37.6456353,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p198",
@@ -4505,7 +4702,8 @@
     "lat": 55.7705038,
     "lon": 37.6449685,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p199",
@@ -4519,7 +4717,8 @@
     "lat": 55.7672809,
     "lon": 37.6697732,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p200",
@@ -4533,7 +4732,8 @@
     "lat": 55.7737502,
     "lon": 37.6489839,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p201",
@@ -4547,7 +4747,8 @@
     "lat": 55.7707256,
     "lon": 37.6475882,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p202",
@@ -4561,7 +4762,8 @@
     "lat": 55.7593959,
     "lon": 37.6288539,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p203",
@@ -4575,7 +4777,8 @@
     "lat": 55.7605632,
     "lon": 37.6309095,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p204",
@@ -4589,7 +4792,8 @@
     "lat": 55.7622001,
     "lon": 37.6362389,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p205",
@@ -4603,7 +4807,8 @@
     "lat": 55.7639778,
     "lon": 37.6358459,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p206",
@@ -4617,7 +4822,8 @@
     "lat": 55.7644614,
     "lon": 37.639259,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p207",
@@ -4631,7 +4837,8 @@
     "lat": 55.766982,
     "lon": 37.6402641,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p208",
@@ -4645,7 +4852,8 @@
     "lat": 55.7578957,
     "lon": 37.6198398,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p209",
@@ -4663,7 +4871,8 @@
       "酒店/旅馆"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p210",
@@ -4677,7 +4886,8 @@
     "lat": 55.7597497,
     "lon": 37.6206313,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "ent.performance"
   },
   {
     "id": "p211",
@@ -4691,7 +4901,8 @@
     "lat": 55.7591792,
     "lon": 37.6172741,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "ent.performance"
   },
   {
     "id": "p212",
@@ -4705,7 +4916,8 @@
     "lat": 55.7632964,
     "lon": 37.6129957,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p213",
@@ -4719,7 +4931,8 @@
     "lat": 55.7599414,
     "lon": 37.6135265,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p214",
@@ -4733,7 +4946,8 @@
     "lat": 55.760505,
     "lon": 37.612923,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "ent.performance"
   },
   {
     "id": "p215",
@@ -4747,7 +4961,8 @@
     "lat": 55.7595927,
     "lon": 37.6130687,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p216",
@@ -4761,7 +4976,8 @@
     "lat": 55.7594845,
     "lon": 37.6123184,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p217",
@@ -4775,7 +4991,8 @@
     "lat": 55.7562765,
     "lon": 37.6054314,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p218",
@@ -4789,7 +5006,8 @@
     "lat": 55.7570088,
     "lon": 37.6016482,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p219",
@@ -4803,7 +5021,8 @@
     "lat": 55.7547132,
     "lon": 37.6034375,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p220",
@@ -4817,7 +5036,8 @@
     "lat": 55.7541795,
     "lon": 37.6040776,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p221",
@@ -4831,7 +5051,8 @@
     "lat": 55.753283,
     "lon": 37.6021329,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p222",
@@ -4845,7 +5066,8 @@
     "lat": 55.7539482,
     "lon": 37.6036191,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "ent.performance"
   },
   {
     "id": "p223",
@@ -4859,7 +5081,8 @@
     "lat": 55.7427654,
     "lon": 37.6634016,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p224",
@@ -4873,7 +5096,8 @@
     "lat": 55.7429317,
     "lon": 37.6659628,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p225",
@@ -4887,7 +5111,8 @@
     "lat": 55.743592,
     "lon": 37.666193,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p226",
@@ -4901,7 +5126,8 @@
     "lat": 55.7427654,
     "lon": 37.6634016,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.heritage-industry"
   },
   {
     "id": "p227",
@@ -4915,7 +5141,8 @@
     "lat": 55.7389043,
     "lon": 37.6672394,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "nature.park"
   },
   {
     "id": "p228",
@@ -4929,7 +5156,8 @@
     "lat": 55.744398,
     "lon": 37.6637199,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p229",
@@ -4943,7 +5171,8 @@
     "lat": 55.7417946,
     "lon": 37.6557365,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p230",
@@ -4957,7 +5186,8 @@
     "lat": 55.7418229,
     "lon": 37.6566913,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p231",
@@ -4971,7 +5201,8 @@
     "lat": 55.7421497,
     "lon": 37.6572197,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p232",
@@ -4985,7 +5216,8 @@
     "lat": 55.7427302,
     "lon": 37.6568957,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p233",
@@ -4999,7 +5231,8 @@
     "lat": 55.7429761,
     "lon": 37.6599662,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p234",
@@ -5013,7 +5246,8 @@
     "lat": 55.742876,
     "lon": 37.6607038,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p235",
@@ -5027,7 +5261,8 @@
     "lat": 55.7436246,
     "lon": 37.6603462,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p236",
@@ -5041,7 +5276,8 @@
     "lat": 55.7434034,
     "lon": 37.6582958,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p237",
@@ -5055,7 +5291,8 @@
     "lat": 55.7409704,
     "lon": 37.6543835,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p238",
@@ -5069,7 +5306,8 @@
     "lat": 55.7409704,
     "lon": 37.6543835,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p239",
@@ -5083,7 +5321,8 @@
     "lat": 55.6626511,
     "lon": 37.6056223,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p240",
@@ -5097,7 +5336,8 @@
     "lat": 55.6649852,
     "lon": 37.6036264,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p241",
@@ -5111,7 +5351,8 @@
     "lat": 55.6690559,
     "lon": 37.5965577,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "nature.park"
   },
   {
     "id": "p242",
@@ -5125,7 +5366,8 @@
     "lat": 55.6692,
     "lon": 37.5935,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p243",
@@ -5139,7 +5381,8 @@
     "lat": 55.6192902,
     "lon": 37.6520194,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p244",
@@ -5153,7 +5396,8 @@
     "lat": 55.6626687,
     "lon": 37.6056033,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p245",
@@ -5167,7 +5411,8 @@
     "lat": 55.673167,
     "lon": 37.6064492,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p246",
@@ -5181,7 +5426,8 @@
     "lat": 55.6649852,
     "lon": 37.6036264,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p247",
@@ -5195,7 +5441,8 @@
     "lat": 55.7583291,
     "lon": 37.6062929,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p248",
@@ -5209,7 +5456,8 @@
     "lat": 55.7571222,
     "lon": 37.6054181,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p249",
@@ -5223,7 +5471,8 @@
     "lat": 55.7583291,
     "lon": 37.6062929,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p250",
@@ -5237,7 +5486,8 @@
     "lat": 55.7576521,
     "lon": 37.6087705,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p251",
@@ -5251,7 +5501,8 @@
     "lat": 55.7576521,
     "lon": 37.6087705,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p252",
@@ -5265,7 +5516,8 @@
     "lat": 55.7583264,
     "lon": 37.6081279,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p253",
@@ -5279,7 +5531,8 @@
     "lat": 55.7585854,
     "lon": 37.609862,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p254",
@@ -5293,7 +5546,8 @@
     "lat": 55.7567617,
     "lon": 37.6066771,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.tech-heritage"
   },
   {
     "id": "p255",
@@ -5307,7 +5561,8 @@
     "lat": 55.7625389,
     "lon": 37.6089133,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p256",
@@ -5321,7 +5576,8 @@
     "lat": 55.8117471,
     "lon": 37.725173,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p257",
@@ -5335,7 +5591,8 @@
     "lat": 55.8146404,
     "lon": 37.7178184,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p258",
@@ -5349,7 +5606,8 @@
     "lat": 55.8146269,
     "lon": 37.6960247,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p259",
@@ -5363,7 +5621,8 @@
     "lat": 55.8160595,
     "lon": 37.6987774,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p260",
@@ -5377,7 +5636,8 @@
     "lat": 55.8155683,
     "lon": 37.7077624,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p261",
@@ -5391,7 +5651,8 @@
     "lat": 55.8125,
     "lon": 37.708,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p262",
@@ -5405,7 +5666,8 @@
     "lat": 55.8095712,
     "lon": 37.7266528,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "nature.park"
   },
   {
     "id": "p263",
@@ -5419,7 +5681,8 @@
     "lat": 55.687024,
     "lon": 37.5556948,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p264",
@@ -5433,7 +5696,8 @@
     "lat": 55.6676315,
     "lon": 37.5342298,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p265",
@@ -5447,7 +5711,8 @@
     "lat": 55.6676315,
     "lon": 37.5342298,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p266",
@@ -5461,7 +5726,8 @@
     "lat": 55.6635112,
     "lon": 37.5367573,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p267",
@@ -5475,7 +5741,8 @@
     "lat": 55.6702787,
     "lon": 37.5546984,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p268",
@@ -5489,7 +5756,8 @@
     "lat": 55.7071424,
     "lon": 37.5162362,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.library"
   },
   {
     "id": "p269",
@@ -5506,7 +5774,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p270",
@@ -5523,7 +5792,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p271",
@@ -5537,7 +5807,8 @@
     "lat": 55.68702,
     "lon": 37.55569,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p272",
@@ -5551,7 +5822,8 @@
     "lat": 55.7057399,
     "lon": 37.6630252,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.hub"
   },
   {
     "id": "p273",
@@ -5565,7 +5837,8 @@
     "lat": 55.707253,
     "lon": 37.643517,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p274",
@@ -5579,7 +5852,8 @@
     "lat": 55.707253,
     "lon": 37.643517,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p275",
@@ -5593,7 +5867,8 @@
     "lat": 55.7053874,
     "lon": 37.6865857,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p276",
@@ -5607,7 +5882,8 @@
     "lat": 55.7077154,
     "lon": 37.6682534,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.hub"
   },
   {
     "id": "p277",
@@ -5621,7 +5897,8 @@
     "lat": 55.707253,
     "lon": 37.643517,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p278",
@@ -5635,7 +5912,8 @@
     "lat": 55.7035225,
     "lon": 37.6746763,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p279",
@@ -5649,7 +5927,8 @@
     "lat": 55.7051308,
     "lon": 37.67483,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p280",
@@ -5663,7 +5942,8 @@
     "lat": 55.707253,
     "lon": 37.643517,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p281",
@@ -5677,7 +5957,8 @@
     "lat": 55.707253,
     "lon": 37.643517,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p282",
@@ -5691,7 +5972,8 @@
     "lat": 55.707253,
     "lon": 37.643517,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p283",
@@ -5705,7 +5987,8 @@
     "lat": 55.7058834,
     "lon": 37.6833597,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p284",
@@ -5719,7 +6002,8 @@
     "lat": 55.7058834,
     "lon": 37.6833597,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p285",
@@ -5733,7 +6017,8 @@
     "lat": 55.6935442,
     "lon": 37.7142146,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p286",
@@ -5750,7 +6035,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p287",
@@ -5764,7 +6050,8 @@
     "lat": 55.7419492,
     "lon": 37.6290082,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p288",
@@ -5778,7 +6065,8 @@
     "lat": 55.7434163,
     "lon": 37.6270952,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p289",
@@ -5792,7 +6080,8 @@
     "lat": 55.7407293,
     "lon": 37.6271102,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p290",
@@ -5806,7 +6095,8 @@
     "lat": 55.7387976,
     "lon": 37.626381,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p291",
@@ -5820,7 +6110,8 @@
     "lat": 55.73792,
     "lon": 37.62454,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p292",
@@ -5834,7 +6125,8 @@
     "lat": 55.7377636,
     "lon": 37.6228921,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p293",
@@ -5848,7 +6140,8 @@
     "lat": 55.7403257,
     "lon": 37.6252873,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.tech-heritage"
   },
   {
     "id": "p294",
@@ -5862,7 +6155,8 @@
     "lat": 55.7425379,
     "lon": 37.6258043,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p295",
@@ -5876,7 +6170,8 @@
     "lat": 55.7415014,
     "lon": 37.6244439,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p296",
@@ -5890,7 +6185,8 @@
     "lat": 55.740669,
     "lon": 37.6223738,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p297",
@@ -5904,7 +6200,8 @@
     "lat": 55.7405164,
     "lon": 37.6217723,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p298",
@@ -5918,7 +6215,8 @@
     "lat": 55.7411039,
     "lon": 37.6216791,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p299",
@@ -5938,7 +6236,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p300",
@@ -5958,7 +6257,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p302",
@@ -5975,7 +6275,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p303",
@@ -5990,7 +6291,8 @@
     "lon": null,
     "pending": true,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.hub"
   },
   {
     "id": "p304",
@@ -6010,7 +6312,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p305",
@@ -6031,7 +6334,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p306",
@@ -6048,7 +6352,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p307",
@@ -6065,7 +6370,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p308",
@@ -6082,7 +6388,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p309",
@@ -6100,7 +6407,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p310",
@@ -6117,7 +6425,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p311",
@@ -6137,7 +6446,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p312",
@@ -6157,7 +6467,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p313",
@@ -6177,7 +6488,8 @@
     "estimatedDuration": 15,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p314",
@@ -6194,7 +6506,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p315",
@@ -6212,7 +6525,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p316",
@@ -6230,7 +6544,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p317",
@@ -6273,7 +6588,8 @@
       "open": "10:00",
       "close": "21:00",
       "lastEntry": "20:00"
-    }
+    },
+    "categoryId": "culture.museum"
   },
   {
     "id": "p318",
@@ -6291,7 +6607,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.library"
   },
   {
     "id": "p319",
@@ -6309,7 +6626,8 @@
     ],
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.library"
   },
   {
     "id": "p320",
@@ -6327,7 +6645,8 @@
       "餐厅/咖啡"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p321",
@@ -6345,7 +6664,8 @@
       "免费"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "nature.park"
   },
   {
     "id": "p322",
@@ -6379,7 +6699,8 @@
         }
       }
     },
-    "ticket": "500 ₽（全票；与科罗廖夫故居联票另计）"
+    "ticket": "500 ₽（全票；与科罗廖夫故居联票另计）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p323",
@@ -6397,7 +6718,8 @@
       "餐厅/咖啡"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p324",
@@ -6415,7 +6737,8 @@
       "餐厅/咖啡"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p325",
@@ -6430,7 +6753,8 @@
     "lon": 37.6145498,
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p326",
@@ -6445,7 +6769,8 @@
     "lon": 37.5571517,
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.heritage-industry"
   },
   {
     "id": "p327",
@@ -6462,7 +6787,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p328",
@@ -6479,7 +6805,8 @@
     "estimatedDuration": 15,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p329",
@@ -6496,7 +6823,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p330",
@@ -6511,7 +6839,8 @@
     "lon": null,
     "pending": true,
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p331",
@@ -6528,7 +6857,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p332",
@@ -6543,7 +6873,8 @@
     "lon": null,
     "pending": true,
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p333",
@@ -6560,7 +6891,8 @@
     "estimatedDuration": 15,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p334",
@@ -6577,7 +6909,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p335",
@@ -6595,7 +6928,8 @@
       "交通枢纽"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.rail"
   },
   {
     "id": "p336",
@@ -6615,7 +6949,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.rail"
   },
   {
     "id": "p337",
@@ -6665,7 +7000,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p338",
@@ -6683,7 +7019,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p339",
@@ -6719,7 +7056,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p340",
@@ -6755,7 +7093,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p341",
@@ -6773,7 +7112,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p342",
@@ -6791,7 +7131,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p343",
@@ -6809,7 +7150,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p344",
@@ -6827,7 +7169,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p345",
@@ -6863,7 +7206,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p346",
@@ -6899,7 +7243,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p347",
@@ -6935,7 +7280,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p348",
@@ -6971,7 +7317,8 @@
       "close": "01:00",
       "crossDay": true
     },
-    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）"
+    "ticket": "地铁单程 75 ₽（Тройка 钱包）／90 ₽（单程纸票）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p349",
@@ -6989,7 +7336,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p350",
@@ -7007,7 +7355,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p351",
@@ -7025,7 +7374,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p352",
@@ -7043,7 +7393,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p353",
@@ -7061,7 +7412,8 @@
       "地铁站"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p354",
@@ -7109,7 +7461,8 @@
         }
       }
     },
-    "ticket": "成人 500 ₽，优惠 250 ₽"
+    "ticket": "成人 500 ₽，优惠 250 ₽",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p355",
@@ -7157,7 +7510,8 @@
         }
       }
     },
-    "ticket": "成人 400 ₽，优惠 200 ₽"
+    "ticket": "成人 400 ₽，优惠 200 ₽",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p356",
@@ -7175,7 +7529,8 @@
       "文学"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.library"
   },
   {
     "id": "p357",
@@ -7193,7 +7548,8 @@
       "文学"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p358",
@@ -7244,7 +7600,8 @@
         }
       }
     },
-    "ticket": "成人 450 ₽，优惠 350 ₽"
+    "ticket": "成人 450 ₽，优惠 350 ₽",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p359",
@@ -7262,7 +7619,8 @@
       "文学"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p360",
@@ -7280,7 +7638,8 @@
       "文学"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p368",
@@ -7335,7 +7694,8 @@
         }
       }
     },
-    "ticket": "成人 400 ₽，优惠 200 ₽"
+    "ticket": "成人 400 ₽，优惠 200 ₽",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p362",
@@ -7369,7 +7729,8 @@
         }
       }
     },
-    "ticket": "550 ₽（纪念公寓）／850 ₽（含语音导览）"
+    "ticket": "550 ₽（纪念公寓）／850 ₽（含语音导览）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p363",
@@ -7418,7 +7779,8 @@
         }
       ]
     },
-    "ticket": "400 ₽（成人）／500 ₽（含俄语语音导览）／550 ₽（含英语语音导览）"
+    "ticket": "400 ₽（成人）／500 ₽（含俄语语音导览）／550 ₽（含英语语音导览）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p364",
@@ -7445,7 +7807,8 @@
       "open": "12:00",
       "close": "23:00"
     },
-    "ticket": "无门票（餐饮消费自理）"
+    "ticket": "无门票（餐饮消费自理）",
+    "categoryId": "food.dining"
   },
   {
     "id": "p365",
@@ -7472,7 +7835,8 @@
       "open": "11:30",
       "close": "23:00"
     },
-    "ticket": "无门票（演出/餐饮另计）"
+    "ticket": "无门票（演出/餐饮另计）",
+    "categoryId": "food.dining"
   },
   {
     "id": "p366",
@@ -7506,7 +7870,8 @@
         }
       }
     },
-    "ticket": "250 ₽（成人）"
+    "ticket": "250 ₽（成人）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p367",
@@ -7530,7 +7895,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（露天雕像外观）"
+    "ticket": "免费（露天雕像外观）",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p393",
@@ -7557,7 +7923,8 @@
       "close": "00:50",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p369",
@@ -7584,7 +7951,8 @@
       "close": "00:57",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p370",
@@ -7611,7 +7979,8 @@
       "close": "00:45",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p371",
@@ -7638,7 +8007,8 @@
       "close": "00:50",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p372",
@@ -7665,7 +8035,8 @@
       "close": "00:50",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p373",
@@ -7692,7 +8063,8 @@
       "close": "00:45",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p374",
@@ -7719,7 +8091,8 @@
       "close": "00:50",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p375",
@@ -7739,7 +8112,8 @@
     "estimatedDuration": 10,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p376",
@@ -7766,7 +8140,8 @@
       "close": "00:51",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p377",
@@ -7793,7 +8168,8 @@
       "close": "00:42",
       "crossDay": true
     },
-    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）"
+    "ticket": "95 ₽（жетон 单程／银行卡）／65 ₽（ЕБ 钱包单次扣费）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p378",
@@ -7813,7 +8189,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p379",
@@ -7833,7 +8210,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p380",
@@ -7853,7 +8231,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p381",
@@ -7874,7 +8253,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p382",
@@ -7894,7 +8274,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p383",
@@ -7914,7 +8295,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.viewpoint"
   },
   {
     "id": "p384",
@@ -7934,7 +8316,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p385",
@@ -7954,7 +8337,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p386",
@@ -7974,7 +8358,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p387",
@@ -7994,7 +8379,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p388",
@@ -8014,7 +8400,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p389",
@@ -8034,7 +8421,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p390",
@@ -8054,7 +8442,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p391",
@@ -8074,7 +8463,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p392",
@@ -8091,7 +8481,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p394",
@@ -8111,7 +8502,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p395",
@@ -8131,7 +8523,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.viewpoint"
   },
   {
     "id": "p396",
@@ -8151,7 +8544,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p397",
@@ -8171,7 +8565,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p398",
@@ -8191,7 +8586,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p399",
@@ -8211,7 +8607,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p400",
@@ -8231,7 +8628,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p401",
@@ -8251,7 +8649,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.viewpoint"
   },
   {
     "id": "p402",
@@ -8271,7 +8670,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p403",
@@ -8288,7 +8688,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p404",
@@ -8306,7 +8707,8 @@
       "餐厅/咖啡"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.viewpoint"
   },
   {
     "id": "p405",
@@ -8324,7 +8726,8 @@
       "餐厅/咖啡"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p406",
@@ -8342,7 +8745,8 @@
       "餐厅/咖啡"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p407",
@@ -8360,7 +8764,8 @@
       "餐厅/咖啡"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p408",
@@ -8378,7 +8783,8 @@
       "餐厅/咖啡"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p409",
@@ -8396,7 +8802,8 @@
       "餐厅/咖啡"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p410",
@@ -8414,7 +8821,8 @@
       "餐厅/咖啡"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p411",
@@ -8432,7 +8840,8 @@
       "餐厅/咖啡"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p412",
@@ -8459,7 +8868,8 @@
         }
       }
     },
-    "ticket": "免费（教堂自由捐献；登顶与博物馆另购）"
+    "ticket": "免费（教堂自由捐献；登顶与博物馆另购）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p413",
@@ -8480,7 +8890,8 @@
       "open": "09:30",
       "close": "17:00"
     },
-    "ticket": "博物馆展 500 ₽；外国游客（含入园）1000 ₽；讲解 1000 ₽（外国游客 1500 ₽）"
+    "ticket": "博物馆展 500 ₽；外国游客（含入园）1000 ₽；讲解 1000 ₽（外国游客 1500 ₽）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p414",
@@ -8495,7 +8906,8 @@
     "lon": 37.595421,
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p415",
@@ -8510,7 +8922,8 @@
     "lon": 37.620174,
     "confidence": 100,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "ent.performance"
   },
   {
     "id": "p416",
@@ -8525,7 +8938,8 @@
     "lon": 37.540239,
     "confidence": 100,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "ent.performance"
   },
   {
     "id": "p417",
@@ -8540,7 +8954,8 @@
     "lon": 37.600241,
     "confidence": 100,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "nature.park"
   },
   {
     "id": "p418",
@@ -8555,7 +8970,8 @@
     "lon": 37.622387,
     "confidence": 100,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p419",
@@ -8570,7 +8986,8 @@
     "lon": 37.613507,
     "confidence": 100,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p420",
@@ -8585,7 +9002,8 @@
     "lon": 37.5092,
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p421",
@@ -8604,7 +9022,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（露天观景台）"
+    "ticket": "免费（露天观景台）",
+    "categoryId": "sight.viewpoint"
   },
   {
     "id": "p422",
@@ -8619,7 +9038,8 @@
     "lon": 37.615865,
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p423",
@@ -8634,7 +9054,8 @@
     "lon": 37.589475,
     "confidence": 100,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p424",
@@ -8649,7 +9070,8 @@
     "lon": 37.627312,
     "confidence": 75,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p425",
@@ -8666,7 +9088,8 @@
     "estimatedDuration": 300,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "RU"
+    "country": "RU",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p426",
@@ -8684,7 +9107,8 @@
       "酒店/旅馆"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "stay.lodging"
   },
   {
     "id": "p427",
@@ -8702,7 +9126,8 @@
       "酒店/旅馆"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "stay.lodging"
   },
   {
     "id": "p428",
@@ -8720,7 +9145,8 @@
       "机场"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.airport"
   },
   {
     "id": "p429",
@@ -8735,7 +9161,8 @@
     "lon": 37.6391,
     "confidence": 100,
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.rail"
   },
   {
     "id": "p430",
@@ -8759,7 +9186,8 @@
       "open": "10:00",
       "close": "21:00"
     },
-    "ticket": "按讲解场次 1300–4500 ₽（无自由参观；学生、пенсионеры 750–2000 ₽）"
+    "ticket": "按讲解场次 1300–4500 ₽（无自由参观；学生、пенсионеры 750–2000 ₽）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p431",
@@ -8777,7 +9205,8 @@
       "地堡"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p432",
@@ -8795,7 +9224,8 @@
       "地堡"
     ],
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p433",
@@ -8812,7 +9242,8 @@
     "estimatedDuration": 240,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "nature.park"
   },
   {
     "id": "p434",
@@ -8835,7 +9266,8 @@
       "open": "10:00",
       "close": "19:00"
     },
-    "ticket": "700 ₽（单一展馆成人票）／300 ₽（露天展区）"
+    "ticket": "700 ₽（单一展馆成人票）／300 ₽（露天展区）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p435",
@@ -8855,7 +9287,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p436",
@@ -8875,7 +9308,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p437",
@@ -8895,7 +9329,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p438",
@@ -8916,7 +9351,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（城市干道街景）"
+    "ticket": "免费（城市干道街景）",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p439",
@@ -8933,7 +9369,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p440",
@@ -8953,7 +9390,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p441",
@@ -8973,7 +9411,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p442",
@@ -8990,7 +9429,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p443",
@@ -9007,7 +9447,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p444",
@@ -9029,7 +9470,8 @@
       "days": "Mo-Fr",
       "open": "09:00",
       "close": "19:00"
-    }
+    },
+    "categoryId": "culture.museum"
   },
   {
     "id": "p445",
@@ -9056,7 +9498,8 @@
       "close": "00:00",
       "crossDay": true
     },
-    "ticket": "42 ₽（单程，QR／Екарта／银行卡／生物识别）"
+    "ticket": "42 ₽（单程，QR／Екарта／银行卡／生物识别）",
+    "categoryId": "transit.metro"
   },
   {
     "id": "p446",
@@ -9073,7 +9516,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.rail"
   },
   {
     "id": "p447",
@@ -9097,7 +9541,8 @@
       "close": "21:00",
       "lastEntry": "20:30"
     },
-    "ticket": "400 ₽（博物馆）／500 ₽（博物馆＋艺术画廊）／300 ₽（画廊）"
+    "ticket": "400 ₽（博物馆）／500 ₽（博物馆＋艺术画廊）／300 ₽（画廊）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p448",
@@ -9116,7 +9561,8 @@
     "region": "ru",
     "country": "俄罗斯",
     "openCalendar": "unknown",
-    "ticket": "免费（教堂参观自由捐献）"
+    "ticket": "免费（教堂参观自由捐献）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p449",
@@ -9133,7 +9579,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "ent.shopping"
   },
   {
     "id": "p450",
@@ -9150,7 +9597,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p451",
@@ -9167,7 +9615,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p452",
@@ -9187,7 +9636,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p453",
@@ -9206,7 +9656,8 @@
     "region": "ru",
     "country": "俄罗斯",
     "openCalendar": "unknown",
-    "ticket": "免费（教堂参观自由捐献）"
+    "ticket": "免费（教堂参观自由捐献）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p454",
@@ -9227,7 +9678,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（开放式街区公园）"
+    "ticket": "免费（开放式街区公园）",
+    "categoryId": "nature.park"
   },
   {
     "id": "p455",
@@ -9244,7 +9696,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p456",
@@ -9265,7 +9718,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（露天纪念碑外观）"
+    "ticket": "免费（露天纪念碑外观）",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p457",
@@ -9285,7 +9739,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p458",
@@ -9303,7 +9758,8 @@
     "durationBasis": "estimate",
     "region": "ru",
     "country": "俄罗斯",
-    "openCalendar": "unknown"
+    "openCalendar": "unknown",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p459",
@@ -9320,7 +9776,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p460",
@@ -9344,7 +9801,8 @@
       "close": "21:00",
       "lastEntry": "20:30"
     },
-    "ticket": "600 ₽（成人）／500 ₽（学生、пенсионеры）／400 ₽（儿童 5–12 岁）"
+    "ticket": "600 ₽（成人）／500 ₽（学生、пенсионеры）／400 ₽（儿童 5–12 岁）",
+    "categoryId": "sight.viewpoint"
   },
   {
     "id": "p461",
@@ -9364,7 +9822,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "food.dining"
   },
   {
     "id": "p462",
@@ -9384,7 +9843,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "俄罗斯"
+    "country": "俄罗斯",
+    "categoryId": "transit.airport"
   },
   {
     "id": "p463",
@@ -9407,7 +9867,8 @@
       "open": "08:30",
       "close": "21:00"
     },
-    "ticket": "广场免费；教堂内部参观约 20 元（美团/抖音「索菲亚景区」或入口扫码购票）"
+    "ticket": "广场免费；教堂内部参观约 20 元（美团/抖音「索菲亚景区」或入口扫码购票）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p464",
@@ -9428,7 +9889,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（步行街）"
+    "ticket": "免费（步行街）",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p465",
@@ -9449,7 +9911,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（江畔纪念塔广场）"
+    "ticket": "免费（江畔纪念塔广场）",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p466",
@@ -9466,7 +9929,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.heritage-industry"
   },
   {
     "id": "p467",
@@ -9483,7 +9947,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p468",
@@ -9500,7 +9965,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p469",
@@ -9517,7 +9983,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p470",
@@ -9537,7 +10004,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p474",
@@ -9557,7 +10025,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p475",
@@ -9574,7 +10043,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p476",
@@ -9591,7 +10061,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p477",
@@ -9608,7 +10079,8 @@
     "estimatedDuration": 20,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p478",
@@ -9625,7 +10097,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p479",
@@ -9642,7 +10115,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "ent.shopping"
   },
   {
     "id": "p480",
@@ -9659,7 +10133,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p481",
@@ -9676,7 +10151,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p482",
@@ -9693,7 +10169,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.park"
   },
   {
     "id": "p483",
@@ -9710,7 +10187,8 @@
     "estimatedDuration": 20,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p484",
@@ -9727,7 +10205,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.memorial"
   },
   {
     "id": "p485",
@@ -9744,7 +10223,8 @@
     "estimatedDuration": 20,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p486",
@@ -9768,7 +10248,8 @@
       "close": "16:30",
       "lastEntry": "15:30"
     },
-    "ticket": "免费（官网/微信公众号实名预约，可提前 7 日）"
+    "ticket": "免费（官网/微信公众号实名预约，可提前 7 日）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p487",
@@ -9785,7 +10266,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p488",
@@ -9802,7 +10284,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "transit.rail"
   },
   {
     "id": "p489",
@@ -9819,7 +10302,8 @@
     "estimatedDuration": 20,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "transit.rail"
   },
   {
     "id": "p490",
@@ -9836,7 +10320,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p491",
@@ -9853,7 +10338,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p492",
@@ -9870,7 +10356,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p493",
@@ -9890,7 +10377,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.heritage-industry"
   },
   {
     "id": "p494",
@@ -9907,7 +10395,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p495",
@@ -9924,7 +10413,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p496",
@@ -9941,7 +10431,8 @@
     "estimatedDuration": 75,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p497",
@@ -9958,7 +10449,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p498",
@@ -9975,7 +10467,8 @@
     "estimatedDuration": 40,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p499",
@@ -9993,7 +10486,8 @@
     "durationBasis": "estimate",
     "region": "kz",
     "country": "哈萨克斯坦",
-    "openCalendar": "unknown"
+    "openCalendar": "unknown",
+    "categoryId": "food.dining"
   },
   {
     "id": "p500",
@@ -10010,7 +10504,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p501",
@@ -10027,7 +10522,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p502",
@@ -10047,7 +10543,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "food.dining"
   },
   {
     "id": "p503",
@@ -10067,7 +10564,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "food.dining"
   },
   {
     "id": "p504",
@@ -10084,7 +10582,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "nature.park"
   },
   {
     "id": "p505",
@@ -10107,7 +10606,8 @@
       "open": "10:00",
       "close": "19:00"
     },
-    "ticket": "1000 ₸（成人，地方价目观测）／500 ₸（学生）／300 ₸（пенсионеры）"
+    "ticket": "1000 ₸（成人，地方价目观测）／500 ₸（学生）／300 ₸（пенсионеры）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p506",
@@ -10126,7 +10626,8 @@
     "region": "kz",
     "country": "哈萨克斯坦",
     "openCalendar": "unknown",
-    "ticket": "免费（清真寺；非穆斯林注意着装与礼拜时段）"
+    "ticket": "免费（清真寺；非穆斯林注意着装与礼拜时段）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p507",
@@ -10143,7 +10644,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p508",
@@ -10158,7 +10660,8 @@
     "lon": null,
     "pending": true,
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "ent.shopping"
   },
   {
     "id": "p509",
@@ -10175,7 +10678,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.library"
   },
   {
     "id": "p510",
@@ -10192,7 +10696,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.landmark"
   },
   {
     "id": "p511",
@@ -10209,7 +10714,8 @@
     "estimatedDuration": 300,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "culture.palace"
   },
   {
     "id": "p512",
@@ -10226,7 +10732,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p513",
@@ -10243,7 +10750,8 @@
     "estimatedDuration": 180,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "nature.park"
   },
   {
     "id": "p514",
@@ -10260,7 +10768,8 @@
     "estimatedDuration": 180,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "nature.park"
   },
   {
     "id": "p515",
@@ -10277,7 +10786,8 @@
     "estimatedDuration": 180,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "nature.park"
   },
   {
     "id": "p516",
@@ -10298,7 +10808,8 @@
     "openCalendar": {
       "alwaysOpen": true
     },
-    "ticket": "免费（历史街区漫游）"
+    "ticket": "免费（历史街区漫游）",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p517",
@@ -10315,7 +10826,8 @@
     "estimatedDuration": 240,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.park"
   },
   {
     "id": "p519",
@@ -10332,7 +10844,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p520",
@@ -10349,7 +10862,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "transit.rail"
   },
   {
     "id": "p521",
@@ -10369,7 +10883,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "transit.airport"
   },
   {
     "id": "p522",
@@ -10386,7 +10901,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.landmark"
   },
   {
     "id": "p523",
@@ -10403,7 +10919,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.landmark"
   },
   {
     "id": "p524",
@@ -10420,7 +10937,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "transit.hub"
   },
   {
     "id": "p525",
@@ -10437,7 +10955,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "transit.rail"
   },
   {
     "id": "p526",
@@ -10457,7 +10976,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "transit.airport"
   },
   {
     "id": "p527",
@@ -10474,7 +10994,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "sight.viewpoint"
   },
   {
     "id": "p528",
@@ -10491,7 +11012,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "transit.hub"
   },
   {
     "id": "p529",
@@ -10508,7 +11030,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "transit.rail"
   },
   {
     "id": "p530",
@@ -10525,7 +11048,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "kz",
-    "country": "哈萨克斯坦"
+    "country": "哈萨克斯坦",
+    "categoryId": "transit.rail"
   },
   {
     "id": "p531",
@@ -10545,7 +11069,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "transit.airport"
   },
   {
     "id": "p532",
@@ -10565,7 +11090,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "transit.rail"
   },
   {
     "id": "p533",
@@ -10585,7 +11111,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p534",
@@ -10605,7 +11132,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p535",
@@ -10626,7 +11154,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p537",
@@ -10643,7 +11172,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "ent.shopping"
   },
   {
     "id": "p538",
@@ -10660,7 +11190,8 @@
     "estimatedDuration": 180,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "ent.shopping"
   },
   {
     "id": "p539",
@@ -10681,7 +11212,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p540",
@@ -10702,7 +11234,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p541",
@@ -10722,7 +11255,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p542",
@@ -10742,7 +11276,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p543",
@@ -10762,7 +11297,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p544",
@@ -10782,7 +11318,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p545",
@@ -10802,7 +11339,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p546",
@@ -10823,7 +11361,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p547",
@@ -10843,7 +11382,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p548",
@@ -10864,7 +11404,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p549",
@@ -10885,7 +11426,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p550",
@@ -10903,7 +11445,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p551",
@@ -10923,7 +11466,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p552",
@@ -10941,7 +11485,8 @@
     "estimatedDuration": 240,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p553",
@@ -10961,7 +11506,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p554",
@@ -10981,7 +11527,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.viewpoint"
   },
   {
     "id": "p555",
@@ -11001,7 +11548,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p556",
@@ -11021,7 +11569,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p557",
@@ -11042,7 +11591,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.viewpoint"
   },
   {
     "id": "p558",
@@ -11062,7 +11612,8 @@
     "estimatedDuration": 180,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p559",
@@ -11079,7 +11630,8 @@
     "estimatedDuration": 180,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.park"
   },
   {
     "id": "p560",
@@ -11096,7 +11648,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p561",
@@ -11113,7 +11666,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p562",
@@ -11133,7 +11687,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "transit.rail"
   },
   {
     "id": "p563",
@@ -11153,7 +11708,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "stay.lodging"
   },
   {
     "id": "p564",
@@ -11170,7 +11726,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p565",
@@ -11188,7 +11745,8 @@
     "estimatedDuration": 180,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "ent.shopping"
   },
   {
     "id": "p567",
@@ -11207,7 +11765,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.architecture"
   },
   {
     "id": "p568",
@@ -11224,7 +11783,8 @@
     "estimatedDuration": 180,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p569",
@@ -11242,7 +11802,8 @@
     "estimatedDuration": 300,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p571",
@@ -11262,7 +11823,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p572",
@@ -11282,7 +11844,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p573",
@@ -11302,7 +11865,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p574",
@@ -11322,7 +11886,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p575",
@@ -11342,7 +11907,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p576",
@@ -11362,7 +11928,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p577",
@@ -11379,7 +11946,8 @@
     "estimatedDuration": 180,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p578",
@@ -11399,7 +11967,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p579",
@@ -11417,7 +11986,8 @@
     "estimatedDuration": 240,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p580",
@@ -11434,7 +12004,8 @@
     "estimatedDuration": 180,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p581",
@@ -11451,7 +12022,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p582",
@@ -11468,7 +12040,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p583",
@@ -11485,7 +12058,8 @@
     "estimatedDuration": 240,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.park"
   },
   {
     "id": "p584",
@@ -11507,7 +12081,8 @@
     "estimatedDuration": 240,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "stay.lodging"
   },
   {
     "id": "p585",
@@ -11525,7 +12100,8 @@
     "durationBasis": "estimate",
     "region": "cn",
     "country": "中国",
-    "openCalendar": "unknown"
+    "openCalendar": "unknown",
+    "categoryId": "ent.shopping"
   },
   {
     "id": "p586",
@@ -11543,7 +12119,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p587",
@@ -11562,7 +12139,8 @@
     "region": "cn",
     "country": "中国",
     "openCalendar": "unknown",
-    "ticket": "10元/人"
+    "ticket": "10元/人",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p588",
@@ -11579,7 +12157,8 @@
     "estimatedDuration": 30,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p589",
@@ -11596,7 +12175,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.urban-memory"
   },
   {
     "id": "p590",
@@ -11615,7 +12195,8 @@
     "region": "cn",
     "country": "中国",
     "openCalendar": "unknown",
-    "ticket": "免费（教堂参观）"
+    "ticket": "免费（教堂参观）",
+    "categoryId": "culture.religion"
   },
   {
     "id": "p592",
@@ -11632,7 +12213,8 @@
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p593",
@@ -11651,7 +12233,8 @@
     "region": "cn",
     "country": "中国",
     "openCalendar": "unknown",
-    "ticket": "30元/人（含免费讲解与现场手风琴演奏）"
+    "ticket": "30元/人（含免费讲解与现场手风琴演奏）",
+    "categoryId": "culture.museum"
   },
   {
     "id": "p595",
@@ -11673,7 +12256,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p596",
@@ -11695,7 +12279,8 @@
     "estimatedDuration": 150,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.park"
   },
   {
     "id": "p597",
@@ -11716,7 +12301,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p598",
@@ -11737,7 +12323,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "ent.performance"
   },
   {
     "id": "p599",
@@ -11760,7 +12347,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.viewpoint"
   },
   {
     "id": "p600",
@@ -11782,7 +12370,8 @@
     "estimatedDuration": 180,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p601",
@@ -11803,7 +12392,8 @@
     "estimatedDuration": 150,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p602",
@@ -11825,7 +12415,8 @@
     "estimatedDuration": 180,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p603",
@@ -11847,7 +12438,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.park"
   },
   {
     "id": "p604",
@@ -11868,7 +12460,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p605",
@@ -11890,7 +12483,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p607",
@@ -11910,7 +12504,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p608",
@@ -11930,7 +12525,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p609",
@@ -11950,7 +12546,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p610",
@@ -11971,7 +12568,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p611",
@@ -11992,7 +12590,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p613",
@@ -12012,7 +12611,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p614",
@@ -12033,7 +12633,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p615",
@@ -12053,7 +12654,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p616",
@@ -12073,7 +12675,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p617",
@@ -12094,7 +12697,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "food.dining"
   },
   {
     "id": "p618",
@@ -12115,7 +12719,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p619",
@@ -12138,7 +12743,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "stay.lodging"
   },
   {
     "id": "p620",
@@ -12160,7 +12766,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.viewpoint"
   },
   {
     "id": "p621",
@@ -12181,7 +12788,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "stay.lodging"
   },
   {
     "id": "p622",
@@ -12202,7 +12810,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p623",
@@ -12223,7 +12832,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.neighborhood"
   },
   {
     "id": "p625",
@@ -12244,7 +12854,8 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.landmark"
   },
   {
     "id": "p626",
@@ -12266,7 +12877,8 @@
     "estimatedDuration": 120,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p627",
@@ -12287,7 +12899,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p628",
@@ -12308,7 +12921,8 @@
     "estimatedDuration": 90,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "nature.beach"
   },
   {
     "id": "p629",
@@ -12330,6 +12944,7 @@
     "estimatedDuration": 60,
     "durationBasis": "estimate",
     "region": "cn",
-    "country": "中国"
+    "country": "中国",
+    "categoryId": "sight.library"
   }
 ]

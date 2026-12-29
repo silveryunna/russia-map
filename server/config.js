@@ -32,6 +32,7 @@ export function readConfig(env = process.env) {
     aiTimeoutMs: Math.max(5000, Math.min(180000, Number(env.AI_TIMEOUT_MS || 90000))),
     // 相册媒体与连接器（mediaDir 留空则由 app.js 解析为 <db目录>/media-files；测试可注入临时目录）
     mediaDir: env.MEDIA_DIR || '',
+    trackDir: env.TRACK_DIR || '',
     mediaSignSecret: env.MEDIA_SIGN_SECRET || '',
     importRoot: env.IMPORT_ROOT || '/srv/niuma/media-import',
     immichAllowedHosts: (env.IMMICH_ALLOWED_HOSTS || 'nas.julyyunna.art,127.0.0.1,localhost')

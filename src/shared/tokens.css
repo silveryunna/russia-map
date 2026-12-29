@@ -1,100 +1,135 @@
-/* 设计令牌 · 唯一色源与几何标度（DESIGN.md §2/§3/§4/§5/§6）
- * 规则（由 tools/design-lint.mjs 机检）：
- *   1) 除本文件外，任何 CSS 不得出现颜色字面量；
- *   2) 间距/圆角/阴影/层级只引用这里的令牌；
- *   3) --seal 只做图形，禁止承载文字；--warning 只做大字/图形，文字用 --warning-ink。
- * 对比度为 WCAG 相对亮度实测值（tools/design-audit.mjs 在真实浏览器复核，纸底 #FAFAF7）。
- */
-:root {
-  /* 表面与描边 */
-  --canvas: #FAFAF7;
-  --surface: #FFFFFF;
-  --surface-sunken: #F2EFE7;
-  --surface-translucent: rgba(255, 255, 255, .96);   /* 吸顶栏压在内容上时的实底半透明 */
-  --border-subtle: #E8E4DA;
-  --border: #DCD7CB;
-  --border-strong: #C4BEB0;
-
-  /* 文本：15.15 / 6.90 / 5.39 on 纸或白 */
-  --text-1: #1F1D19;
-  --text-2: #57534A;
-  --text-3: #6E6A61;
-
-  /* 品牌与语义 */
-  --brand: #B71C1C;            /* 6.28 on 纸 · 6.57 on 白 */
-  --brand-press: #8E1414;
-  --brand-soft: #FFF8E1;
-  --seal: #C9A227;              /* 2.31 on 纸 —— 仅图形，禁文字 */
-  --success: #2E7D32;           /* 4.90 on 纸 */
-  --warning: #B26A00;           /* 仅大字/图形 */
-  --warning-ink: #8A5200;       /* 文字 */
-  --info: #1565C0;              /* 5.50 on 纸 */
-  --danger: #B71C1C;            /* 与品牌同色：危险必须三重编码（图标+文字+描边） */
-  --focus: #0B57D0;
-
-  /* 城市分类色（DESIGN.md §2.2 等权重修正，亮度极差 0.260 → 0.079） */
-  --city-moscow: #B71C1C;
-  --city-moscow-oblast: #A1551B;
-  --city-spb: #175C94;
-  --city-almaty: #00796B;
-  --city-harbin: #0B7BA8;
-  --city-yekat: #7B3FA0;
-  --city-yining: #B45F06;
-  --city-other: #5A6B75;
-  --city-sanya: #2E7D32;
-
-  /* 几何：圆角 4 档 + 间距 4 的倍数 */
-  --r-xs: 6px;
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-pill: 999px;
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 20px;
-  --sp-6: 24px;
-  --sp-8: 32px;
-
-  /* 板块识别色：只用于侧栏板块头与筛选 chip，城市/点位仍用 --city-* */
-  --region-ru: #3E7CB1;
-  --region-kz: #1F9E8E;
-  --region-ge: #7A5BD6;
-  --region-cn: #C0392B;
-  --region-other: #546570;
-
-  /* 阴影：保留仓库原有的暖调（rgba(60,50,30,…)），不换中性黑 */
-  --e1: 0 1px 2px rgba(60, 50, 30, .06), 0 1px 4px rgba(60, 50, 30, .04);
-  --e2: 0 4px 14px rgba(60, 50, 30, .10);
-  --e3: 0 12px 32px rgba(60, 50, 30, .18);
-
-  /* 层级：Leaflet 自带 pane 占 200–700，应用 UI 一律从 800 起 */
-  --z-map-control: 500;
-  --z-header: 800;
-  --z-toolbar: 850;
-  --z-sheet: 900;
-  --z-dialog: 1000;
-  --z-toast: 1100;
-
-  /* 排版与动效 */
-  --font-ui: system-ui, -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
-  --font-serif: "Songti SC", "Source Han Serif SC", "Noto Serif CJK SC", "SimSun", serif;
-  --dur-1: 120ms;
-  --dur-2: 200ms;
-  --ease-1: cubic-bezier(.2, 0, 0, 1);
-
-  /* 响应式断点：CSS 媒体查询无法引用变量，实际写法集中在 shared/layout-wide.css
-   * （min-width: 80rem = 1280px 大屏两栏；max-width: 48rem = 768px 移动端） */
-  --bp-wide: 1280px;
-  --bp-mobile: 768px;
-
-  /* 旧变量 → 新令牌（迁移期别名，逐期删除；--muted 由 3.39:1 提到 5.39:1 是 DESIGN.md 唯一的强制色改） */
-  --bg: var(--canvas);
-  --card: var(--surface);
-  --line: var(--border);
-  --text: var(--text-1);
-  --muted: var(--text-3);
-  --accent: var(--brand);
-  --accent-soft: var(--brand-soft);
+/* 设计令牌 · 唯一色源与几何标度（DESIGN.md §2/§3/§4/§5/§6）
+ * 规则（由 tools/design-lint.mjs 机检）：
+ *   1) 除本文件外，任何 CSS 不得出现颜色字面量；
+ *   2) 间距/圆角/阴影/层级只引用这里的令牌；
+ *   3) --seal 只做图形，禁止承载文字；--warning 只做大字/图形，文字用 --warning-ink。
+ * 对比度为 WCAG 相对亮度实测值（tools/design-audit.mjs 在真实浏览器复核，纸底 #FAFAF7）。
+ */
+:root {
+  /* 表面与描边 */
+  --canvas: #FAFAF7;
+  --surface: #FFFFFF;
+  --surface-sunken: #F2EFE7;
+  --surface-translucent: rgba(255, 255, 255, .96);   /* 吸顶栏压在内容上时的实底半透明 */
+  --border-subtle: #E8E4DA;
+  --border: #DCD7CB;
+  --border-strong: #C4BEB0;
+
+  /* 文本：15.15 / 6.90 / 5.39 on 纸或白 */
+  --text-1: #1F1D19;
+  --text-2: #57534A;
+  --text-3: #6E6A61;
+
+  /* 品牌与语义 */
+  --brand: #B71C1C;            /* 6.28 on 纸 · 6.57 on 白 */
+  --brand-press: #8E1414;
+  --brand-soft: #FFF8E1;
+  --seal: #C9A227;              /* 2.31 on 纸 —— 仅图形，禁文字 */
+  --success: #2E7D32;           /* 4.90 on 纸 */
+  --warning: #B26A00;           /* 仅大字/图形 */
+  --warning-ink: #8A5200;       /* 文字 */
+  --info: #1565C0;              /* 5.50 on 纸 */
+  --danger: #B71C1C;            /* 与品牌同色：危险必须三重编码（图标+文字+描边） */
+  --focus: #0B57D0;
+
+  /* 城市分类色（DESIGN.md §2.2 等权重修正，亮度极差 0.260 → 0.079） */
+  --city-moscow: #B71C1C;
+  --city-moscow-oblast: #A1551B;
+  --city-spb: #175C94;
+  --city-almaty: #00796B;
+  --city-harbin: #0B7BA8;
+  --city-yekat: #7B3FA0;
+  --city-yining: #B45F06;
+  --city-other: #5A6B75;
+  --city-sanya: #2E7D32;
+
+  /* 几何：圆角 4 档 + 间距 4 的倍数 */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* 板块识别色：只用于侧栏板块头与筛选 chip，城市/点位仍用 --city-* */
+  --region-ru: #3E7CB1;
+  --region-kz: #1F9E8E;
+  --region-ge: #7A5BD6;
+  --region-cn: #C0392B;
+  --region-other: #546570;
+
+  /* 阴影：保留仓库原有的暖调（rgba(60,50,30,…)），不换中性黑 */
+  --e1: 0 1px 2px rgba(60, 50, 30, .06), 0 1px 4px rgba(60, 50, 30, .04);
+  --e2: 0 4px 14px rgba(60, 50, 30, .10);
+  --e3: 0 12px 32px rgba(60, 50, 30, .18);
+
+  /* 层级：Leaflet 自带 pane 占 200–700，应用 UI 一律从 800 起 */
+  --z-map-control: 500;
+  --z-header: 800;
+  --z-toolbar: 850;
+  --z-sheet: 900;
+  --z-dialog: 1000;
+  --z-toast: 1100;
+
+  /* 排版与动效 */
+  --font-ui: system-ui, -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  --font-serif: "Songti SC", "Source Han Serif SC", "Noto Serif CJK SC", "SimSun", serif;
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --ease-1: cubic-bezier(.2, 0, 0, 1);
+
+  /* 响应式断点：CSS 媒体查询无法引用变量，实际写法集中在 shared/layout-wide.css
+   * （min-width: 80rem = 1280px 大屏两栏；max-width: 48rem = 768px 移动端） */
+  --bp-wide: 1280px;
+  --bp-mobile: 768px;
+
+  /* 旧变量 → 新令牌（迁移期别名，逐期删除；--muted 由 3.39:1 提到 5.39:1 是 DESIGN.md 唯一的强制色改） */
+  --bg: var(--canvas);
+  --card: var(--surface);
+  --line: var(--border);
+  --text: var(--text-1);
+  --muted: var(--text-3);
+  --accent: var(--brand);
+  --accent-soft: var(--brand-soft);
 }
+
+/* ===== 测绘信标涂装令牌（由 PinStyleSpec / beacon-html 以 var(--bc-*) 引用） ===== */
+:root { --bc-shadow: #060A12; --bc-stamp: #20C4C0; --bc-stamp-ink: #0B121C; --bc-bracket: #FF650B; --bc-bracket-casing: #0B1220; --bc-spin: #38BDF8; --bc-cluster-bg: #121923; --bc-cluster-inner: #1B2C42; --bc-cluster-ring: #38BDF8; --bc-cluster-text: #E9EFF6; }
+.bc-pin-svg[data-coat="food-dining"], .cat-mini-badge[data-coat="food-dining"] { --bc-a: #FF7A1A; --bc-b: #EA580C; --bc-rim: #FFD2A8; --bc-icon: #141B26; --bc-tick: #141B26; --bc-tick-dim: #B93E05; --bc-accent: #141B26; }
+.bc-pin-svg[data-coat="stay-lodging"], .cat-mini-badge[data-coat="stay-lodging"] { --bc-a: #F2B63D; --bc-b: #CE8A12; --bc-rim: #FFF3CF; --bc-icon: #231604; --bc-tick: #231604; --bc-tick-dim: #9E640B; --bc-accent: #231604; }
+.bc-pin-svg[data-coat="culture-museum"], .cat-mini-badge[data-coat="culture-museum"] { --bc-a: #2E50E6; --bc-b: #192FA8; --bc-rim: #7DA2FF; --bc-icon: #FFEE94; --bc-tick: #FFEE94; --bc-tick-dim: #5C7CFF; --bc-accent: #FFEE94; }
+.bc-pin-svg[data-coat="culture-religion"], .cat-mini-badge[data-coat="culture-religion"] { --bc-a: #267055; --bc-b: #174C3A; --bc-rim: #6EE7B7; --bc-icon: #FDE68A; --bc-tick: #FDE68A; --bc-tick-dim: #3F9E7C; --bc-accent: #FDE68A; }
+.bc-pin-svg[data-coat="culture-palace"], .cat-mini-badge[data-coat="culture-palace"] { --bc-a: #B01944; --bc-b: #6D0F2B; --bc-rim: #FB7185; --bc-icon: #FFE49A; --bc-tick: #FFE49A; --bc-tick-dim: #8F1838; --bc-accent: #FFE49A; }
+.bc-pin-svg[data-coat="culture-memorial"], .cat-mini-badge[data-coat="culture-memorial"] { --bc-a: #F0E7D6; --bc-b: #D5C7AC; --bc-rim: #FFFFFF; --bc-icon: #A61222; --bc-tick: #A61222; --bc-tick-dim: #B49F7E; --bc-accent: #A61222; }
+.bc-pin-svg[data-coat="culture-heritage-industry"], .cat-mini-badge[data-coat="culture-heritage-industry"] { --bc-a: #B84B27; --bc-b: #7C2A12; --bc-rim: #FDBA74; --bc-icon: #FFF1E6; --bc-tick: #FFEDD5; --bc-tick-dim: #9A3412; --bc-accent: #FDBA74; }
+.bc-pin-svg[data-coat="culture-tech-heritage"], .cat-mini-badge[data-coat="culture-tech-heritage"] { --bc-a: #25334D; --bc-b: #0F182B; --bc-rim: #475569; --bc-icon: #38BDF8; --bc-tick: #38BDF8; --bc-tick-dim: #1E4B6B; --bc-accent: #38BDF8; }
+.bc-pin-svg[data-coat="sight-architecture"], .cat-mini-badge[data-coat="sight-architecture"] { --bc-a: #0A63C4; --bc-b: #074A96; --bc-rim: #60A5FA; --bc-icon: #FFFFFF; --bc-tick: #BAE6FD; --bc-tick-dim: #1D4ED8; --bc-accent: #BAE6FD; }
+.bc-pin-svg[data-coat="sight-landmark"], .cat-mini-badge[data-coat="sight-landmark"] { --bc-a: #D91E78; --bc-b: #9E1553; --bc-rim: #F9A8D4; --bc-icon: #FFFFFF; --bc-tick: #FCE7F3; --bc-tick-dim: #BE185D; --bc-accent: #FBCFE8; }
+.bc-pin-svg[data-coat="sight-urban-memory"], .cat-mini-badge[data-coat="sight-urban-memory"] { --bc-a: #63BFB8; --bc-b: #43A39B; --bc-rim: #C6F5EE; --bc-icon: #052E29; --bc-tick: #052E29; --bc-tick-dim: #2A7D72; --bc-accent: #C98A00; }
+.bc-pin-svg[data-coat="sight-neighborhood"], .cat-mini-badge[data-coat="sight-neighborhood"] { --bc-a: #A6C938; --bc-b: #8CB31D; --bc-rim: #ECFCCB; --bc-icon: #141B04; --bc-tick: #141B04; --bc-tick-dim: #65A30D; --bc-accent: #141B04; }
+.bc-pin-svg[data-coat="sight-viewpoint"], .cat-mini-badge[data-coat="sight-viewpoint"] { --bc-a: #E0B878; --bc-b: #C2934B; --bc-rim: #F8E7CA; --bc-icon: #2A1B06; --bc-tick: #2A1B06; --bc-tick-dim: #966D2E; --bc-accent: #2A1B06; }
+.bc-pin-svg[data-coat="sight-library"], .cat-mini-badge[data-coat="sight-library"] { --bc-a: #8D5B34; --bc-b: #5E381C; --bc-rim: #D6A87C; --bc-icon: #FDE68A; --bc-tick: #FDE68A; --bc-tick-dim: #6B4423; --bc-accent: #FCD34D; }
+.bc-pin-svg[data-coat="nature-park"], .cat-mini-badge[data-coat="nature-park"] { --bc-a: #62B93A; --bc-b: #469624; --bc-rim: #BBF7D0; --bc-icon: #0D2005; --bc-tick: #0D2005; --bc-tick-dim: #3F7F1E; --bc-accent: #0D2005; }
+.bc-pin-svg[data-coat="nature-beach"], .cat-mini-badge[data-coat="nature-beach"] { --bc-a: #5EEAD4; --bc-b: #2DD4BF; --bc-rim: #F0FDFA; --bc-icon: #062A2E; --bc-tick: #062A2E; --bc-tick-dim: #0F766E; --bc-accent: #062A2E; }
+.bc-pin-svg[data-coat="ent-performance"], .cat-mini-badge[data-coat="ent-performance"] { --bc-a: #FF8A70; --bc-b: #E8634C; --bc-rim: #FFD9CE; --bc-icon: #2B0D08; --bc-tick: #2B0D08; --bc-tick-dim: #B84533; --bc-accent: #2B0D08; }
+.bc-pin-svg[data-coat="ent-shopping"], .cat-mini-badge[data-coat="ent-shopping"] { --bc-a: #F9A8D4; --bc-b: #F472B6; --bc-rim: #FCE7F3; --bc-icon: #3B0726; --bc-tick: #3B0726; --bc-tick-dim: #BE185D; --bc-accent: #3B0726; }
+.bc-pin-svg[data-coat="transit-metro"], .cat-mini-badge[data-coat="transit-metro"] { --bc-a: #E01E2C; --bc-b: #B9101C; --bc-rim: #FCA5A5; --bc-icon: #FFFFFF; --bc-tick: #FFE4E6; --bc-tick-dim: #DC2626; --bc-accent: #FFE4E6; }
+.bc-pin-svg[data-coat="transit-rail"], .cat-mini-badge[data-coat="transit-rail"] { --bc-a: #DCE3EC; --bc-b: #B0BED0; --bc-rim: #FFFFFF; --bc-icon: #16202E; --bc-tick: #16202E; --bc-tick-dim: #64748B; --bc-accent: #E01E2C; }
+.bc-pin-svg[data-coat="transit-airport"], .cat-mini-badge[data-coat="transit-airport"] { --bc-a: #5BB8F5; --bc-b: #3DA9F2; --bc-rim: #F0F9FF; --bc-icon: #082F49; --bc-tick: #082F49; --bc-tick-dim: #0284C7; --bc-accent: #082F49; }
+.bc-pin-svg[data-coat="transit-hub"], .cat-mini-badge[data-coat="transit-hub"] { --bc-a: #F5D90A; --bc-b: #D9B400; --bc-rim: #FEF9C3; --bc-icon: #1C1603; --bc-tick: #1C1603; --bc-tick-dim: #A16207; --bc-accent: #1C1603; }
+.bc-pin-svg[data-coat="transit-water"], .cat-mini-badge[data-coat="transit-water"] { --bc-a: #0E7490; --bc-b: #155E75; --bc-rim: #67E8F9; --bc-icon: #FFFFFF; --bc-tick: #A5F3FC; --bc-tick-dim: #0E7490; --bc-accent: #A5F3FC; }
+.bc-pin-svg[data-coat="titanium"], .cat-mini-badge[data-coat="titanium"] { --bc-a: #2B3646; --bc-b: #121923; --bc-rim: #556E8C; --bc-icon: #ECF2FA; --bc-tick: #6FA6FF; --bc-tick-dim: #344A68; --bc-accent: #38BDF8; }
+.bc-pin-svg[data-coat="ice"], .cat-mini-badge[data-coat="ice"] { --bc-a: #FFFFFF; --bc-b: #DCE5F0; --bc-rim: #FFFFFF; --bc-icon: #121D2E; --bc-tick: #1B6DF5; --bc-tick-dim: #94A9C4; --bc-accent: #1B6DF5; }
+.bc-pin-svg[data-coat="cobalt"], .cat-mini-badge[data-coat="cobalt"] { --bc-a: #2E50E6; --bc-b: #192FA8; --bc-rim: #7DA2FF; --bc-icon: #FFEE94; --bc-tick: #FFEE94; --bc-tick-dim: #5C7CFF; --bc-accent: #FFEE94; }
+.bc-pin-svg[data-coat="orange"], .cat-mini-badge[data-coat="orange"] { --bc-a: #FF7A1A; --bc-b: #EA580C; --bc-rim: #FFD2A8; --bc-icon: #141B26; --bc-tick: #141B26; --bc-tick-dim: #B93E05; --bc-accent: #141B26; }
+.bc-pin-svg[data-coat="city"], .cat-mini-badge[data-coat="city"] { --bc-rim: var(--surface); --bc-icon: var(--surface); --bc-tick: var(--surface); --bc-tick-dim: var(--border-strong); --bc-accent: var(--surface); }
+.bc-spin-ring { animation: bcspin 7s linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes bcspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .bc-spin-ring { animation: none; } }
+:root { --track-line: #2E50E6; --track-synthetic: #EA580C; --track-cursor: #FF7A1A; --track-cursor-rim: #121923; --track-privacy: #DC2626; }

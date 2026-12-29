@@ -61,6 +61,7 @@ public final class NiumaBridgeInjector {
             Logger.error("NiumaBridgeInjector: loadPluginClasses failed", e);
         }
         ids.add("NativeShell");
+        ids.add("TrackRecorder");
         for (String id : ids) {
             PluginHandle h = bridge.getPlugin(id);
             if (h != null) handles.add(h);

@@ -13,6 +13,8 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { categoryIdForPoint } from '../src/domain/taxonomy/registry.js';
+import { validateTaxonomyDraft } from '../src/domain/taxonomy/model.js';
 
 export const LEDGER_FIELDS = ['openCalendar', 'ticket'];
 
@@ -39,8 +41,33 @@ export function loadLedgerMap(rootDir, readJson = (p) => JSON.parse(readFileSync
   return map;
 }
 
-/** 纯函数：base（数组） + ledgerMap → points 数组（保持 base 点位顺序，浅拷贝不污染输入） */
-export function buildPointsFromSources({ base, ledgerMap }) {
+/** 规范化并校验公共分类覆盖表：支持 { version, categoryOverrides } 包装或直接 { pid: categoryId } 映射；返回按 pid 排序的纯净映射 */
+export function normalizeCategoryOverrides(raw, baseIds = null) {
+  const mapRaw = raw && typeof raw === 'object' && !Array.isArray(raw) && Object.prototype.hasOwnProperty.call(raw, 'categoryOverrides')
+    ? raw.categoryOverrides
+    : raw;
+  if (!mapRaw || typeof mapRaw !== 'object' || Array.isArray(mapRaw)) throw new Error('category-overrides 必须是对象或含 categoryOverrides 对象');
+  const out = {};
+  for (const k of Object.keys(mapRaw).sort()) {
+    const cid = mapRaw[k];
+    if (!k || k.length > 80) throw new Error('非法覆盖点位 id: ' + String(k));
+    if (baseIds && !baseIds.has(k)) throw new Error('category-overrides 引用了不存在的点位 id: ' + k);
+    if (!validateTaxonomyDraft({ categoryId: cid, facets: [] }).ok) throw new Error('category-overrides 非法主分类 ' + k + ' → ' + String(cid));
+    out[k] = cid;
+  }
+  return out;
+}
+
+export function loadCategoryOverrides(rootDir, readJson = (p) => JSON.parse(readFileSync(p, 'utf8'))) {
+  const p = resolve(rootDir, 'data/category-overrides.json');
+  if (!existsSync(p)) return {};
+  return normalizeCategoryOverrides(readJson(p));
+}
+
+/** 纯函数：base（数组） + ledgerMap + categoryOverrides → points 数组（保持 base 点位顺序，浅拷贝不污染输入）
+ *  categoryId 为派生字段：默认由旧 type 推导一次写入产物，data/category-overrides.json 可对指定点位纠偏；'uncategorized' 不落盘。
+ */
+export function buildPointsFromSources({ base, ledgerMap, categoryOverrides = {} }) {
   if (!Array.isArray(base)) throw new Error('points.base.json 必须是数组');
   const out = base.map((bp) => {
     const p = { ...bp };
@@ -48,6 +75,13 @@ export function buildPointsFromSources({ base, ledgerMap }) {
       const k = ledgerKey(bp.id, field);
       if (ledgerMap.has(k)) p[field] = ledgerMap.get(k);
     }
+    const ovCat = categoryOverrides[bp.id];
+    if (ovCat !== undefined && !validateTaxonomyDraft({ categoryId: ovCat, facets: [] }).ok) {
+      throw new Error('点位 ' + bp.id + ' 的分类覆盖非法: ' + String(ovCat));
+    }
+    const catId = ovCat || categoryIdForPoint(bp);
+    if (catId && catId !== 'uncategorized') p.categoryId = catId;
+    else delete p.categoryId;
     return p;
   });
   // 按 base 原有键位顺序重排输出键，使未变点位的序列化 diff 最小
@@ -66,10 +100,10 @@ export function initBaseFromPoints(points, ledgerMap) {
     for (const field of LEDGER_FIELDS) {
       if (ledgerMap.has(ledgerKey(p.id, field))) delete rest[field];
     }
+    delete rest.categoryId; // categoryId 为派生字段，不重复存进 points.base.json
     return rest;
   });
 }
-
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -88,18 +122,22 @@ if (isMain) {
       console.error('❌ 缺少 data/points.base.json（先运行 node tools/build-points.mjs --init-base）');
       process.exit(1);
     }
-    const built = buildPointsFromSources({ base: readJson(basePath), ledgerMap });
+    const baseArr = readJson(basePath);
+    const categoryOverrides = loadCategoryOverrides(root, readJson);
+    const baseIds = new Set(baseArr.map((x) => x.id));
+    normalizeCategoryOverrides(categoryOverrides, baseIds);
+    const built = buildPointsFromSources({ base: baseArr, ledgerMap, categoryOverrides });
     if (args.includes('--check')) {
       try {
         assert.deepStrictEqual(readJson(outPath), built);
-        console.log(`✅ points.json 与单源生成结果一致（${built.length} 个点位，账本键 ${ledgerMap.size} 个）`);
+        console.log(`✅ points.json 与单源生成结果一致（${built.length} 个点位，账本键 ${ledgerMap.size} 个，分类覆盖 ${Object.keys(categoryOverrides).length} 条）`);
       } catch {
         console.error('❌ data/points.json 与 points.base.json + data/facts 不一致（疑似手改了生成产物）。请改源文件后运行 npm run build:data');
         process.exit(1);
       }
     } else {
       writeFileSync(outPath, JSON.stringify(built, null, 2) + '\n');
-      console.log(`已生成 data/points.json（${built.length} 个点位）`);
+      console.log(`已生成 data/points.json（${built.length} 个点位，公共分类覆盖 ${Object.keys(categoryOverrides).length} 条）`);
     }
   }
 }

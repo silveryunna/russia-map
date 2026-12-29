@@ -9,7 +9,9 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { buildPointsFromSources, initBaseFromPoints, loadLedgerMap, LEDGER_FIELDS } from './build-points.mjs';
+import { buildPointsFromSources, initBaseFromPoints, loadLedgerMap, LEDGER_FIELDS, normalizeCategoryOverrides } from './build-points.mjs';
+import { extractCategoryOverrideMap } from './import-category-overrides.mjs';
+import { categoryIdForPoint } from '../src/domain/taxonomy/registry.js';
 import { buildRatingsData, stripManualFromRatings, MANUAL_SOURCES } from './build-ratings.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -102,6 +104,38 @@ for (const script of ['tools/build-points.mjs', 'tools/build-ratings.mjs']) {
   const again = buildRatingsData({ ...args, base: stripManualFromRatings(r1) });
   assert.deepStrictEqual(again, r1);
   ok('buildRatingsData 确定性/幂等/维度白名单/防注入/排序优先级全部符合契约');
+}
+
+{
+  const ledgerMap = new Map();
+  const base = [{ id: 'x1', name: '测试餐饮点', type: '餐饮', ticket: '50' }];
+  const plain = buildPointsFromSources({ base, ledgerMap });
+  assert.equal(plain[0].categoryId, 'food.dining', '默认由旧 type 确定性派生 categoryId');
+  const rb = initBaseFromPoints(plain, ledgerMap);
+  assert.equal(rb[0].categoryId, undefined, '派生 categoryId 不落 points.base.json');
+  assert.deepStrictEqual(buildPointsFromSources({ base: rb, ledgerMap }), plain, 'categoryId 派生往返幂等');
+  const overridden = buildPointsFromSources({ base, ledgerMap, categoryOverrides: { x1: 'culture.museum' } });
+  assert.equal(overridden[0].categoryId, 'culture.museum', 'categoryOverrides 覆盖派生分类');
+  assert.equal(overridden[0].type, '餐饮', '旧 type 原样保留不破坏排程与动线契约');
+  const sorted = normalizeCategoryOverrides({ version: 1, categoryOverrides: { b: 'food.dining', a: 'stay.lodging' } }, new Set(['a', 'b']));
+  assert.deepStrictEqual(Object.keys(sorted), ['a', 'b'], '覆盖键排序确定');
+  assert.throws(() => normalizeCategoryOverrides({ bad: 'not.a.cat' }), '非法分类被拦截');
+  assert.throws(() => normalizeCategoryOverrides({ p_missing: 'food.dining' }, new Set(['x1'])), '未知点位 id 被拦截');
+  ok('categoryId 派生/覆盖/往返幂等与覆盖表严格校验契约通过');
+}
+
+{
+  const a = extractCategoryOverrideMap({ version: 1, categoryOverrides: { p1: 'food.dining' } });
+  const b = extractCategoryOverrideMap({ overrides: { p1: { categoryId: 'food.dining', facets: ['feature.free'] } } });
+  const c = extractCategoryOverrideMap({ p1: { categoryId: 'food.dining' } });
+  assert.deepStrictEqual(a, { p1: 'food.dining' });
+  assert.deepStrictEqual(b, a);
+  assert.deepStrictEqual(c, a);
+  const builtPts = readJson('data/points.json');
+  const ovDoc = readJson('data/category-overrides.json');
+  const ovs = ovDoc.categoryOverrides || {};
+  for (const pt of builtPts) assert.equal(pt.categoryId, ovs[pt.id] || categoryIdForPoint(pt), `点位 ${pt.id} categoryId 与权威派生/覆盖一致`);
+  ok(`points.json 全部 ${builtPts.length} 个点位均携带权威 categoryId 且与覆盖表一致`);
 }
 
 if (bad) { console.error(`\n${bad} 项单源生成测试失败`); process.exit(1); }

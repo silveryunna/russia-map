@@ -19,6 +19,9 @@ import { registerUserRoutes } from './modules/users.js';
 import { registerPostRoutes } from './modules/posts.js';
 import { registerAiRoutes } from './modules/ai.js';
 import { registerSyncRoutes } from './modules/sync.js';
+import { registerTaxonomyRoutes } from './modules/taxonomy.js';
+import { registerTrackRoutes } from './modules/tracks.js';
+import { registerTrackShareRoutes } from './modules/track-shares.js';
 import { registerTripRoutes } from './modules/trips.js';
 import { createMediaSigner, resolveMediaSignSecret } from './modules/media-sign.js';
 import { createImmichContext, registerImmichRoutes } from './modules/immich.js';
@@ -74,6 +77,16 @@ export function createApp(opts = {}) {
   }
   mkdirSync(config.mediaDir, { recursive: true });
 
+  let autoTempTrackDir = null;
+  if (!config.trackDir) {
+    if (config.dbPath !== ':memory:') config.trackDir = join(dirname(config.dbPath), 'track-files');
+    else {
+      autoTempTrackDir = mkdtempSync(join(tmpdir(), 'niuma-tracks-'));
+      config.trackDir = autoTempTrackDir;
+    }
+  }
+  mkdirSync(config.trackDir, { recursive: true });
+
   // multipart 纯 JS（@fastify/busboy），限单文件 12MB、字段/文件数上限；路由在请求前完成插件加载
   app.register(multipart, { limits: { fileSize: 12 * 1024 * 1024, files: 4, fields: 20 }, bodyLimit: 20 * 1024 * 1024 });
 
@@ -88,6 +101,11 @@ export function createApp(opts = {}) {
   app.addHook('onClose', async () => {
     if (autoTempMediaDir) {
       try { rmSync(autoTempMediaDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+  });
+  app.addHook('onClose', async () => {
+    if (autoTempTrackDir) {
+      try { rmSync(autoTempTrackDir, { recursive: true, force: true }); } catch { /* ignore */ }
     }
   });
 
@@ -127,10 +145,13 @@ export function createApp(opts = {}) {
   const cookieSecure = env.NODE_ENV === 'production' || config.cookieSecure === true;
   registerHealthRoutes(app, { db, config });
   registerAuthRoutes(app, { db, config, auth, cookieSecure });
-  registerUserRoutes(app, { db, auth, tx, mediaDir: config.mediaDir });
+  registerUserRoutes(app, { db, auth, tx, mediaDir: config.mediaDir, trackDir: config.trackDir });
   registerPostRoutes(app, { db });
   registerAiRoutes(app, { db, config, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
   registerSyncRoutes(app, { db, tx });
+  registerTaxonomyRoutes(app, { db, tx });
+  registerTrackRoutes(app, { db, tx, trackDir: config.trackDir });
+  registerTrackShareRoutes(app, { db });
   registerTripRoutes(app, { db });
   registerAlbumRoutes(app, { db, mediaDir: config.mediaDir, signer: mediaSigner, immichCtx });
   registerImmichRoutes(app, { ctx: immichCtx });

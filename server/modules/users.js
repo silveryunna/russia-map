@@ -5,8 +5,9 @@ import { UserCreateBodySchema, UserPatchBodySchema } from '../../src/domain/cont
 import { hashPassword, publicUser, requireAdmin } from '../plugins/auth.js';
 import { parseZod } from './auth.js';
 import { unlinkIfUnreferenced } from './media-store.js';
+import { reclaimUnreferencedTrackBlobs } from './track-store.js';
 
-export function registerUserRoutes(app, { db, auth, tx, mediaDir }) {
+export function registerUserRoutes(app, { db, auth, tx, mediaDir, trackDir }) {
   const getUser = (id) => db.prepare('SELECT id, username, display, role, disabled, created_at FROM users WHERE id = ?').get(id);
   const activeAdminCount = () => db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND disabled = 0").get().c;
 
@@ -83,8 +84,12 @@ export function registerUserRoutes(app, { db, auth, tx, mediaDir }) {
     const mediaPaths = mediaDir
       ? db.prepare('SELECT thumb_path, full_path FROM media WHERE owner_id = ?').all(target.id).flatMap((r) => [r.thumb_path, r.full_path])
       : [];
-    db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // ON DELETE CASCADE 清 sessions/posts/trips/visits/albums/media 行
+    const trackBlobs = trackDir
+      ? db.prepare('SELECT DISTINCT blob_path FROM track_chunks WHERE owner_id = ?').all(target.id).map((r) => r.blob_path)
+      : [];
+    db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // ON DELETE CASCADE 清 sessions/posts/trips/visits/albums/media/track_* 行
     if (mediaDir && mediaPaths.length) unlinkIfUnreferenced(db, mediaDir, mediaPaths); // 回收不再被任何记录引用的磁盘图片
+    if (trackDir && trackBlobs.length) reclaimUnreferencedTrackBlobs(db, trackDir, trackBlobs); // 回收不再被引用的轨迹压缩块
     return { ok: true };
   });
 }
