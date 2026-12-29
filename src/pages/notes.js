@@ -13,6 +13,7 @@ import { dateInZone } from '../domain/local-date.js';
 import { openVisitRepository } from './visits/repository.js';
 import { createPostsSection } from '../client/ui/posts-section.js';
 import { getUserSyncEngine } from '../client/storage/runtime-sync.js';
+import { unwrapSyncEngine } from '../client/ui/sync-engine-ref.js';
 import { createPostsApi } from '../client/api/modules/posts.js';
 import { showDegradedBanner } from '../shared/degraded-banner.js';
 import { initDataSafety } from '../shared/data-safety.js';
@@ -219,8 +220,8 @@ async function saveFootEditor(id, { share = false } = {}) {
         return info;
       }
       if (e.status === 0) {
-        const eng = await getUserSyncEngine().catch(() => null);
-        if (eng) {
+        const eng = unwrapSyncEngine(await getUserSyncEngine().catch(() => null));
+        if (eng && typeof eng.enqueueOfflineMoment === 'function') {
           await eng.enqueueOfflineMoment({ kind: 'moment', visibility: 'public', title: '', body: noteBody, pointId: id, rating: hasRating ? rating : null });
           toast('当前离线：公开心得已存入本机队列，联网后自动发布');
         } else {
@@ -324,7 +325,17 @@ $app.addEventListener('change', async (e) => {
   postsSection = createPostsSection(document.getElementById('notes-posts-pane'), {
     points, initialPointId: initialPointFilter, onToast: toast,
   });
-  await postsSection.mount();
+  try {
+    await postsSection.mount();
+  } catch (err) {
+    console.warn('心得发布区局部加载失败（打卡足迹保留）', err);
+    const pane = document.getElementById('notes-posts-pane');
+    if (pane) {
+      pane.innerHTML = `<div class="notes-posts-fallback" role="status"><b>心得发布区暂时未能加载</b><p>上方打卡足迹与本机数据不受影响，请稍后重试。</p><button type="button" id="notes-posts-retry">重新加载心得区</button></div>`;
+      const retry = document.getElementById('notes-posts-retry');
+      if (retry) retry.onclick = () => window.location.reload();
+    }
+  }
   if (repo.degraded) showDegradedBanner('IndexedDB 不可用，打卡改动只会留在内存、刷新即丢；请关闭隐私模式或检查浏览器存储权限');
   else void initDataSafety({ store: repo.store }).catch(() => {});
 })().catch((err) => {

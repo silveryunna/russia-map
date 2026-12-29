@@ -4,10 +4,10 @@ import './theme.css';
 import {
   initPreferences, getThemeSnapshot, saveTheme as saveThemePref,
   getMiniCardsEnabled, setMiniCardsEnabled, subscribeTheme, subscribeMiniCards,
-  setSublineMode, setClusterSummary, getClusterSummary, subscribePrefs,
+  setSublineMode, setClusterSummary, getClusterSummary, subscribePrefs, setDialFinish,
 } from '../prefs/service.js';
 
-export { subscribeTheme, subscribeMiniCards, setSublineMode, setClusterSummary, getClusterSummary, subscribePrefs };
+export { subscribeTheme, subscribeMiniCards, setSublineMode, setClusterSummary, getClusterSummary, subscribePrefs, setDialFinish };
 
 export function loadTheme() { return getThemeSnapshot(); }
 export function applyTheme(theme) { return saveThemePref(theme); }

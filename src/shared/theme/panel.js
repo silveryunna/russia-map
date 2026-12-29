@@ -42,6 +42,18 @@ export function mountThemePanel(host, { onClose = null, showClose = false, doneL
           </button>`).join('')}
       </div>
 
+      <div class="ef-tp-sec-label"><span>机械波轮涂装</span><span>地图双鼓轮仪表材质</span></div>
+      <div class="ef-preset-grid" role="radiogroup" aria-label="机械波轮涂装">
+        <button type="button" class="ef-preset" data-finish="black" role="radio" aria-checked="false">
+          <span class="ef-preset-sw obsidian"><span>AN</span><span data-role="finish-mark-black"></span></span>
+          <span class="ef-preset-body"><span class="ef-preset-name">曜石黑版</span><span class="ef-preset-meta">黑阳极壳 · 黑窗白刻度</span></span>
+        </button>
+        <button type="button" class="ef-preset" data-finish="silver" role="radio" aria-checked="false">
+          <span class="ef-preset-sw titanium"><span>Ti</span><span data-role="finish-mark-silver"></span></span>
+          <span class="ef-preset-body"><span class="ef-preset-name">银灰钛版</span><span class="ef-preset-meta">银铬顶盖 · 银盘黑刻度</span></span>
+        </button>
+      </div>
+
       <div class="ef-tp-params">
         <div class="ef-range-row">
           <div class="ef-range-label"><span>信号黄冷暖</span><span data-role="val-warmth"></span></div>
@@ -105,6 +117,10 @@ export function mountThemePanel(host, { onClose = null, showClose = false, doneL
     });
     $('[data-role="mark-lemon"]').textContent = theme.preset === 'lemon' ? '当前' : '';
     $('[data-role="mark-pure"]').textContent = theme.preset === 'pure' ? '当前' : '';
+    const fin = theme.dialFinish === 'silver' ? 'silver' : 'black';
+    $$('[data-finish]').forEach((b) => { const on = b.dataset.finish === fin; b.classList.toggle('is-active', on); b.setAttribute('aria-checked', String(on)); });
+    $('[data-role="finish-mark-black"]').textContent = fin === 'black' ? '当前' : '';
+    $('[data-role="finish-mark-silver"]').textContent = fin === 'silver' ? '当前' : '';
     for (const input of $$('input[data-param]')) {
       const key = input.dataset.param;
       input.value = String(theme.params[key]);
@@ -134,6 +150,8 @@ export function mountThemePanel(host, { onClose = null, showClose = false, doneL
   const onClick = (e) => {
     const presetBtn = e.target.closest('[data-preset]');
     if (presetBtn) { theme = saveTheme(themeFromPreset(presetBtn.dataset.preset)); return; }
+    const finBtn = e.target.closest('[data-finish]');
+    if (finBtn) { theme = saveTheme({ ...theme, dialFinish: finBtn.dataset.finish }); return; }
     const swBtn = e.target.closest('[data-role="card-top"]');
     if (swBtn) { theme = saveTheme({ ...theme, params: { ...theme.params, cardTopBand: !theme.params.cardTopBand } }); return; }
     const modeBtn = e.target.closest('[data-mode]');

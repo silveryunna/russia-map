@@ -7,6 +7,7 @@ import { readToken, saveSession, clearSession } from '../../shared/auth-session.
 import { renderMarkdown } from '../../domain/markdown.js';
 import { createPostsApi } from '../api/modules/posts.js';
 import { getUserSyncEngine } from '../storage/runtime-sync.js';
+import { unwrapSyncEngine } from './sync-engine-ref.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -56,22 +57,26 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
 
   async function refreshPendingFromEngine() {
     if (!me) { offlineQueue = []; return; }
-    const eng = await getUserSyncEngine().catch(() => null);
-    if (!eng) return;
-    if (!engineUnsub) {
-      engineUnsub = eng.subscribe((st) => {
-        const p = eng.getPendingMoments();
-        offlineQueue = p.map((i) => ({ id: `ob-${i.id}`, raw: i, pointId: i.data?.pointId || '' }));
-        if (hadPendingOffline && st.pendingCount === 0) {
-          hadPendingOffline = false;
-          loadPosts(true).then(renderList).catch(() => {});
-        }
-        if (st.pendingCount > 0) hadPendingOffline = true;
-        renderPendingStrip();
-      });
-    }
-    offlineQueue = eng.getPendingMoments().map((i) => ({ id: `ob-${i.id}`, raw: i, pointId: i.data?.pointId || '' }));
-    renderPendingStrip();
+    try {
+      const eng = unwrapSyncEngine(await getUserSyncEngine().catch(() => null));
+      if (!eng || typeof eng.subscribe !== 'function' || typeof eng.getPendingMoments !== 'function') return;
+      if (!engineUnsub) {
+        engineUnsub = eng.subscribe((st) => {
+          try {
+            const p = eng.getPendingMoments() || [];
+            offlineQueue = p.map((i) => ({ id: `ob-${i.id}`, raw: i, pointId: i.data?.pointId || '' }));
+            if (hadPendingOffline && st && st.pendingCount === 0) {
+              hadPendingOffline = false;
+              loadPosts(true).then(renderList).catch(() => {});
+            }
+            if (st && st.pendingCount > 0) hadPendingOffline = true;
+            renderPendingStrip();
+          } catch { /* 待同步条局部异常不扩散 */ }
+        });
+      }
+      offlineQueue = (eng.getPendingMoments() || []).map((i) => ({ id: `ob-${i.id}`, raw: i, pointId: i.data?.pointId || '' }));
+      renderPendingStrip();
+    } catch { /* 离线同步引擎未就绪不阻断心得列表与打卡足迹 */ }
   }
 
   function renderLoginCard(container) {
@@ -227,7 +232,8 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
       btn.disabled = true;
       try {
         if (kind === 'moment' && !onlineNow) {
-          const eng = await getUserSyncEngine();
+          const eng = unwrapSyncEngine(await getUserSyncEngine());
+          if (!eng || typeof eng.enqueueOfflineMoment !== 'function') throw new Error('离线同步队列不可用');
           await eng.enqueueOfflineMoment(payload);
           toast('当前离线：心得已存入本机待同步队列，联网后自动发布');
           await refreshPendingFromEngine();
@@ -244,7 +250,8 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
         // 弱网/请求超时（非 HTTP 4xx 拒绝）时，心得自动降级进离线队列不丢稿
         if (kind === 'moment' && (e.status === 0)) {
           try {
-            const eng = await getUserSyncEngine();
+            const eng = unwrapSyncEngine(await getUserSyncEngine());
+            if (!eng || typeof eng.enqueueOfflineMoment !== 'function') throw new Error('离线同步队列不可用');
             await eng.enqueueOfflineMoment(payload);
             toast('网络不稳定：心得已存入本机待同步队列，联网后自动补发');
             await refreshPendingFromEngine();
@@ -336,7 +343,7 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
     }
     await loadPosts(true).catch(() => {});
     render();
-    if (me) await refreshPendingFromEngine();
+    if (me) await refreshPendingFromEngine().catch(() => {});
   }
 
   return {

@@ -56,6 +56,7 @@ export function applyAppearanceVars(prefs) {
   root.style.setProperty('--ef-paper-tone', resolvePaperStyle(t).css);
   root.style.setProperty('--ef-card-top-bg', prefs.appearance.params.cardTopBand ? 'var(--ef-signal)' : 'var(--ef-g2)');
   root.dataset.signalPreset = prefs.appearance.preset;
+  root.dataset.dialFinish = prefs.appearance.dialFinish === 'silver' ? 'silver' : 'black';
 }
 
 export function getPrefsSnapshot() {
@@ -67,7 +68,7 @@ export function getLocalDoc() { return getPrefsSnapshot(); }
 
 export function getThemeSnapshot() {
   const p = getPrefsSnapshot();
-  return { version: 1, preset: p.appearance.preset, params: { ...p.appearance.params }, sublineMode: p.sublineMode };
+  return { version: 1, preset: p.appearance.preset, params: { ...p.appearance.params }, sublineMode: p.sublineMode, dialFinish: p.appearance.dialFinish || 'black' };
 }
 
 export function onAccountPrefsChanged(fn) {
@@ -86,14 +87,25 @@ function touchAccount(field, now) {
 // 只改配色 appearance，不碰 sublineMode（修复切预设把副行模式重置回 smart 的隐患）
 export function saveTheme(input) {
   const now = Date.now();
-  const mergedTheme = sanitizeTheme({ preset: input && input.preset, params: input && input.params });
-  const nextAppearance = { preset: mergedTheme.preset, params: { ...mergedTheme.params } };
   if (!doc) getPrefsSnapshot();
+  const mergedTheme = sanitizeTheme({ preset: input && input.preset, params: input && input.params, dialFinish: input && input.dialFinish });
+  const keepFinish = input && (input.dialFinish === 'black' || input.dialFinish === 'silver') ? input.dialFinish : (doc.appearance.dialFinish || 'black');
+  const nextAppearance = { preset: mergedTheme.preset, params: { ...mergedTheme.params }, dialFinish: keepFinish };
   if (JSON.stringify(nextAppearance) !== JSON.stringify(doc.appearance)) {
     doc.appearance = nextAppearance;
     touchAccount('appearance', now);
   }
   return getThemeSnapshot();
+}
+
+export function setDialFinish(mode) {
+  const v = mode === 'silver' ? 'silver' : 'black';
+  if (!doc) getPrefsSnapshot();
+  if (doc.appearance.dialFinish !== v) {
+    doc.appearance = { ...doc.appearance, dialFinish: v };
+    touchAccount('appearance', Date.now());
+  }
+  return v;
 }
 
 export function setSublineMode(mode) {

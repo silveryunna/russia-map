@@ -11,6 +11,7 @@ const WARM_PAPER_RGB = [236, 233, 224];
 const COOL_PAPER_RGB = [227, 231, 232];
 
 export const SUBLINE_MODE_IDS = ['smart', 'tags', 'score'];
+export const DIAL_FINISH_IDS = ['black', 'silver'];
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const numIn = (v, fallback) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
@@ -75,6 +76,7 @@ export function defaultTheme() {
     preset: 'lemon',
     params: { yellowWarmth: 0, paperTone: 50, gridStrength: 50, cardTopBand: true },
     sublineMode: 'smart',
+    dialFinish: 'black',
   };
 }
 
@@ -102,6 +104,7 @@ export function sanitizeTheme(raw) {
       cardTopBand: typeof p.cardTopBand === 'boolean' ? p.cardTopBand : true,
     },
     sublineMode: SUBLINE_MODE_IDS.includes(raw.sublineMode) ? raw.sublineMode : 'smart',
+    dialFinish: DIAL_FINISH_IDS.includes(raw.dialFinish) ? raw.dialFinish : 'black',
   };
 }
 

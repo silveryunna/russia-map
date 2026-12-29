@@ -228,6 +228,8 @@
 }
 .ef-preset-sw.lemon { background: var(--ef-signal-lemon); }
 .ef-preset-sw.pure { background: var(--ef-signal-pure); }
+.ef-preset-sw.obsidian { background: var(--ef-ink); color: var(--ef-bone); }
+.ef-preset-sw.titanium { background: var(--ef-g2); color: var(--ef-ink); }
 .ef-preset-body { padding: var(--sp-2); }
 .ef-preset-name { display: block; font-size: 13px; font-weight: 800; color: var(--ef-ink); }
 .ef-preset-meta { display: block; font-size: 12px; color: var(--ef-mut); margin-top: calc(var(--sp-1) / 2); }

@@ -17,8 +17,8 @@ const safeNum = (v, fallback) => (typeof v === 'number' && Number.isFinite(v) ? 
 export const clampClock = (v, nowMs) => Math.round(Math.max(0, Math.min(safeNum(v, 0), nowMs + CLOCK_SKEW_MS)));
 
 function appearanceFromRaw(raw, nowMs) {
-  const t = sanitizeTheme({ preset: raw && raw.preset, params: raw && raw.params });
-  return { preset: t.preset, params: t.params };
+  const t = sanitizeTheme({ preset: raw && raw.preset, params: raw && raw.params, dialFinish: raw && raw.dialFinish });
+  return { preset: t.preset, params: t.params, dialFinish: t.dialFinish };
 }
 
 export function defaultPreferences(nowMs = 0) {
@@ -27,7 +27,7 @@ export function defaultPreferences(nowMs = 0) {
     version: 1,
     savedAtMs: 0,
     device: { miniCardsEnabled: false },
-    appearance: { preset: d.preset, params: { ...d.params } },
+    appearance: { preset: d.preset, params: { ...d.params }, dialFinish: d.dialFinish },
     sublineMode: 'smart',
     clusterSummary: true,
     clocks: { appearance: 0, sublineMode: 0, clusterSummary: 0 },
@@ -61,7 +61,7 @@ export function accountCloudPayload(prefs, nowMs = 0) {
   const p = sanitizePreferences(prefs, nowMs);
   return {
     version: 1,
-    appearance: { preset: p.appearance.preset, params: { ...p.appearance.params } },
+    appearance: { preset: p.appearance.preset, params: { ...p.appearance.params }, dialFinish: p.appearance.dialFinish },
     sublineMode: p.sublineMode,
     clusterSummary: p.clusterSummary,
     clocks: { ...p.clocks },
@@ -85,7 +85,7 @@ export function mergeAccountPayloads(localRaw, remoteRaw, nowMs) {
     const lc = local.clocks[f] || 0, rc = remote.clocks[f] || 0;
     const takeLocal = lc > rc;
     merged[f] = takeLocal ? local[f] : remote[f];
-    if (f === 'appearance') merged.appearance = { preset: merged[f].preset, params: { ...merged[f].params } };
+    if (f === 'appearance') merged.appearance = { preset: merged[f].preset, params: { ...merged[f].params }, dialFinish: merged[f].dialFinish || 'black' };
     merged.clocks[f] = Math.max(lc, rc);
   }
   return {
@@ -101,7 +101,7 @@ export function prefsFromLegacy(legacyThemeText, miniFlagText, nowMs = 0) {
   const hasLegacyTheme = typeof legacyThemeText === 'string' && legacyThemeText.length > 0;
   return {
     ...defaultPreferences(nowMs),
-    appearance: { preset: t.preset, params: { ...t.params } },
+    appearance: { preset: t.preset, params: { ...t.params }, dialFinish: t.dialFinish },
     sublineMode: t.sublineMode,
     device: { miniCardsEnabled: readMiniCardsFlag(miniFlagText) },
     clocks: {
@@ -114,7 +114,7 @@ export function prefsFromLegacy(legacyThemeText, miniFlagText, nowMs = 0) {
 
 // 写回兼容的旧键，保证旧消费者与既有测试平滑过渡
 export function legacyThemeMirror(prefs) {
-  return { version: 1, preset: prefs.appearance.preset, params: { ...prefs.appearance.params }, sublineMode: prefs.sublineMode };
+  return { version: 1, preset: prefs.appearance.preset, params: { ...prefs.appearance.params }, sublineMode: prefs.sublineMode, dialFinish: prefs.appearance.dialFinish || 'black' };
 }
 
 export const PREFS_LEGACY_KEYS = { theme: 'map.theme.v1', miniCards: 'map.ui.miniCards.v1' };
