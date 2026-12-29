@@ -1,0 +1,131 @@
+/* OverlayStack + ExpandDock + ShellNav 共享样式（全部引用 tokens.css，无渐变、无颜色字面量） */
+.ov-host { position: fixed; inset: 0; pointer-events: none; z-index: var(--z-sheet); }
+.ov-layer { position: fixed; inset: 0; pointer-events: none; }
+.ov-layer > .ov-panel-root { pointer-events: auto; }
+.ov-scrim { position: absolute; inset: 0; background: var(--ef-backdrop); pointer-events: auto; }
+
+/* 中央展开式工具栈：浅毛玻璃柔化背景 + 4 枚白底圆角胶囊 */
+.ov-fan .ov-scrim {
+  background: color-mix(in srgb, var(--ef-bone) 54%, transparent);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.mc-fan-stack {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--sp-8) + var(--sp-5) + var(--sp-4) + var(--sp-2));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+  pointer-events: auto;
+}
+.mc-fan-stack.is-capsule { bottom: calc(var(--sp-8) + var(--sp-6) + var(--sp-6) + var(--sp-1)); }
+.mc-fan-pill {
+  width: 196px;
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: var(--e2);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--ef-ink);
+  text-align: left;
+  cursor: pointer;
+  animation: mc-fan-pop var(--dur-2) var(--ease-1) both;
+}
+.mc-fan-pill:nth-child(2) { animation-delay: 25ms; }
+.mc-fan-pill:nth-child(3) { animation-delay: 50ms; }
+.mc-fan-pill:nth-child(4) { animation-delay: 75ms; }
+.mc-fan-ic {
+  width: 28px; height: 28px; flex: none;
+  border-radius: var(--r-xs);
+  background: var(--ef-paper);
+  display: flex; align-items: center; justify-content: center;
+}
+.mc-fan-pill.is-hl .mc-fan-ic { background: var(--ef-signal); color: var(--ef-signal-ink); }
+.mc-fan-ic svg { width: 17px; height: 17px; display: block; }
+.mc-fan-txt { font-size: 14px; font-weight: 700; line-height: 1.2; display: block; }
+.mc-fan-sub { font-size: 12px; color: var(--ef-mut); display: block; margin-top: var(--sp-1); line-height: 1.1; }
+.mc-fan-arrow {
+  width: 0; height: 0; margin: 0 auto;
+  border-left: var(--sp-2) solid transparent;
+  border-right: var(--sp-2) solid transparent;
+  border-top: var(--sp-2) solid var(--surface);
+}
+@keyframes mc-fan-pop { from { opacity: 0; transform: translateY(var(--sp-2)); } to { opacity: 1; transform: translateY(0); } }
+
+/* 地图专属紧凑纯图标悬浮胶囊 */
+.mc-cap-dock {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: 236px;
+  height: 50px;
+  padding: 0 var(--sp-2);
+  background: var(--ef-bone);
+  border: 1px solid var(--ef-ink);
+  border-radius: var(--r-pill);
+  box-shadow: var(--ef-shadow-soft);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: center;
+  z-index: calc(var(--z-sheet) - 20);
+}
+.mc-cap-dock > button {
+  appearance: none; border: 0; background: transparent;
+  height: 44px; color: var(--ef-ink-2);
+  padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  position: relative; cursor: pointer;
+}
+.mc-cap-dock > button svg { width: 20px; height: 20px; display: block; }
+.mc-cap-dock > button.is-active { color: var(--ef-ink); }
+.mc-cap-dock > button.is-active .mc-cap-ic-bg {
+  position: absolute; inset: var(--sp-1) 5px; border-radius: var(--r-pill);
+  background: var(--ef-g1); border: 1px solid var(--ef-hair); z-index: -1;
+}
+.mc-cap-plus {
+  width: 34px; height: 34px; border-radius: var(--r-pill);
+  background: var(--ef-signal); border: 1px solid var(--ef-signal-ink);
+  display: flex; align-items: center; justify-content: center; color: var(--ef-signal-ink);
+}
+.mc-cap-plus i { font-style: normal; font-size: 23px; font-weight: 900; line-height: 1; transition: transform var(--dur-2) var(--ease-1); }
+.mc-cap-plus.is-open i { transform: rotate(45deg); }
+
+/* 非地图移动页的常规 5 槽底栏 */
+.mc-shell-dock {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  height: calc(60px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--ef-bone); border-top: 1px solid var(--ef-ink);
+  display: grid; grid-template-columns: repeat(5, 1fr);
+  z-index: calc(var(--z-sheet) - 10);
+}
+.mc-shell-dock button {
+  appearance: none; border: 0; background: transparent; color: var(--ef-ink-2);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--sp-1); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0;
+}
+.mc-shell-dock button.is-active { color: var(--ef-ink); font-weight: 800; box-shadow: inset 0 3px 0 var(--ef-signal-deep); }
+.mc-shell-dock button svg { width: 20px; height: 20px; display: block; }
+.mc-shell-plus {
+  width: 44px; height: 28px; background: var(--ef-signal); border: 1px solid var(--ef-signal-ink);
+  transform: skewX(-12deg); display: flex; align-items: center; justify-content: center; color: var(--ef-signal-ink);
+}
+.mc-shell-plus i { font-style: normal; font-size: 20px; font-weight: 900; transform: skewX(12deg); display: inline-block; transition: transform var(--dur-2) var(--ease-1); }
+.mc-shell-plus.is-open i { transform: skewX(12deg) rotate(45deg); }
+
+@media (max-width: 767px) {
+  body.mc-has-bottom-nav { padding-bottom: calc(var(--sp-8) + var(--sp-8) + var(--sp-1)); }
+  body.mc-has-bottom-nav .app-nav-bar { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-fan-pill, .mc-cap-plus i, .mc-shell-plus i { animation: none; transition: none; }
+}

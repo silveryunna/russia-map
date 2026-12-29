@@ -22,7 +22,9 @@ import { categoryIdForPoint, getCategoryNode } from '../domain/taxonomy/registry
 import { resolveSubline, scoreFromRatings } from '../domain/map/callout.js';
 import { createSelectionStore } from '../domain/map/selection-store.js';
 import { createDetailPresenter } from './map/detail-presenter.js';
-import { installMobileDock } from './map/mobile-dock.js';
+import { mountMapMobileShell } from './map/lens/mobile-shell.js';
+import { createLensPredicate, loadLensFilter, reduceLensFilter } from '../domain/map/lens-filter.js';
+import { readToken } from '../shared/auth-session.js';
 import { getShellProfile } from '../shared/shell-profile.js';
 import { buildPinStyle } from '../domain/taxonomy/pin-style.js';
 import { beaconPinHtml, beaconClusterHtml } from './map/beacon-html.js';
@@ -344,6 +346,15 @@ let pointByName = new Map();   // 动线 steps 的 point 名称快照索引（po
 let pointById = new Map();
 
 let map, routesGroup, miniCards = null, detailPresenter = null;
+let mapMobileShell = null;
+let mapLensState = (() => { try { return loadLensFilter(localStorage); } catch { return loadLensFilter(null); } })();
+let mapLensPred = null;
+function rebuildLensPred() {
+  mapLensPred = createLensPredicate(mapLensState, {
+    groupOfPoint: (p) => getCategoryNode(taxRuntime ? taxRuntime.categoryIdOfPoint(p) : categoryIdForPoint(p))?.groupId || null,
+    isVisited: (p) => state.checked.has(p.id),
+  });
+}
 const selectionStore = createSelectionStore(null);
 let visitRepo = null;
 const markerById = new Map();
@@ -377,7 +388,16 @@ const currentRoute = () => routes.find(r => r.id === state.routeId) || null;
 function visiblePoints() {
   if (state.tab === 'routes' && currentRoute()) return routePoints(currentRoute()).map(x => x.p);
   const list = state.city === '全部' ? geoPoints() : geoPoints().filter(p => p.city === state.city);
-  return state.tab === 'life' ? list.filter(lifeCat) : list.filter(matchTags);
+  const base = state.tab === 'life' ? list.filter(lifeCat) : list.filter(matchTags);
+  // 地图专属双鼓 Lens：只作用于上图/聚合/小卡共用的 visiblePoints，不改侧栏与点位库筛选
+  return mapLensPred ? base.filter(mapLensPred) : base;
+}
+
+// 切换国家/城市后飞到筛选结果范围（仅 Lens 主动要求 fitView 时调用，平时过滤绝不拉回视野）
+function fitLensBounds() {
+  const pts = visiblePoints().filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+  if (!pts.length || !map) return;
+  map.flyToBounds(L.latLngBounds(pts.map((p) => xy(p.lat, p.lon))), { padding: [64, 64], maxZoom: 12, duration: 0.6 });
 }
 
 // 分类 + 受控 Facet 联合筛选：未选全部通过，各自多选并集、两类条件之间取交集
@@ -852,6 +872,7 @@ function refreshMarkers() {
   suppressFit = false;
   drawMyLoc(); // GCJ 补偿翻转后蓝点随点位一起重画
   if (miniCards) miniCards.refresh(); // 只重排覆盖层小卡，不动 marker 与弹窗
+  if (mapMobileShell) mapMobileShell.refresh(); // 同步顶部 HUD 可见信标计数
 }
 
 // 自绘「我的位置」：state.myLoc 存 WGS 原始值，绘制时过 xy() 做 GCJ 补偿
@@ -1400,7 +1421,7 @@ async function main() {
   ];
   const PinModeControl = L.Control.extend({
     onAdd() {
-      const btn = L.DomUtil.create('button', '');
+      const btn = L.DomUtil.create('button', 'pin-mode-legacy-btn');
       btn.type = 'button';
       btn.style.cssText = 'background:var(--surface);color:var(--text-1);border:1px solid var(--border);border-radius:8px;padding:6px 10px;cursor:pointer;box-shadow:var(--e2);font:12px system-ui';
       let idx = 0;
@@ -1480,23 +1501,45 @@ async function main() {
     },
     getClusterGroups: () => Array.from(regionGroups.values()),
   });
-  installMobileDock({
+  rebuildLensPred();
+  mapMobileShell = mountMapMobileShell({
     map,
-    onShowMap: () => closeSidebarMobile(),
-    onShowList: () => {
-      const sb = document.getElementById('sidebar');
-      if (sb && sb.classList.contains('closed')) document.getElementById('sidebar-toggle').click();
+    mapWrap: document.querySelector('.map-wrap'),
+    points,
+    isMember: () => !!readToken(),
+    getVisibleCount: () => visiblePoints().length,
+    onFilterApplied: (lens, meta) => {
+      mapLensState = lens;
+      rebuildLensPred();
+      refreshMarkers();
+      if (meta && meta.fitView) fitLensBounds();
     },
-    onOpenGpx: () => {
+    onSearch: (q) => matchPoints(q).map((x) => x.p),
+    onPickPoint: (p) => {
+      // 搜索命中 Lens 之外的点位时先放开地图筛选，保证飞行落点可见
+      mapLensState = reduceLensFilter(mapLensState, { type: 'reset' });
+      rebuildLensPred();
+      refreshMarkers();
+      if (mapMobileShell) { mapMobileShell.applyLens(mapLensState, { fit: false }); mapMobileShell.closeLens('pick'); }
+      flyToPoint(p);
+    },
+    onOpenTheme: async () => {
+      const { openThemeDialog } = await import('../shared/theme/dialog.js');
+      miniCards?.setModalOpen(true);
+      openThemeDialog({ onClose: () => miniCards?.setModalOpen(false) });
+    },
+    onToast: (s) => mapToast(s),
+    isDetailOpen: () => !!(detailPresenter && detailPresenter.isOpen()),
+    onDetailClose: () => { if (detailPresenter) detailPresenter.close(); },
+  });
+  // 非地图页展开式工具栈「GPX 与跑步」跨页直达：消费一次 ?tool=gpx 参数
+  if (new URLSearchParams(location.search).get('tool') === 'gpx') {
+    try { history.replaceState(null, '', location.pathname); } catch { /* ignore */ }
+    setTimeout(() => {
       const b = document.querySelector('[data-gpx-entry]');
       if (b && !b.textContent.startsWith('收起')) b.click();
-    },
-    onOpenCalendar: () => {
-      const b = document.querySelector('[data-track-cal-entry]');
-      if (b && !b.textContent.startsWith('收起')) b.click();
-    },
-    onOpenNotes: () => { window.location.href = './notes.html'; },
-  });
+    }, 450);
+  }
 }
 
   bindEvents();

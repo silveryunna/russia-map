@@ -163,3 +163,24 @@
   --ef-shadow-modal: 6px 6px 0 rgba(23, 23, 22, .25);
   --ef-backdrop: rgba(23, 23, 22, .46);
 }
+
+/* ===== 机械波轮仪表专属金属/腔体令牌（方案 A 双鼓模块） ===== */
+:root {
+  --mc-black-shell: #26292E;
+  --mc-black-rim: #0E0F11;
+  --mc-bezel-dark: #7C838E;
+  --mc-glass-bg: #0D0F12;
+  --mc-bridge-bg: #17191D;
+  --mc-rivet: #8C939D;
+  --mc-drum-sub: #C7CBD2;
+  --mc-rib-a: #191B1F;
+  --mc-rib-b: #434852;
+  --mc-silver-line: #6E747E;
+  --mc-silver-bezel: #F8F9FA;
+  --mc-silver-window: #E5E7EA;
+  --mc-silver-tick: #8C929B;
+  --mc-silver-tick-main: #2B2F36;
+  --mc-silver-ink: #23262B;
+  --mc-silver-sub: #5A606A;
+  --mc-center-ink: #16181B;
+}

@@ -11,8 +11,14 @@ const ITEMS = [
   ['./account.html', '我的'],
 ];
 
+import './ui/mc-shell.css';
+import { installCrossPageShellNav } from './ui/shell-nav.js';
+import { readToken } from './auth-session.js';
+
 export function installAppNav({ doc = globalThis.document, variant = 'auto' } = {}) {
   if (!doc || !doc.body) return null;
+  // 非地图页移动端统一 5 槽底栏（内部自判 map/index 跳过、宽屏零挂载）
+  installCrossPageShellNav({ doc, isMember: !!readToken() });
   if (doc.getElementById('app-nav-bar') || doc.getElementById('app-nav-sidebar')) return null;
 
   const file = (globalThis.location?.pathname || '').split('/').pop() || 'index.html';

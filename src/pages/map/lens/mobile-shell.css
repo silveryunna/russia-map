@@ -1,0 +1,251 @@
+/* 地图移动端一体仪表：顶头 + 卡扣桥 + 双 3D 机械鼓面 + 贴边 EdgeLatch（全部令牌色、无渐变） */
+.mc-top-root {
+  position: absolute; left: 0; right: 0;
+  top: calc(var(--native-status-top, 0px) + var(--sp-1));
+  z-index: calc(var(--z-sheet) - 40);
+  pointer-events: none;
+}
+.mc-top-root .mc-stack, .mc-top-root .mc-latch { pointer-events: auto; }
+
+/* 左缘贴边机械拨钮：平时 15px 贴边，收起时略放宽提示可拉出 */
+.mc-latch {
+  position: absolute; left: 0; top: 0;
+  width: 15px; height: 64px;
+  background: var(--mc-black-shell);
+  border: 1px solid var(--mc-black-rim); border-left: 0;
+  border-radius: 0 var(--r-xs) var(--r-xs) 0;
+  box-shadow: var(--ef-shadow-soft);
+  padding: 0; cursor: ew-resize; touch-action: none;
+  display: flex; align-items: center; justify-content: center;
+}
+.mc-latch-bar { position: absolute; right: 1px; top: var(--sp-3); bottom: var(--sp-3); width: 3px; background: var(--ef-signal); }
+.mc-latch-ribs { display: flex; flex-direction: column; gap: var(--sp-1); opacity: .7; }
+.mc-latch-ribs i { display: block; width: 6px; height: 1px; background: var(--mc-rivet); }
+.mc-latch-arrow { display: none; position: relative; z-index: 2; color: var(--ef-bone); width: 12px; height: 12px; }
+.mc-latch-arrow svg { width: 12px; height: 12px; display: block; }
+.mc-latch.open-ready { width: 20px; background: var(--ef-dark); }
+.mc-latch.open-ready .mc-latch-ribs, .mc-latch.open-ready .mc-latch-bar { display: none; }
+.mc-latch.open-ready .mc-latch-arrow { display: block; }
+
+/* 折叠卷收容器：与机械钮左缘无缝贴合 */
+.mc-stack {
+  position: absolute; left: 15px; right: 9px; top: 0;
+  clip-path: inset(0 0 0 0 round var(--r-xs));
+  transform-origin: left center;
+  transition: clip-path var(--dur-2) var(--ease-1), width var(--dur-2) var(--ease-1), opacity var(--dur-1) var(--ease-1);
+}
+.mc-stack.is-collapsed {
+  clip-path: inset(0 100% 0 0 round var(--r-xs));
+  width: 0; opacity: 0; pointer-events: none;
+}
+.mc-stack.is-collapsed * { pointer-events: none; }
+
+/* 顶部搜索 + 紧凑 24px 铅黑横条 */
+.mc-head {
+  background: var(--ef-g1); border: 1px solid var(--ef-ink);
+  border-radius: var(--r-xs) var(--r-xs) 0 0;
+  padding: var(--sp-1); box-shadow: var(--ef-shadow-soft);
+  position: relative; z-index: 32;
+}
+.mc-hu-row { display: flex; align-items: center; gap: var(--sp-1); position: relative; }
+.mc-hu-btn {
+  width: 30px; height: 29px; flex: none;
+  background: var(--ef-dark); color: var(--ef-bone);
+  border: 1px solid var(--ef-ink); border-radius: var(--r-xs);
+  display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+}
+.mc-hu-btn.is-on { background: var(--ef-signal); color: var(--ef-signal-ink); }
+.mc-hu-btn svg { width: 16px; height: 16px; display: block; }
+.mc-hu-input {
+  flex: 1; min-width: 0; height: 29px;
+  background: var(--ef-bone); border: 1px solid var(--ef-ink); border-radius: var(--r-xs);
+  padding: 0 var(--sp-2); font-size: 16px; color: var(--ef-ink);
+}
+.mc-search-drop {
+  position: absolute; left: 0; right: 0; top: calc(var(--sp-8) + var(--sp-1));
+  background: var(--ef-bone); border: 1px solid var(--ef-ink);
+  max-height: 240px; overflow-y: auto; z-index: 40; box-shadow: var(--e2);
+}
+.mc-search-drop button {
+  display: block; width: 100%; text-align: left; border: 0; background: transparent;
+  padding: var(--sp-2); font-size: 14px; color: var(--ef-ink); cursor: pointer;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.mc-search-sub { display: block; font-size: 12px; color: var(--ef-mut); }
+.mc-hud {
+  margin-top: var(--sp-1); height: 24px;
+  background: var(--ef-dark); color: var(--ef-bone); border-radius: var(--r-xs);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 var(--sp-1) 0 var(--sp-2); font-size: 12px;
+}
+.mc-hud-l { display: flex; align-items: center; gap: var(--sp-1); font-weight: 600; white-space: nowrap; overflow: hidden; }
+.mc-hud-dot { width: 6px; height: 6px; background: var(--ef-signal); display: inline-block; flex: none; }
+.mc-hud-mut { color: var(--ef-g2); font-family: monospace; }
+.mc-hud-r { display: flex; align-items: center; gap: var(--sp-1); }
+.mc-hud-cap { font-size: 12px; color: var(--ef-g2); }
+.mc-hu-lens {
+  position: relative; width: 26px; height: 20px;
+  padding: 0;
+  border: 1px solid var(--ef-mut); background: transparent; color: var(--ef-bone);
+  display: flex; align-items: center; justify-content: center; border-radius: var(--r-xs); cursor: pointer;
+}
+.mc-hu-lens svg { width: 13px; height: 13px; }
+.mc-hu-lens.is-on { background: var(--ef-signal); color: var(--ef-signal-ink); border-color: var(--ef-signal); }
+.mc-lens-badge {
+  position: absolute; top: -7px; right: -7px; min-width: 14px; height: 14px;
+  background: var(--ef-signal); color: var(--ef-signal-ink); border: 1px solid var(--ef-ink);
+  font-family: monospace; font-size: 12px; line-height: 12px; text-align: center;
+}
+
+/* 卡扣衔接桥（7px 高，嵌两枚信号黄定位销钉） */
+.mc-bridge {
+  height: 7px; background: var(--mc-bridge-bg);
+  border-left: 1px solid var(--mc-black-rim); border-right: 1px solid var(--mc-black-rim); border-bottom: 1px solid var(--mc-black-rim);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 var(--sp-5); position: relative; z-index: 28;
+}
+.mc-bridge .pin { width: 12px; height: 4px; background: var(--ef-signal); border: 1px solid var(--mc-black-rim); }
+
+/* 双鼓一体下机匣 + 内嵌铭牌条 */
+.mc-deck {
+  background-color: var(--mc-black-shell); background-image: url('./assets/obsidian.webp'); background-size: 100% 100%;
+  border: 1px solid var(--mc-black-rim); border-top: 0; border-radius: 0 0 var(--r-sm) var(--r-sm);
+  box-shadow: var(--ef-shadow-soft); overflow: hidden; position: relative; z-index: 28;
+}
+.mc-deck-plate {
+  height: 22px; background: var(--mc-bridge-bg); color: var(--ef-bone);
+  border-bottom: 1px solid var(--mc-black-rim);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 var(--sp-2); font-size: 12px;
+}
+.mc-plate-b { font-family: monospace; color: var(--ef-signal); }
+.mc-scope { font-size: 12px; color: var(--ef-g2); border: 1px solid var(--ef-mut); padding: 0 var(--sp-1); margin-left: var(--sp-1); }
+.mc-plate-r { display: flex; align-items: center; gap: var(--sp-2); }
+.mc-plate-r .mc-plate-btn + .mc-plate-btn { border-left: 1px solid var(--mc-rib-b); padding-left: var(--sp-2); }
+.mc-plate-btn {
+  border: 0; background: transparent; color: var(--ef-bone); font-size: 12px; font-weight: 700; cursor: pointer; min-height: 20px;
+  padding: 0;
+}
+.mc-plate-reset { color: var(--ef-g2); font-weight: 400; text-decoration: underline; }
+.mc-finish-sw {
+  width: 18px; height: 20px; border: 0;
+  padding: 0; background: transparent; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+.mc-bays { display: flex; align-items: stretch; padding: var(--sp-1); }
+.mc-drum {
+  flex: 1; min-width: 0; position: relative;
+  background-color: var(--mc-black-shell); background-image: url('./assets/obsidian.webp'); background-size: 100% 100%;
+  border: 1px solid var(--mc-black-rim); border-radius: var(--r-xs);
+  padding: var(--sp-1); user-select: none;
+}
+.mc-drum.country { flex: 0 0 33%; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.mc-drum.city { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.mc-dm-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; line-height: 12px; height: 13px; color: var(--mc-drum-sub); font-family: monospace; white-space: nowrap; overflow: hidden; }
+.mc-dm-cnt { color: var(--ef-bone); }
+.mc-dm-cnt i { display: inline-block; width: 4px; height: 4px; background: var(--ef-signal); margin-right: var(--sp-1); vertical-align: middle; }
+.mc-dm-win {
+  position: relative; height: 26px; margin-top: var(--sp-1);
+  background: var(--mc-glass-bg); border: 1px solid var(--mc-bezel-dark); border-radius: var(--r-xs);
+  overflow: hidden; perspective: 460px; touch-action: pan-y; cursor: ew-resize;
+}
+.mc-lens-wrap { pointer-events: none; }
+.mc-lens-wrap > * { pointer-events: auto; }
+.mc-stack:not(.lens-open) .mc-head { border-radius: var(--r-xs); }
+.mc-cell {
+  position: absolute; left: 50%; top: 0; height: 26px;
+  display: flex; align-items: center; justify-content: center;
+  white-space: nowrap; font-weight: 600; font-size: 12px; color: var(--mc-drum-sub);
+  transition: transform var(--dur-2) var(--ease-1), opacity var(--dur-1) var(--ease-1);
+  transform-origin: center center;
+}
+.mc-cell.is-center { font-weight: 800; color: var(--ef-bone); }
+.mc-drum.dragging .mc-cell { transition: none; }
+.mc-frame { position: absolute; left: 50%; top: 2px; bottom: 2px; transform: translateX(-50%); border-left: 1px solid color-mix(in srgb, var(--ef-signal) 40%, transparent); border-right: 1px solid color-mix(in srgb, var(--ef-signal) 40%, transparent); pointer-events: none; z-index: 25; }
+.mc-pin { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--ef-signal); z-index: 30; pointer-events: none; }
+.mc-ruler { display: flex; justify-content: space-between; align-items: flex-end; height: 5px; margin: var(--sp-1) var(--sp-1) 0; overflow: hidden; }
+.mc-ruler i { width: 1px; height: 2px; background: var(--mc-rivet); display: block; flex: none; }
+.mc-ruler i:nth-child(4n+1) { height: 4px; background: var(--ef-g2); }
+
+/* 双鼓中间精车金属隔桥（竖向直纹 + 两枚铆钉） */
+.mc-bay-bridge {
+  width: 11px; flex: none; background: var(--mc-rib-a);
+  border-top: 1px solid var(--mc-black-rim); border-bottom: 1px solid var(--mc-black-rim);
+  display: flex; justify-content: space-evenly; position: relative;
+}
+.mc-bay-bridge .rib { width: 1px; background: var(--mc-rib-b); }
+.mc-rivet { position: absolute; left: 3px; width: 4px; height: 4px; border-radius: var(--r-pill); background: var(--mc-rivet); border: 1px solid var(--mc-black-rim); }
+.mc-rivet.top { top: var(--sp-1); }
+.mc-rivet.bot { bottom: var(--sp-1); }
+
+/* 银灰钛版：跟随意图根 data-dial-finish 即时换肤（由 PrefsService 统一设置） */
+html[data-dial-finish="silver"] .mc-drum,
+html[data-dial-finish="silver"] .mc-deck { background-image: url('./assets/titanium.webp'); }
+html[data-dial-finish="silver"] .mc-drum { border-color: var(--mc-silver-line); }
+html[data-dial-finish="silver"] .mc-dm-top { color: var(--mc-silver-ink); font-weight: 700; }
+html[data-dial-finish="silver"] .mc-dm-cnt { color: var(--mc-silver-ink); }
+html[data-dial-finish="silver"] .mc-dm-win { background: var(--mc-silver-window); border-color: var(--mc-silver-bezel); box-shadow: 0 0 0 1px var(--mc-silver-line); }
+html[data-dial-finish="silver"] .mc-cell { color: var(--mc-silver-sub); }
+html[data-dial-finish="silver"] .mc-cell.is-center { color: var(--mc-center-ink); }
+html[data-dial-finish="silver"] .mc-frame { border-left-color: color-mix(in srgb, var(--ef-ink) 35%, transparent); border-right-color: color-mix(in srgb, var(--ef-ink) 35%, transparent); }
+html[data-dial-finish="silver"] .mc-ruler i { background: var(--mc-silver-tick); }
+html[data-dial-finish="silver"] .mc-ruler i:nth-child(4n+1) { background: var(--mc-silver-tick-main); }
+
+.mc-drum.morphing .mc-dm-win { animation: mc-drum-morph 420ms var(--ease-1) both; }
+@keyframes mc-drum-morph { 0% { transform: scaleX(1); opacity: 1; } 30% { transform: scaleX(.7) rotateX(-20deg); opacity: .45; } 55% { transform: scaleX(.58) rotateX(14deg); opacity: .35; } 82% { transform: scaleX(1.03); opacity: 1; } 100% { transform: scaleX(1); opacity: 1; } }
+
+/* 窄屏下替换旧侧栏挤压链与旧控件重叠，宿主抽屉仅作目录浮层 */
+html.mc-mobile-on #sidebar-toggle, html.mc-mobile-on .map-wrap .sidebar-pill { display: none; }
+html.mc-mobile-on .map-wrap .pin-mode-legacy-btn,
+html.mc-mobile-on .map-wrap .ef-map-hud { display: none !important; }
+html.mc-mobile-on .map-wrap [data-gpx-entry],
+html.mc-mobile-on .map-wrap [data-track-cal-entry] { display: none !important; }
+html.mc-mobile-on .map-wrap div[class*="geosearch"] { display: none !important; }
+html.mc-mobile-on .map-wrap .leaflet-top.leaflet-left { top: calc(var(--native-status-top, 0px) + 104px); left: var(--sp-2); }
+html.mc-mobile-on .map-wrap .leaflet-bottom { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+html.mc-mobile-on #map [data-gpx-toolbox-host] { bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important; max-height: calc(100dvh - 240px); overflow-y: auto; }
+
+html.mc-mobile-on .map-layout #sidebar {
+  position: fixed; left: 0; top: 0; bottom: 0; height: 100dvh;
+  width: min(320px, 84vw); max-width: 84vw;
+  transform: translateX(0); transition: transform var(--dur-2) var(--ease-1);
+  z-index: 1120; background: var(--ef-bone); border-right: 1px solid var(--ef-ink);
+}
+html.mc-mobile-on .map-layout #sidebar.closed {
+  width: min(320px, 84vw); transform: translateX(-101%); border-right: 0;
+}
+html.mc-mobile-on .map-layout #sidebar .sb-inner,
+html.mc-mobile-on .map-layout #sidebar:not(.closed) .sb-inner { width: 100%; }
+html.mc-mobile-on .map-layout #sidebar.closed ~ .map-wrap .leaflet-top.leaflet-left,
+html.mc-mobile-on .map-layout #sidebar:not(.closed) ~ .map-wrap .leaflet-top.leaflet-left {
+  left: var(--sp-2); top: calc(var(--native-status-top, 0px) + 104px);
+}
+html.mc-mobile-on .map-layout #sidebar:not(.closed) ~ .map-wrap .sidebar-pill { left: var(--sp-2); }
+html.mc-mobile-on .sb-cities { max-height: 28px; overflow: hidden; }
+html.mc-mobile-on .sb-cities button { height: 24px; padding: 0 var(--sp-2); }
+html.mc-mobile-on .sb-tags { max-height: 28px; overflow: hidden; }
+html.mc-mobile-on .sb-tags button { height: 24px; }
+
+/* 更多筛选面板与工具抽屉的内部块（走 OverlayStack 模态壳） */
+.mc-sheet-box { position: absolute; left: 0; right: 0; bottom: 0; background: var(--ef-bone); border-top: 1px solid var(--ef-ink); max-height: 80dvh; display: flex; flex-direction: column; pointer-events: auto; }
+.mc-drawer-box { position: absolute; left: 0; top: 0; bottom: 0; width: 80%; max-width: 360px; background: var(--ef-paper); border-right: 1px solid var(--ef-ink); display: flex; flex-direction: column; pointer-events: auto; }
+.mc-sheet-band { min-height: 40px; padding: 0 var(--sp-3); background: var(--ef-signal); color: var(--ef-signal-ink); border-bottom: 1px solid var(--ef-ink); display: flex; align-items: center; justify-content: space-between; font-weight: 800; font-size: 14px; }
+.mc-sheet-band button { width: 32px; height: 30px; border: 0; background: transparent; color: var(--ef-signal-ink); font-size: 20px; cursor: pointer; }
+.mc-sheet-body { padding: var(--sp-3); overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
+.mc-sec-label { font-size: 12px; font-weight: 800; color: var(--ef-ink-2); }
+.mc-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.mc-chip { border: 1px solid var(--ef-hair); background: var(--ef-bone); color: var(--ef-ink-2); font-size: 12px; padding: var(--sp-1) var(--sp-2); cursor: pointer; }
+.mc-chip.is-on { background: var(--ef-ink); color: var(--ef-signal); border-color: var(--ef-ink); font-weight: 700; }
+.mc-dual { display: grid; grid-template-columns: 104px 1fr; height: 46px; border-top: 1px solid var(--ef-ink); }
+.mc-dual button { border: 0; font-weight: 800; font-size: 14px; cursor: pointer; }
+.mc-dual .sec { background: var(--ef-g2); color: var(--ef-ink); border-right: 1px solid var(--ef-ink); }
+.mc-dual .pri { background: var(--ef-signal); color: var(--ef-signal-ink); }
+.mc-tool-group { background: var(--ef-bone); border: 1px solid var(--border-subtle); margin-bottom: var(--sp-2); }
+.mc-tool-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: var(--sp-2) var(--sp-3); border: 0; border-bottom: 1px solid var(--border-subtle); background: transparent; color: var(--ef-ink); font-size: 14px; font-weight: 600; cursor: pointer; text-align: left; }
+.mc-tool-btn span:last-child { color: var(--ef-mut); font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-stack, .mc-cell { transition: none; }
+  .mc-drum.morphing .mc-dm-win { animation: none; }
+}
