@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SyncCore v2 专项测试：
-// - 真实 Fastify 路由（/api/v1/sync/v2/push|pull 与旧 URL 别名共用同一 handler / 同一 sync_ops 流水，change_seq 零写入）；
+// - 真实 Fastify 路由（/api/v1/sync/v2/push|pull|entity 唯一正式路径，旧 URL 别名已 404；同一 sync_ops 流水，change_seq 零写入）；
 // - Trip / Visit / Leg 三类 EntityAdapter（Leg 补 D1 通行先验跨设备同步）：upsert/幂等/conflict/墓碑/跨用户隔离；
 // - entity_type 应用层注册表校验（未注册单条 rejected 不拖垮整批；SQL 层无 entity_type CHECK 枚举）；
 // - 内容未变快路径（同内容新 mutationId 不空转 revision、不写 sync_ops）；
@@ -256,4 +256,46 @@ function makeTrip(id, title = '同步行程', extra = {}) {
   close();
 }
 
-console.log('SyncCore v2 集成测试通过（Leg 同步/单流水别名/应用层白名单/SQL无枚举CHECK/未变快路径/fieldMerge/singleton/游标分页）');
+
+// ── 六、012 迁移：历史存量 trip/visit/leg 补齐进 sync_ops 且幂等、占位行流水清理 ──
+{
+  const app = createApp({
+    dbPath: ':memory:',
+    env: { NODE_ENV: 'test' },
+    configOverrides: { adminInitialPassword: 'AdminSecret!2026' },
+  });
+  try {
+    const db = app.niuma.db;
+    const uid = 'legacy_owner_012';
+    db.prepare("INSERT INTO users(id, username, pass_hash, display, role, disabled, created_at, updated_at) VALUES (?, 'legacy012', 'x', 'L', 'member', 0, 'now', 'now')").run(uid);
+    // 模拟 P1.1 之前只写业务表/change_seq 而未写 sync_ops 的历史存量行
+    db.prepare('INSERT INTO trips(id, owner_id, revision, deleted_at, visibility, data_json, created_at_ms, updated_at_ms) VALUES (?, ?, 3, NULL, ?, ?, 1000, 2000)').run('t_legacy_1', uid, 'private', JSON.stringify({ id: 't_legacy_1', title: '历史行程' }));
+    db.prepare('INSERT INTO visits(id, owner_id, revision, deleted_at, data_json, created_at_ms, updated_at_ms) VALUES (?, ?, 2, NULL, ?, 1000, 2100)').run('v_legacy_1', uid, JSON.stringify({ id: 'v_legacy_1', placeId: 'p001' }));
+    // 已同步过的实体已有流水，012 不得重复播种
+    db.prepare("INSERT INTO sync_ops(user_id, entity_type, entity_id, op, revision, created_at_ms) VALUES (?, 'visit', 'v_legacy_1', 'upsert', 2, 2100)").run(uid);
+    db.prepare("INSERT INTO track_sessions(owner_id, id, title, activity, source, revision, created_at_ms, updated_at_ms) VALUES (?, 'sess_ph_012', '轨迹', 'unknown', 'gpx', 0, 2000, 0)").run(uid);
+    db.prepare("INSERT INTO sync_ops(user_id, entity_type, entity_id, op, revision, created_at_ms) VALUES (?, 'track_meta', 'sess_ph_012', 'upsert', 1, 2000)").run(uid);
+
+    const fs = await import('node:fs');
+    const sql = fs.readFileSync(new URL('../server/db/migrations/012_backfill_sync_ops.sql', import.meta.url), 'utf8');
+    db.exec(sql);
+    db.exec(sql); // 重复执行验证幂等
+
+    assert.equal(db.prepare("SELECT COUNT(*) AS c FROM sync_ops WHERE entity_type = 'trip' AND entity_id = 't_legacy_1'").get().c, 1, 'trip 存量补齐恰好一条流水');
+    assert.equal(db.prepare("SELECT COUNT(*) AS c FROM sync_ops WHERE entity_type = 'visit' AND entity_id = 'v_legacy_1'").get().c, 1, 'visit 已有流水时不重复播种');
+    assert.equal(db.prepare("SELECT COUNT(*) AS c FROM sync_ops WHERE entity_id = 'sess_ph_012'").get().c, 0, 'revision=0 内部占位行流水已清理');
+
+    const { createDefaultSyncAdapters } = await import('../server/sync/adapters.js');
+    const txFn = (fn) => { db.exec('BEGIN IMMEDIATE'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
+    const core = createSyncCore({ db, tx: txFn, adapters: createDefaultSyncAdapters(db) });
+    const pullRes = core.pull(uid, { cursor: 0, limit: 50 });
+    const ids = pullRes.changes.map((c) => c.entity + ':' + c.id).sort();
+    assert.ok(ids.includes('trip:t_legacy_1') && ids.includes('visit:v_legacy_1'), '新设备游标=0 pull 能拉到历史存量 trip/visit: ' + ids.join(','));
+    assert.ok(!ids.some((x) => x.includes('sess_ph_012')), '占位行绝不被 pull 下发');
+  } finally {
+    await app.close();
+  }
+}
+
+console.log('SyncCore v2 集成测试通过（Leg 同步/单流水别名/应用层白名单/SQL无枚举CHECK/未变快路径/fieldMerge/singleton/游标分页/012存量播种幂等）');
+
