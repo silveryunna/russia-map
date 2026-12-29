@@ -16,6 +16,7 @@ import { registerSW } from '../shared/sw-register.js';
 import { renderIcpFooter } from '../shared/icp-footer.js';
 import { installAppNav } from '../shared/app-nav.js';
 import { getPlaceDirectory } from '../shared/place-directory.js';
+import { getAppOverlayStack, installAppBackHandlers } from '../shared/ui/back-manager.js';
 
 const $app = document.getElementById('album-app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -388,10 +389,29 @@ function renderViewer(p, totalCount) {
     </div>`;
 }
 
+let viewerHandle = null; // OverlayStack inPlace 句柄（render 重绘后用 untrack 无感更新跟踪节点）
+function syncViewerBackStack() {
+  const stack = getAppOverlayStack();
+  if (viewerHandle) { try { viewerHandle.untrack(); } catch { /* ignore */ } viewerHandle = null; }
+  if (viewerIdx >= 0 && detail && detail.photos && detail.photos[viewerIdx]) {
+    const vEl = document.getElementById('alb-viewer');
+    if (!vEl) return;
+    installAppBackHandlers();
+    viewerHandle = stack.open({
+      id: 'album-viewer', modal: false, inPlace: true, el: vEl,
+      onClose: () => {
+        viewerHandle = null;
+        if (viewerIdx >= 0) { viewerIdx = -1; render(); }
+      },
+    });
+  }
+}
+
 function render() {
   if (detail && currentAlbumId) $app.innerHTML = renderDetailView();
   else $app.innerHTML = renderListView();
   bindEvents();
+  syncViewerBackStack();
 }
 
 function bindEvents() {
@@ -606,7 +626,7 @@ async function handleUploadFiles(files) {
 globalThis.addEventListener?.('keydown', (e) => {
   if (viewerIdx < 0 || !detail) return;
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-  if (e.key === 'Escape') { viewerIdx = -1; render(); }
+  // Escape 关闭大图统一由共享 OverlayStack 处理（本监听仅保留左右方向键切图）
   else if (e.key === 'ArrowLeft' && viewerIdx > 0) { viewerIdx--; render(); }
   else if (e.key === 'ArrowRight' && viewerIdx < detail.photos.length - 1) { viewerIdx++; render(); }
 });

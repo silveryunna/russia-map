@@ -57,6 +57,6 @@
 
 ## 6. 当前路线与未闭环欠账（速查，详见 `ROADMAP.md`）
 
-- 路线：**P0（已完成上线）** → **P1（已完成上线：P1.1 SyncCore/三态默认私有/BlobStore/删旧行程接口与 PHP，P1.2 客户端一库 v4/同事务 Outbox/Leg/Discard 修复，P1.3 Prefs/个人分类/Track元数据统一收口 + SharePack `/s/:token` + 删 v1 同步别名）** → **P2（已全部完成上线：P2.1 评分 `place_ratings` 三分离入 SyncCore/DB v5 Outbox，P2.2 三级权重翻页 PlaceCard + 无黑遮罩 BottomSheet 入共享 OverlayStack 与根治 `autoPanOnFocus`，P2.3 `PlaceDirectory` 统一查询入口 + 公共分类 Git 单源收口）** → **P3（P3.1 增量图针 diff + `Projector` datum 统一投影已完成上线：未变图针 0 `setIcon`/0 DOM 重建写入行为门 C12 并实测 churn 12<基线 17，`window.__amapActive__` 与业务手调 `xy()` 已清除；待做 P3.2 剩余 Escape 收口与 P3.3 页面 mount/dispose 与 map.js 瘦身）** → **P4（Map Studio 私有建点建线走 SyncCore）**。
+- 路线：**P0（已完成上线）** → **P1（已完成上线：P1.1 SyncCore/三态默认私有/BlobStore/删旧行程接口与 PHP，P1.2 客户端一库 v4/同事务 Outbox/Leg/Discard 修复，P1.3 Prefs/个人分类/Track元数据统一收口 + SharePack `/s/:token` + 删 v1 同步别名）** → **P2（已全部完成上线：P2.1 评分 `place_ratings` 三分离入 SyncCore/DB v5 Outbox，P2.2 三级权重翻页 PlaceCard + 无黑遮罩 BottomSheet 入共享 OverlayStack 与根治 `autoPanOnFocus`，P2.3 `PlaceDirectory` 统一查询入口 + 公共分类 Git 单源收口）** → **P3（P3.1 增量图针 diff + `Projector` datum 统一投影、P3.2 统一返回中枢 `getAppOverlayStack()` 收口全部浮层 LIFO 与浮层自监听 Escape 清零、空 `ov-host` 零残留均已完成上线；待做 P3.3 页面 mount/dispose 与 map.js 瘦身）** → **P4（Map Studio 私有建点建线走 SyncCore）**。
 - 远期储备：打包 APK 过渡（需架构提前留 `HttpClient.baseUrl` 与 `PlaceDirectory` 可注入数据源，秒开任意页）、`list` 的 5×2 圆盘矩阵与频道 Tab（用户拍板留远期）。
 - 真机欠账：v1.0.4（含 TrackRecorder 原生轨迹）真机续航/保活/精度、通知、分享、飞行模式离线尚未做全项签核；11 条莫斯科过期事实待官网复核；NAS Immich 联调等用户后续同步（`nas.julyyunna.art` 当前外网探针 HTTP 404）。

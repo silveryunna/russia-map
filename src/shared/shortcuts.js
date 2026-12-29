@@ -1,4 +1,6 @@
 // 键盘快捷键（全局共用）：输入框内不劫持按键；不占用浏览器原生快捷键（Ctrl+P/Ctrl+F 等）
+import { getAppOverlayStack, installAppBackHandlers } from './ui/back-manager.js';
+
 export const SHORTCUTS = [
   { keys: ['/'], label: '聚焦搜索框' },
   { keys: ['r'], label: '切换板块（循环到下一个可见板块）' },
@@ -46,14 +48,28 @@ function ensureHelp() {
 }
 
 export function openHelp() {
+  installAppBackHandlers();
+  const stack = getAppOverlayStack();
+  if (stack.isOpen('kbd-help')) return;
   const el = ensureHelp();
   restoreFocus = document.activeElement;
   el.style.display = 'flex';
   el.setAttribute('aria-hidden', 'false');
+  stack.open({
+    id: 'kbd-help', modal: true, inPlace: true, el,
+    onClose: () => {
+      el.style.display = 'none';
+      el.setAttribute('aria-hidden', 'true');
+      if (restoreFocus && typeof restoreFocus.focus === 'function') { try { restoreFocus.focus(); } catch { /* ignore */ } }
+      restoreFocus = null;
+    },
+  });
   el.querySelector('[data-kbd-close]')?.focus();
 }
 
 export function closeHelp() {
+  const stack = getAppOverlayStack();
+  if (stack.isOpen('kbd-help')) { stack.close('kbd-help', 'api'); return true; }
   const el = document.getElementById(HELP_ID);
   if (!el || el.style.display === 'none') return false;
   el.style.display = 'none';
@@ -70,7 +86,7 @@ export function installShortcuts(actions = {}) {
     b: 'sidebar', t: 'today', p: 'plan', '?': 'help',
   };
   const onKey = (e) => {
-    if (e.key === 'Escape') { if (closeHelp()) e.preventDefault(); return; }
+    // Escape 统一由共享 OverlayStack 处理（关闭帮助面板及其它栈顶浮层），本快捷键分发器不重复监听 Escape
     // 带修饰键一律放行（保留 Ctrl+P 打印、Ctrl+F 查找等浏览器原生行为）
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.defaultPrevented || isTypingTarget(e.target)) return;

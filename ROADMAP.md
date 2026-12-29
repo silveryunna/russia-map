@@ -51,7 +51,7 @@
 - UI 落地统一 `BottomSheet` + `PlaceCard`（含三级权重翻页评分：页 1 平台分+朋友去重均分、页 2 我的私人米其林维度卡可编辑），并按定稿 v2 0.2 把详情做成**无全屏黑遮罩的悬浮卡并注册进 `OverlayStack`**（修复安卓返回键退出地图而非关详情的线上行为）。
 
 ### P3 · 地图增量内核、浮层/返回链收口与渐进式壳（吸收旧 R1/R2，绝不一次性四页重写）
-> 施工进度：**P3.1（增量图针 diff + `Projector` datum 统一投影出口）已完成上线**（未变图针 0 `setIcon`/0 DOM 重建由行为门 C12 在 publish 实证，`window.__amapActive__` 与业务裸 `xy()` 已清除）；P3.2（BackManager/剩余 Escape 收口）与 P3.3（页面 `mount/dispose` 与 `map.js` 瘦身）随后分批施工。
+> 施工进度：**P3.1（增量图针 diff + `Projector` datum 统一投影出口）与 P3.2（唯一返回中枢 `BackManager`/`getAppOverlayStack()` 收口所有浮层 LIFO、浮层自监听 Escape 清零、空 `ov-host` 零残留 DOM 由行为门 C13 实证）已完成上线**；P3.3（页面 `mount(el, ctx) → dispose` 与 `map.js` 瘦身）随后分批施工。
 - `MapEngine`（持有 Leaflet）+ `Projector`（图层声明 `datum: 'wgs84'|'gcj02'`，引擎层自动投影，删除业务 20 处手调 `xy()` 与全局 `window.__amapActive__`、label trim 判断底图）+ 增量 `MarkerLayer`（id diff + `styleSignature`，未变图针 0 `setIcon`/0 DOM 重建写进行为门并真实在 publish 跑）。
 - 唯一 `BackManager`（合并原生 `backButton`、`history.pushState` 虚拟层与 `Escape`，删除全仓分散的 7 处 `Escape` 监听），唯一三档 `BottomSheet` 承载详情、GPX、日历、分享、主题、分类编辑；`OverlayStack` 空栈无残留 DOM。
 - 所有页面模块改 `mount(el, ctx) → dispose`（模块顶层零 DOM/window/localStorage 写/订阅副作用，chunk 隔离门守住）。先在**窄屏/App** 上轻量壳与 `MapView` KeepAlive（桌面保留宽屏布局与 `.html` 深链兼容映射）；`map.js` 瘦身 `<300` 行纯组装，内页按确认方向**一次只迁一页**验收后再下一页。

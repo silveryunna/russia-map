@@ -28,7 +28,7 @@ import { createDetailPresenter } from './map/detail-presenter.js';
 import { mountMapMobileShell } from './map/lens/mobile-shell.js';
 import { createLensPredicate, loadLensFilter, reduceLensFilter } from '../domain/map/lens-filter.js';
 import { readToken } from '../shared/auth-session.js';
-import { createOverlayStack } from '../shared/ui/overlay-stack.js';
+import { getAppOverlayStack, installAppBackHandlers } from '../shared/ui/back-manager.js';
 import { buildPinStyle } from '../domain/taxonomy/pin-style.js';
 import { beaconPinHtml, beaconClusterHtml } from './map/beacon-html.js';
 import { categoryBadgeForPoint, filterChipsHtml } from '../shared/category-badge.js';
@@ -1604,8 +1604,9 @@ async function main() {
   initPlayer({ map, state, markerById, routePoints, currentRoute, renderSidebar });
   let allowLegacyPopup = false; // 仅「完整档案」显式请求时放行旧弹窗（autoPan:false 也不移地图）；其余统一进悬浮 BottomSheet
   // 地图页唯一共享 OverlayStack：详情、Lens、工具栈全部进同一栈，Esc 与安卓返回由这一处 installBackHandlers 统一按 LIFO 消费
-  mapOverlayStack = createOverlayStack({ doc: document });
-  mapOverlayStack.installBackHandlers({
+  mapOverlayStack = getAppOverlayStack(document);
+  installAppBackHandlers({
+    doc: document,
     onBeforeClose: (reason) => {
       if (mapOverlayStack.count() > 0) return false; // 有浮层在栈内时优先关栈顶浮层（closeTop）
       if (checkinArm && checkinArm.isArmed()) { checkinArm.disarm(reason === 'escape' ? 'escape' : 'back'); return true; }

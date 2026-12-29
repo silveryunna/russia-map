@@ -585,6 +585,70 @@ try {
     }
     await ictx.close();
   }
+  // ===== C13 · P3.2 统一返回中枢：详情之上打开主题弹窗（懒加载进同一共享栈），Esc 先关主题不连带关详情，关完后空 ov-host 零残留 =====
+  {
+    const bctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const bp = await bctx.newPage();
+    const bErrs = [];
+    bp.on('pageerror', (e) => bErrs.push(String(e.message || e)));
+    try {
+      await bp.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+      await bp.waitForSelector('[data-testid="map-capsule-dock"]', { timeout: 45000 });
+      await waitUntil(() => bp.evaluate(() => !!window.__map__ && document.querySelectorAll('.leaflet-marker-icon').length > 0), 30000);
+
+      // 打开一个详情 BottomSheet（复用坐标投影精确摆位）
+      const target = await bp.evaluate(async () => {
+        const map = window.__map__;
+        const pts = await fetch('./data/points.json').then((r) => r.json());
+        const p = (pts || []).find((x) => x.id === 'p001');
+        if (!p) return null;
+        const desiredX = 390 * 0.76, desiredY = 844 * 0.40, zoom = 15;
+        const pG = map.project([p.lat, p.lon], zoom);
+        const cG = { x: pG.x - (desiredX - 195), y: pG.y - (desiredY - 422) };
+        const cLL = map.unproject([cG.x, cG.y], zoom);
+        map.setView([cLL.lat, cLL.lng], zoom, { animate: false });
+        await new Promise((r) => setTimeout(r, 600));
+        let best = null, bestD = 1e9;
+        for (const n of document.querySelectorAll('.leaflet-marker-pane .leaflet-marker-icon')) {
+          if (n.classList.contains('marker-cluster')) continue;
+          const b = n.getBoundingClientRect();
+          if (!b.width) continue;
+          const x = b.left + b.width / 2, y = b.top + b.height / 2, d = Math.hypot(x - desiredX, y - desiredY);
+          if (d < bestD) { bestD = d; best = { x, y }; }
+        }
+        return best;
+      });
+      let step1 = false, step2 = false, noHostLeft = false, stayed = false;
+      if (target) {
+        await bp.mouse.click(target.x, target.y);
+        await bp.waitForSelector('[data-place-detail]', { timeout: 10000 });
+        // 真实 UI 路径打开主题弹窗：左上角菜单 → 主题配色
+        await bp.locator('[data-mc-menu]').click();
+        await bp.waitForSelector('[data-tool="theme"]', { timeout: 10000 });
+        await bp.locator('[data-tool="theme"]').click();
+        await bp.waitForSelector('.theme-dialog-ovpanel', { timeout: 15000 });
+
+        await bp.keyboard.press('Escape');
+        await bp.waitForTimeout(300);
+        step1 = await bp.evaluate(() => ({
+          themeGone: document.querySelectorAll('.theme-dialog-ovpanel').length === 0,
+          detailAlive: !!document.querySelector('[data-place-detail]'),
+        })).then((o) => o.themeGone && o.detailAlive);
+
+        await bp.keyboard.press('Escape');
+        await bp.waitForTimeout(300);
+        step2 = await bp.evaluate(() => !document.querySelector('[data-place-detail]'));
+        noHostLeft = await bp.evaluate(() => !document.querySelector('[data-overlay-host]'));
+        stayed = bp.url().includes('map.html');
+      }
+      ok('C13 统一返回中枢 LIFO：Esc 先关上层主题弹窗而不误关底层详情，再关详情后空 ov-host 零残留',
+        step1 && step2 && noHostLeft && stayed && bErrs.length === 0,
+        `themeEscKeepDetail=${step1} secondEscCloseDetail=${step2} noHostLeft=${noHostLeft} map=${stayed} errs=${bErrs.join('|')}`);
+    } catch (e) {
+      ok('C13 统一返回中枢流程完整执行无中断', false, String((e && e.message) || e) + ' | ' + bErrs.join('|'));
+    }
+    await bctx.close();
+  }
 } finally {
   await browser.close();
   if (serverInfo.srv) serverInfo.srv.close();

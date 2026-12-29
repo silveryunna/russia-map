@@ -1,5 +1,9 @@
 // 统一浮层栈 OverlayStack：支持模态层（带遮罩）与非模态轻层（零遮罩、不拦截地图手势）
 // 纯栈模型 createStackModel 零 DOM 可单测；DOM 适配器只在调用 createOverlayStack 时触 DOM。
+// P3.2 强化（唯一返回中枢基础）：
+//  - installBackHandlers 幂等：同一实例多次调用绝不重复挂 document keydown 或原生 backButton 监听（只更新 onBeforeClose 钩子）；
+//  - untrack(id)：仅解除栈跟踪而不触发 onClose/不移除 inPlace DOM（供 innerHTML 重绘型页面同步栈登记）；
+//  - 空栈零残留 DOM：最后一个浮层关闭/移除后自动把空的 ov-host 从 document 移除，下次打开再重建。
 export function createStackModel() {
   let items = [];
   return {
@@ -23,7 +27,7 @@ export function createStackModel() {
 
 export function createOverlayStack({ doc = globalThis.document, baseZ = 1060 } = {}) {
   const model = createStackModel();
-  const records = new Map(); // id -> { el, scrimEl, modal, onClose, opts }
+  const records = new Map(); // id -> { layerWrap, inPlaceEl, onClose }
   const subs = new Set();
   let host = null;
 
@@ -36,12 +40,21 @@ export function createOverlayStack({ doc = globalThis.document, baseZ = 1060 } =
     return host;
   }
 
+  function cleanupEmptyHost() {
+    if (!host) return;
+    const noWrapChildren = Array.isArray(host.children) || host.children ? host.children.length === 0 : model.list().length === 0;
+    if (noWrapChildren) {
+      if (host.parentNode) host.parentNode.removeChild(host);
+      else if (host.remove) host.remove();
+      host = null;
+    }
+  }
+
   function relayout() {
     const list = model.list();
     list.forEach((entry, i) => {
       const r = records.get(entry.id);
       if (!r || !r.layerWrap) return;
-      // 每层壳 z 递增，内部 scrim 与面板天然同层配对，非模态层无 scrim 不挡地图
       const z = baseZ + i * 2;
       r.layerWrap.style.zIndex = String(z);
       r.layerWrap.classList.toggle('is-top', i === list.length - 1);
@@ -49,13 +62,37 @@ export function createOverlayStack({ doc = globalThis.document, baseZ = 1060 } =
     for (const fn of subs) { try { fn(list.map((x) => ({ id: x.id, modal: x.modal }))); } catch { /* 隔离 */ } }
   }
 
+  function relayoutSkipDom() {
+    const list = model.list();
+    for (const fn of subs) { try { fn(list.map((x) => ({ id: x.id, modal: x.modal }))); } catch { /* 隔离 */ } }
+  }
+
+  function untrack(id) {
+    const r = records.get(id);
+    if (!r) return false;
+    model.remove(id);
+    records.delete(id);
+    // untrack 只解除跟踪：非 inPlace 的包装壳（栈自建）清掉，inPlace 的用户 DOM 原样保留不动
+    if (r.layerWrap && r.layerWrap.parentNode) r.layerWrap.parentNode.removeChild(r.layerWrap);
+    cleanupEmptyHost();
+    relayout();
+    return true;
+  }
+
   function close(id, reason = 'api') {
     const r = records.get(id);
     if (!r) return false;
     model.remove(id);
     records.delete(id);
-    if (r.layerWrap) r.layerWrap.remove();
-    if (r.inPlaceEl) r.inPlaceEl.remove();
+    if (r.layerWrap) {
+      if (r.layerWrap.parentNode) r.layerWrap.parentNode.removeChild(r.layerWrap);
+      else r.layerWrap.remove();
+    }
+    if (r.inPlaceEl && r.inPlaceEl.parentNode) {
+      // 仅移除 inPlace 元素（保持与旧版一致语义；调用方重绘型页面可用 untrack 避免误移）
+      r.inPlaceEl.remove();
+    }
+    cleanupEmptyHost();
     if (typeof r.onClose === 'function') { try { r.onClose(reason); } catch { /* 回调异常不阻断栈清理 */ } }
     relayout();
     return true;
@@ -72,11 +109,11 @@ export function createOverlayStack({ doc = globalThis.document, baseZ = 1060 } =
     if (model.has(opts.id)) close(opts.id, 'replace');
     const modal = opts.modal !== false;
     if (opts.inPlace) {
-      const rec = { modal: false, onClose: opts.onClose, layerWrap: null, inPlaceEl: opts.el };
+      const rec = { modal: opts.modal !== false, onClose: opts.onClose, layerWrap: null, inPlaceEl: opts.el };
       records.set(opts.id, rec);
-      model.push({ id: opts.id, modal: false });
+      model.push({ id: opts.id, modal: rec.modal });
       relayoutSkipDom();
-      return { close: (reason) => close(opts.id, reason), el: opts.el };
+      return { close: (reason) => close(opts.id, reason), untrack: () => untrack(opts.id), el: opts.el };
     }
     ensureHost();
     const layerWrap = doc.createElement('div');
@@ -94,25 +131,30 @@ export function createOverlayStack({ doc = globalThis.document, baseZ = 1060 } =
     records.set(opts.id, rec);
     model.push({ id: opts.id, modal });
     relayout();
-    return { close: (reason) => close(opts.id, reason), el: opts.el };
+    return { close: (reason) => close(opts.id, reason), untrack: () => untrack(opts.id), el: opts.el };
   }
 
-  function relayoutSkipDom() {
-    const list = model.list();
-    for (const fn of subs) { try { fn(list.map((x) => ({ id: x.id, modal: x.modal }))); } catch { /* 隔离 */ } }
-  }
+  let backBefore = null;
+  let handlersInstalled = false;
+  let disposeHandlers = null;
+
   function onKeyDown(e) {
     if (e.key !== 'Escape') return;
-    if (backBefore && backBefore('escape')) { e.preventDefault(); e.stopPropagation(); return; }
-    if (closeTop('escape')) { e.preventDefault(); e.stopPropagation(); }
+    if (backBefore && backBefore('escape')) { e.preventDefault(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); else e.stopPropagation(); return; }
+    if (closeTop('escape')) { e.preventDefault(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); else e.stopPropagation(); }
   }
 
-  let nativeBackHandle = null;
-  let backBefore = null;
   function installBackHandlers(opts = {}) {
-    if (opts && typeof opts.onBeforeClose === 'function') backBefore = opts.onBeforeClose;
-    if (!doc) return () => {};
+    if (opts && typeof opts.onBeforeClose !== 'undefined') backBefore = opts.onBeforeClose;
+    if (handlersInstalled) return disposeHandlers || (() => {});
+    handlersInstalled = true;
+    if (!doc || typeof doc.addEventListener !== 'function') {
+      disposeHandlers = () => { handlersInstalled = false; };
+      return disposeHandlers;
+    }
     doc.addEventListener('keydown', onKeyDown, true);
+
+    let nativeBackHandle = null;
     // Capacitor 原生壳：优先运行时桥（不静态 import @capacitor/*），未装插件时安静回退
     const capApp = globalThis.Capacitor && globalThis.Capacitor.Plugins && globalThis.Capacitor.Plugins.App;
     if (capApp && typeof capApp.addListener === 'function') {
@@ -123,21 +165,24 @@ export function createOverlayStack({ doc = globalThis.document, baseZ = 1060 } =
           if (globalThis.history && globalThis.history.length > 1) globalThis.history.back();
           else if (typeof capApp.minimizeApp === 'function') capApp.minimizeApp();
         });
-        if (h && typeof h.then === 'function') {
-          h.then((handle) => { nativeBackHandle = handle; }).catch(() => {});
-        } else nativeBackHandle = h;
+        if (h && typeof h.then === 'function') h.then((handle) => { nativeBackHandle = handle; }).catch(() => {});
+        else nativeBackHandle = h;
       } catch { /* 旧桥不支持则忽略 */ }
     }
-    return () => {
+    disposeHandlers = () => {
       doc.removeEventListener('keydown', onKeyDown, true);
       if (nativeBackHandle && typeof nativeBackHandle.remove === 'function') { try { nativeBackHandle.remove(); } catch { /* ignore */ } }
       nativeBackHandle = null;
+      handlersInstalled = false;
+      disposeHandlers = null;
     };
+    return disposeHandlers;
   }
 
   return {
     open,
     close,
+    untrack,
     closeTop,
     isOpen: (id) => model.has(id),
     count: () => model.list().length,
@@ -145,5 +190,7 @@ export function createOverlayStack({ doc = globalThis.document, baseZ = 1060 } =
     closeAll(reason = 'all') { for (const id of model.list().map((x) => x.id).reverse()) close(id, reason); },
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
     installBackHandlers,
+    setBeforeCloseHook: (fn) => { backBefore = typeof fn === 'function' ? fn : null; },
+    get hostElement() { return host; },
   };
 }

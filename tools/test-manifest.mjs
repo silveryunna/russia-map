@@ -30,6 +30,7 @@ export const MANIFEST = [
   { cmd: ["tools/test-place-ratings.mjs"] },
   { cmd: ["tools/test-place-directory.mjs"] },
   { cmd: ["tools/test-map-incremental.mjs"] },
+  { cmd: ["tools/test-back-stack.mjs"] },
   { cmd: ["tools/test-track-calendar.mjs"] },
   { cmd: ["tools/test-native-track-recorder.mjs"] },
   { cmd: ["tools/test-taxonomy-sync.mjs"] },

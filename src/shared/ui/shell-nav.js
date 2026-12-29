@@ -1,6 +1,6 @@
 // 方案 A 统一 5 槽 ShellNav：地图页为纯图标紧凑悬浮胶囊；非地图移动页为常规文字底栏。
 // 只做导航与展开工具栈触发，通过回调/location 跳转真实路由，不持有业务状态。
-import { createOverlayStack } from './overlay-stack.js';
+import { getAppOverlayStack, installAppBackHandlers } from './back-manager.js';
 import { openExpandDock } from './expand-dock.js';
 
 const TAB_ICONS = {
@@ -56,8 +56,8 @@ export function installCrossPageShellNav({ doc = document, win = window, isMembe
   if (doc.querySelector('.mc-shell-dock')) return null;
 
   const key = shellKeyForFile(file);
-  const stack = createOverlayStack();
-  const disposeBack = stack.installBackHandlers();
+  const stack = getAppOverlayStack(doc);
+  installAppBackHandlers({ doc }); // 幂等：同页只绑一次全局监听
   const nav = doc.createElement('nav');
   nav.className = 'mc-shell-dock';
   nav.setAttribute('aria-label', '移动端主导航');
@@ -99,5 +99,5 @@ export function installCrossPageShellNav({ doc = document, win = window, isMembe
   };
   win.addEventListener('resize', syncViewport);
   syncViewport();
-  return { el: nav, stack, destroy() { win.removeEventListener('resize', syncViewport); disposeBack(); stack.closeAll('destroy'); nav.remove(); doc.body.classList.remove('mc-has-bottom-nav'); } };
+  return { el: nav, stack, destroy() { win.removeEventListener('resize', syncViewport); stack.close('mc-fan', 'destroy'); nav.remove(); doc.body.classList.remove('mc-has-bottom-nav'); } };
 }
