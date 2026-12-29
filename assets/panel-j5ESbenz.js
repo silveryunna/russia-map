@@ -1,4 +1,4 @@
-import{C as e,S as t,T as n,a as r,b as i,f as a,h as o,l as s,m as c,n as l,r as u,v as d,x as f,y as p}from"./runtime-CmFHH-85.js";var m=0,h=e=>String(e??``).replace(/[&<>"']/g,e=>({"&":`&amp;`,"<":`&lt;`,">":`&gt;`,'"':`&quot;`,"'":`&#39;`})[e]),g={name:`分界洲岛 · 观测点`,type:`海岸景观`,highlight:`临海栈道尽头平台，日落前四十分钟光线最好`,tags:[`日落观景`,`礁石栈道`]};function _(_,{onClose:v=null,showClose:y=!1,doneLabel:b=`完成`}={}){if(!_)return{destroy(){}};let x=++m,S=l();_.innerHTML=`
+import{C as e,S as t,T as n,a as r,b as i,f as a,h as o,l as s,m as c,n as l,r as u,v as d,x as f,y as p}from"./runtime-DRu4oD4D.js";var m=0,h=e=>String(e??``).replace(/[&<>"']/g,e=>({"&":`&amp;`,"<":`&lt;`,">":`&gt;`,'"':`&quot;`,"'":`&#39;`})[e]),g={name:`分界洲岛 · 观测点`,type:`海岸景观`,highlight:`临海栈道尽头平台，日落前四十分钟光线最好`,tags:[`日落观景`,`礁石栈道`]};function _(_,{onClose:v=null,showClose:y=!1,doneLabel:b=`完成`}={}){if(!_)return{destroy(){}};let x=++m,S=l();_.innerHTML=`
     <div class="ef-tp" role="region" aria-label="外观与点位小卡设置">
       <div class="ef-tp-head">
         <div>
