@@ -15,7 +15,10 @@ import '../shared/leaflet-default-icon.js';
 import { apiFetch } from '../shared/http.js';
 import { installAppNav } from '../shared/app-nav.js';
 import { showUndoToast } from '../shared/undo-toast.js';
-import { xy } from './map/coords.js';
+import { getMapProjector } from '../domain/map/projector.js';
+import { diffById, makePinSignature } from '../domain/map/marker-diff.js';
+
+const mapProjector = getMapProjector();
 import { categoryIdForPoint, getCategoryNode } from '../domain/taxonomy/registry.js';
 import { resolveSubline, scoreFromRatings } from '../domain/map/callout.js';
 import { createSelectionStore } from '../domain/map/selection-store.js';
@@ -335,7 +338,7 @@ const state = {
   highlight: null,        // { type:'city'|'cluster', value, city? }
   routeId: null,
   sortBy: 'default',      // default | distance（定位后可用）
-  myLoc: null,            // 定位到的当前位置 L.LatLng（WGS 原始值，绘制时过 xy()）
+  myLoc: null,            // 定位到的当前位置 L.LatLng（WGS 原始值，绘制时过 mapProjector.toMap()）
   myAcc: null,            // 定位精度（米）
   checked: new Set(),     // 打卡 v2：id 集合（见下初始化）
 };
@@ -361,6 +364,11 @@ function rebuildLensPred() {
 const selectionStore = createSelectionStore(null);
 let visitRepo = null;
 const markerById = new Map();
+const markerRecords = new Map(); // P3.1 增量图针缓存：id -> { id, marker, group, sig, groupKey, lat, lon }
+let lastMarkerDatum = 'wgs84';
+let lastRouteLayerKey = null;
+let routePolyline = null;
+let lastMarkersMode = 'points';
 const groupByPoint = new Map();   // 点位 id → 所属板块聚合层（切换板块只显隐，不重建）
 const iconMakerById = new Map();  // 点位 id → (selected:boolean)=>L.Icon（点选原地换图标，不重建 marker）
 const regionGroups = new Map();   // 板块 id → markerClusterGroup（按板块懒创建）
@@ -368,16 +376,25 @@ let suppressFit = false;  // 手动飞向点位后，阻止本次重新 fitBound
 let lastFitKey = '';      // 上次 fitBounds 的视图钥匙
 
 // SelectionStore 订阅回调（由 main() 在页面挂载时注册，模块 import 时不订阅、不触 DOM）
+function pinSigFor(p) {
+  if (!p) return '';
+  const color = meta.cityColors[p.city] || CITY_FALLBACK;
+  const categoryId = taxRuntime ? taxRuntime.categoryIdOfPoint(p) : (p.categoryId || null);
+  return makePinSignature([categoryId, state.checked.has(p.id), state.selected === p.id, isHighlighted(p), pinCoatingMode, color]);
+}
+
 function onSelectionStoreChange(nextId) {
   const prev = state.selected;
   state.selected = nextId;
   if (prev && prev !== nextId) {
     const pm = markerById.get(prev), pfn = iconMakerById.get(prev);
     if (pm && pfn) pm.setIcon(pfn(false));
+    if (pointById) { const pr = markerRecords.get(prev); if (pr) pr.sig = pinSigFor(pointById.get(prev)); }
   }
   if (nextId) {
     const m = markerById.get(nextId), fn = iconMakerById.get(nextId);
     if (m && fn) m.setIcon(fn(true));
+    if (pointById) { const nr = markerRecords.get(nextId); if (nr) nr.sig = pinSigFor(pointById.get(nextId)); }
   }
   if (map) renderSidebar();
 }
@@ -400,7 +417,7 @@ function visiblePoints() {
 function fitLensBounds() {
   const pts = visiblePoints().filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
   if (!pts.length || !map) return;
-  map.flyToBounds(L.latLngBounds(pts.map((p) => xy(p.lat, p.lon))), { padding: [64, 64], maxZoom: 12, duration: 0.6 });
+  map.flyToBounds(L.latLngBounds(pts.map((p) => mapProjector.toMap(p.lat, p.lon))), { padding: [64, 64], maxZoom: 12, duration: 0.6 });
 }
 
 // 分类 + 受控 Facet 联合筛选：未选全部通过，各自多选并集、两类条件之间取交集
@@ -844,77 +861,175 @@ function selectMarkerOnMap(pid, m) {
 }
 
 function refreshMarkers() {
-  for (const g of regionGroups.values()) {
-    g.clearLayers();
-    if (map.hasLayer(g)) map.removeLayer(g);
-  }
-  routesGroup.clearLayers();
-  markerById.clear();
-  groupByPoint.clear();
-  iconMakerById.clear();
-  const bounds = [];
+  if (!map || !L) return;
+  const datum = mapProjector.getMapDatum();
+  const datumChanged = datum !== lastMarkerDatum;
+  lastMarkerDatum = datum;
+  const stats = { added: 0, removed: 0, moved: 0, iconSet: 0, datum, total: 0 };
   const route = state.tab === 'routes' ? currentRoute() : null;
 
+  // 1) 路线折线与路线模式标记：只在路线 id/步骤数/底图 datum 变化时重建路线层（选中态由 onSelectionStoreChange 原地换 icon）
+  const routeKey = route ? [route.id, routePoints(route).length, datum].join(':') : null;
+  if (routeKey !== lastRouteLayerKey) {
+    routesGroup.clearLayers();
+    lastRouteLayerKey = routeKey;
+  }
+
+  // 2) points/life 模式主图针：增量 diff（id diff + 轻量 sig），未变图针 0 新建、0 setIcon、0 DOM 重建
+  const pointMode = !route && (state.tab === 'points' || state.tab === 'life');
+  const nextItems = pointMode ? visiblePoints().map((p) => ({
+    id: p.id,
+    sig: pinSigFor(p),
+    groupKey: regionKeyOf(p),
+    p,
+    categoryId: taxRuntime ? taxRuntime.categoryIdOfPoint(p) : (p.categoryId || null),
+    color: meta.cityColors[p.city] || CITY_FALLBACK,
+    selected: state.selected === p.id,
+    highlighted: isHighlighted(p),
+  })) : [];
+
+  const diff = diffById(markerRecords, nextItems);
+
+  // 收集批量增删（markercluster 的 removeLayers/addLayers 只触发一次聚合重算，避免逐个进出导致的中间态 DOM 抖动）
+  const removeByGroup = new Map(); // group -> marker[]
+  const addByGroup = new Map(); // group -> marker[]
+  const pushToMapArr = (map, k, v) => { if (!map.has(k)) map.set(k, []); map.get(k).push(v); };
+
+  for (const prev of diff.removed) {
+    if (prev.group) pushToMapArr(removeByGroup, prev.group, prev.marker);
+    markerRecords.delete(prev.id);
+    markerById.delete(prev.id);
+    groupByPoint.delete(prev.id);
+    iconMakerById.delete(prev.id);
+    stats.removed += 1;
+  }
+
+  for (const item of diff.added) {
+    const p = item.p;
+    const makeIcon = (sel) => beaconDivIcon(beaconPinHtml(buildPinStyle({
+      categoryId: item.categoryId, visited: state.checked.has(p.id), selected: sel,
+      highlighted: item.highlighted, coatingMode: pinCoatingMode, cityColor: item.color,
+    })));
+    const m = L.marker(mapProjector.toMap(p.lat, p.lon), { icon: makeIcon(item.selected), autoPanOnFocus: false });
+    m.bindPopup(popupHtml(p), { closeButton: true, autoPan: false });
+    m.on('click', () => selectMarkerOnMap(p.id, m));
+    const g = markerGroupFor(item.groupKey);
+    pushToMapArr(addByGroup, g, m); // 先收集，稍后统一批量 addLayers 入簇
+    markerRecords.set(item.id, { id: item.id, marker: m, group: g, sig: item.sig, groupKey: item.groupKey, lat: p.lat, lon: p.lon });
+    markerById.set(p.id, m);
+    groupByPoint.set(p.id, g);
+    iconMakerById.set(p.id, makeIcon);
+    stats.added += 1;
+  }
+
+  for (const { next } of diff.moved) {
+    const prevRec = markerRecords.get(next.id);
+    if (!prevRec || !prevRec.marker) continue;
+    const nextG = markerGroupFor(next.groupKey);
+    if (prevRec.group !== nextG) {
+      if (prevRec.group) pushToMapArr(removeByGroup, prevRec.group, prevRec.marker);
+      pushToMapArr(addByGroup, nextG, prevRec.marker);
+      prevRec.group = nextG;
+    }
+    prevRec.groupKey = next.groupKey;
+    groupByPoint.set(next.id, nextG);
+    stats.moved += 1;
+  }
+
+  // 统一批量提交移除与新增（有批量 API 走批量，无批量 API 回退逐个）
+  for (const [g, markers] of removeByGroup) {
+    if (typeof g.removeLayers === 'function') g.removeLayers(markers);
+    else markers.forEach((m) => g.removeLayer(m));
+  }
+  for (const [g, markers] of addByGroup) {
+    if (typeof g.addLayers === 'function') g.addLayers(markers);
+    else markers.forEach((m) => g.addLayer(m));
+  }
+
+  // 原地更新图标：只 setIcon sig 变化的 marker（DOM 节点仍复用原对象）
+  for (const { next } of diff.updated) {
+    const p = next.p;
+    const prevRec = markerRecords.get(next.id);
+    if (prevRec && prevRec.marker) {
+      const makeIcon = (sel) => beaconDivIcon(beaconPinHtml(buildPinStyle({
+        categoryId: next.categoryId, visited: state.checked.has(p.id), selected: sel,
+        highlighted: next.highlighted, coatingMode: pinCoatingMode, cityColor: next.color,
+      })));
+      prevRec.marker.setIcon(makeIcon(next.selected));
+      prevRec.sig = next.sig;
+      iconMakerById.set(next.id, makeIcon);
+      stats.iconSet += 1;
+    }
+  }
+
+  // 底图 datum 翻转（WGS↔GCJ）：所有存活 marker 实例原位 setLatLng 重投影，不销毁任何 DOM/marker 对象
+  if (datumChanged) {
+    for (const rec of markerRecords.values()) {
+      if (rec && rec.marker) rec.marker.setLatLng(mapProjector.toMap(rec.lat, rec.lon));
+    }
+  }
+
+  // 3) 路线模式下的数字标记（路线模式点位数少，且路线层独立）
+  const bounds = [];
+  const curMarkersMode = route ? 'routes' : 'points';
+  if (curMarkersMode !== lastMarkersMode) { markerById.clear(); iconMakerById.clear(); lastMarkersMode = curMarkersMode; }
+  if (routePolyline) { routesGroup.removeLayer(routePolyline); routePolyline = null; }
   if (route) {
+    // 清空 points 模式在 markerById 的索引后写入路线标记索引（route marker 本身复用 routesGroup 内已有实例或新建）
+    const existingByPid = new Map();
+    for (const layer of routesGroup.getLayers()) {
+      if (layer && layer._placeId) existingByPid.set(layer._placeId, layer);
+    }
     const color = meta.cityColors[route.city] || CITY_FALLBACK;
     const pts = [];
     for (const { p, n } of routePoints(route)) {
       const makeIcon = (sel) => numberIcon(color, n, sel);
-      const m = L.marker(xy(p.lat, p.lon), { icon: makeIcon(state.selected === p.id), autoPanOnFocus: false });
-      m.bindPopup(popupHtml(p), { closeButton: true, autoPan: false });
+      let m = existingByPid.get(p.id);
+      if (!m) {
+        m = L.marker(mapProjector.toMap(p.lat, p.lon), { icon: makeIcon(state.selected === p.id), autoPanOnFocus: false });
+        m._placeId = p.id;
+        m.bindPopup(popupHtml(p), { closeButton: true, autoPan: false });
+        m.on('click', () => selectMarkerOnMap(p.id, m));
+        m.addTo(routesGroup);
+      }
       iconMakerById.set(p.id, makeIcon);
-      m.on('click', () => selectMarkerOnMap(p.id, m));
-      m.addTo(routesGroup);
       markerById.set(p.id, m);
-      pts.push(xy(p.lat, p.lon));
-      bounds.push(xy(p.lat, p.lon));
+      pts.push(mapProjector.toMap(p.lat, p.lon));
+      bounds.push(mapProjector.toMap(p.lat, p.lon));
     }
     if (!route.branch && pts.length > 1) {
-      L.polyline(pts, { color, weight: 3, opacity: 0.75, dashArray: '8 6' }).addTo(routesGroup);
+      routePolyline = L.polyline(pts, { color, weight: 3, opacity: 0.75, dashArray: '8 6' }).addTo(routesGroup);
     }
-  } else if (state.tab === 'points' || state.tab === 'life') {
-    for (const p of visiblePoints()) {
-      const color = meta.cityColors[p.city] || CITY_FALLBACK;
-      const makeIcon = (sel) => beaconDivIcon(beaconPinHtml(buildPinStyle({
-        categoryId: taxRuntime.categoryIdOfPoint(p), visited: state.checked.has(p.id), selected: sel,
-        highlighted: isHighlighted(p), coatingMode: pinCoatingMode, cityColor: color,
-      })));
-      const m = L.marker(xy(p.lat, p.lon), { icon: makeIcon(state.selected === p.id), autoPanOnFocus: false });
-      m.bindPopup(popupHtml(p), { closeButton: true, autoPan: false });
-      iconMakerById.set(p.id, makeIcon);
-      m.on('click', () => selectMarkerOnMap(p.id, m));
-      const g = markerGroupFor(regionKeyOf(p));
-      g.addLayer(m);
-      groupByPoint.set(p.id, g);
-      markerById.set(p.id, m);
-      // fitBounds 只按当前可见板块计算，避免切到单个板块后又被其他板块的点拉远
-      if (!state.region || regionOf(p, regionIndex) === state.region) bounds.push(xy(p.lat, p.lon));
+  } else {
+    for (const item of nextItems) {
+      if (!state.region || regionOf(item.p, regionIndex) === state.region) bounds.push(mapProjector.toMap(item.p.lat, item.p.lon));
     }
   }
 
   syncRegionVisibility();
-  // 选中点位的图层若仍在地图上且未由 click 直接打开，重开弹窗（必须在 syncRegionVisibility 之后判断）
+  // 选中点位的图层若仍在地图上且未由 BottomSheet 接管，重开弹窗（reopenSelectedPopup 内部已守卫详情开着时直接 return）
   if (state.selected && map.hasLayer(markerById.get(state.selected))) reopenSelectedPopup();
   // 视图钥匙变化时才 fitBounds（筛选/切换页签/选动线），点选/高亮/打卡不移动地图
   const key = state.tab + '|' + state.city + '|' + state.region + '|' + (route ? route.id : '');
   if (bounds.length && !suppressFit && key !== lastFitKey) {
-    // 关掉动画：首屏 fitBounds 与用户立刻点的板块 chip flyTo 会互相抢动画，首点视野被拉回全量范围
     map.fitBounds(L.latLngBounds(bounds).pad(0.15), { animate: false });
     lastFitKey = key;
   }
   suppressFit = false;
-  drawMyLoc(); // GCJ 补偿翻转后蓝点随点位一起重画
-  if (miniCards) miniCards.refresh(); // 只重排覆盖层小卡，不动 marker 与弹窗
-  if (mapMobileShell) mapMobileShell.refresh(); // 同步顶部 HUD 可见信标计数
+  stats.total = markerRecords.size;
+  window.__mapMarkerDebug__ = { last: stats, refresh: refreshMarkers }; // 增量行为断言钩子（供 C12 行为门读取）
+  drawMyLoc();
+  if (miniCards) miniCards.refresh();
+  if (mapMobileShell) mapMobileShell.refresh();
 }
 
-// 自绘「我的位置」：state.myLoc 存 WGS 原始值，绘制时过 xy() 做 GCJ 补偿
+// 自绘「我的位置」：state.myLoc 存 WGS 原始值，绘制时过 mapProjector.toMap() 做 GCJ 补偿
 // 切换底图/区域时随 refreshMarkers 重画，保证蓝点始终贴地
 function drawMyLoc() {
   (window.__myLocLayers__ || []).forEach((l) => map.removeLayer(l));
   window.__myLocLayers__ = [];
   if (!state.myLoc || !map) return;
-  const c = xy(state.myLoc.lat, state.myLoc.lng);
+  const c = mapProjector.toMap(state.myLoc.lat, state.myLoc.lng);
   const layers = [];
   if (state.myAcc) {
     layers.push(L.circle(c, {
@@ -935,7 +1050,7 @@ function flyToPoint(p) {
   closeSidebarMobile();
   refreshMarkers();
   renderSidebar();
-  map.flyTo(xy(p.lat, p.lon), 14, { duration: 0.8 });
+  map.flyTo(mapProjector.toMap(p.lat, p.lon), 14, { duration: 0.8 });
   setTimeout(() => {
     const m = markerById.get(p.id);
     if (!m) return;
@@ -1095,7 +1210,7 @@ async function initMap() {
           const q = ((e && e.query) || '').trim();
           return Promise.resolve(
             matchPoints(q).slice(0, 6).map(({ p }) => {
-              const [y, x] = xy(p.lat, p.lon);
+              const [y, x] = mapProjector.toMap(p.lat, p.lon);
               return { label: `${p.name}${p.name_en ? ` · ${p.name_en}` : ''}｜${p.cluster} · ${p.type}`, x, y };
             }),
           );
@@ -1144,13 +1259,13 @@ async function initMap() {
     }
   })();
 
-  // 定位成功：记住位置（WGS 原始值），自绘标记过 xy() 补偿，侧栏显示"距我 X"并可按距离排序
+  // 定位成功：记住位置（WGS 原始值），自绘标记过 mapProjector.toMap() 补偿，侧栏显示"距我 X"并可按距离排序
   map.on('locationfound', (e) => {
     const first = !state.myLoc;
     state.myLoc = e.latlng;
     state.myAcc = e.accuracy;
     drawMyLoc();
-    map.flyTo(xy(e.latlng.lat, e.latlng.lng), Math.max(map.getZoom(), 15), { duration: 0.8 });
+    map.flyTo(mapProjector.toMap(e.latlng.lat, e.latlng.lng), Math.max(map.getZoom(), 15), { duration: 0.8 });
     renderSidebar();
     mapToast(first ? '定位成功：清单已显示各点位距离，可按距离排序' : '已更新到我的位置');
   });

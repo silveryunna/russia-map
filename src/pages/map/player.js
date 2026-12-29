@@ -1,5 +1,5 @@
 // 动线播放：按落点顺序自动推进镜头 + 高亮当前点（拖动/缩放地图即停止）
-import { xy } from './coords.js';
+import { getMapProjector } from '../../domain/map/projector.js';
 
 window.__playTimer__ = null;
 window.__playEl__ = null;
@@ -46,7 +46,7 @@ export function playRoute() {
     }
     const p = pts[n++].p;
     state.selected = p.id;
-    map.flyTo(xy(p.lat, p.lon), 15, { duration: 1.2 });
+    map.flyTo(getMapProjector().toMap(p.lat, p.lon), 15, { duration: 1.2 });
     setTimeout(() => {
       if (!window.__playTimer__) return;
       const m = markerById.get(p.id);

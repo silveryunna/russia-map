@@ -547,6 +547,44 @@ try {
   } catch (flowErr) {
     ok('地图核心交互契约流程完整执行无中断', false, String((flowErr && flowErr.message) || flowErr));
   }
+  // ===== C12 · P3.1 增量图针：重复 refresh 0 新增 0 setIcon、DOM 节点实例保留不重建（在 publish 真实跑） =====
+  {
+    const ictx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const ip = await ictx.newPage();
+    const iErrs = [];
+    ip.on('pageerror', (e) => iErrs.push(String(e.message || e)));
+    try {
+      await ip.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+      await ip.waitForSelector('[data-testid="map-capsule-dock"]', { timeout: 45000 });
+      await waitUntil(() => ip.evaluate(() => !!(window.__mapMarkerDebug__ && window.__mapMarkerDebug__.last && window.__mapMarkerDebug__.last.total > 0)), 30000);
+      await ip.waitForTimeout(500);
+
+      const r = await ip.evaluate(async () => {
+        window.__mapMarkerDebug__.refresh();
+        await new Promise((res) => setTimeout(res, 300));
+        const domNode = [...document.querySelectorAll('.leaflet-marker-icon')].find((n) => !n.classList.contains('marker-cluster')) || document.querySelector('.leaflet-marker-icon');
+        window.__keepMarkerNode = domNode;
+
+        window.__mapMarkerDebug__.refresh();
+        const s1 = { ...window.__mapMarkerDebug__.last };
+        await new Promise((res) => setTimeout(res, 120));
+        window.__mapMarkerDebug__.refresh();
+        const s2 = { ...window.__mapMarkerDebug__.last };
+
+        return {
+          s1, s2,
+          domSame: !!(domNode && window.__keepMarkerNode.isConnected && document.contains(window.__keepMarkerNode)),
+        };
+      });
+      const zeroDelta = (s) => s.added === 0 && s.removed === 0 && s.moved === 0 && s.iconSet === 0;
+      ok('C12 增量图针：重复刷新 0 added/0 removed/0 moved/0 setIcon 且图针 DOM 节点实例不重建',
+        zeroDelta(r.s1) && zeroDelta(r.s2) && r.domSame && iErrs.length === 0,
+        `s1=${JSON.stringify(r.s1)} s2=${JSON.stringify(r.s2)} domSame=${r.domSame} errs=${iErrs.join('|')}`);
+    } catch (e) {
+      ok('C12 增量图针契约测试完整执行无中断', false, String((e && e.message) || e) + ' | ' + iErrs.join('|'));
+    }
+    await ictx.close();
+  }
 } finally {
   await browser.close();
   if (serverInfo.srv) serverInfo.srv.close();

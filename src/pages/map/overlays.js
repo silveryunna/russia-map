@@ -1,12 +1,14 @@
 // 数据驱动的覆盖层：data/overlays.json（水上巴士航线/动线/标注线等）
 // 取代旧版硬编码的 map-annotations.js（机场/酒店/地堡等点位已并入 points.json）
-import { xy } from './coords.js';
+import { getMapProjector } from '../../domain/map/projector.js';
+
+const toMap = (lat, lon) => getMapProjector().toMap(lat, lon); // overlays 数据声明 datum: 'wgs84'，统一经 Projector 投影到当前底图 datum
 
 export function drawOverlays(L, map) {
   window.__overlayLayers__ = window.__overlayLayers__ || [];
   (window.__overlaysData__ || []).forEach((n) => {
     const line = L.polyline(
-      n.pts.map((pt) => xy(pt[0], pt[1])),
+      n.pts.map((pt) => toMap(pt[0], pt[1])),
       {
         color: n.color,
         weight: n.weight || 4,
@@ -19,7 +21,7 @@ export function drawOverlays(L, map) {
       .bindPopup(n.popup, { autoPan: false });
     window.__overlayLayers__.push(line);
     (n.stops || []).forEach((s) => {
-      const m = L.circleMarker(xy(s.lat, s.lon), {
+      const m = L.circleMarker(toMap(s.lat, s.lon), {
         radius: 5,
         color: n.color,
         weight: 2,

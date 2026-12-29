@@ -1,11 +1,14 @@
 // 图层方案：非中国（OSM/Esri）与中国（天地图/高德/腾讯/OSM）双区域自动/手动切换
 // - 中国区域判定用国界多边形（china-boundary.json，point-in-polygon），兜底矩形 bbox
-// - 高德/腾讯为 GCJ 坐标系：激活时 window.__amapActive__=true，所有点位经 coords.xy() 偏移
+// - 高德/腾讯为 GCJ 坐标系：激活时由 Projector 维护 mapDatum='gcj02'，图层经 toMap() 统一 datum 投影
 // - 视野锚定：GCJ 补偿翻转时平移视野中心，地面原地不动、只换「皮肤」，消除跳变观感
 // - 图层选择与区域模式持久化到 localStorage（nm-layer-v1）
 // - 天地图走 /tdt/ 反向代理（key 在服务器侧，前端不持 key）
 // 附带：🔄 刷新控件（SW 有更新时亮红点）、🏙️ 城市快跳、中国以外区域灰化遮罩
-import { xy, wgs2gcj, gcj2wgs } from './coords.js';
+import { getMapProjector, projectBetween } from '../../domain/map/projector.js';
+
+const projector = getMapProjector();
+const toMap = (lat, lon) => projector.toMap(lat, lon);
 import { rebuildOverlays } from './overlays.js';
 
 let ctx = null; // { L, map, toast, refreshMarkers, meta, geoPoints }
@@ -42,11 +45,12 @@ function loadSel() {
 // GCJ 底图上数字坐标 N 处显示的是 gcj2wgs(N) 的地面。补偿翻转时平移视野中心，
 // 让地面原地不动、只换底图「皮肤」，消除切换时整图跳 ~500m 的观感
 function anchorView(toGcj) {
-  const wasGcj = !!window.__amapActive__;
-  window.__amapActive__ = toGcj;
-  if (wasGcj === toGcj) return;
+  const prevDatum = projector.getMapDatum();
+  const nextDatum = toGcj ? 'gcj02' : 'wgs84';
+  projector.setMapDatum(nextDatum);
+  if (prevDatum === nextDatum) return;
   const c = ctx.map.getCenter();
-  const [lat, lon] = toGcj ? wgs2gcj(c.lat, c.lng) : gcj2wgs(c.lat, c.lng);
+  const [lat, lon] = projectBetween(c.lat, c.lng, prevDatum, nextDatum);
   ctx.map.setView([lat, lon], ctx.map.getZoom(), { animate: false });
 }
 
@@ -205,7 +209,7 @@ function autoRegion() {
   if (!cnRegionEnabled) { if (activeReg !== 'world') setRegion('world'); return; }
   const c = ctx.map.getCenter();
   // GCJ 底图激活时视野数字在 GCJ 空间，先换回 WGS 再判定，避免国界附近误判
-  const [lat, lng] = window.__amapActive__ ? gcj2wgs(c.lat, c.lng) : [c.lat, c.lng];
+  const [lat, lng] = projector.fromMap(c.lat, c.lng, 'wgs84');
   const inCn = pointInChina(lat, lng);
   // 自动进入中国板块只用 WGS84 的天地图：不自动切 GCJ、不做坐标偏移
   setRegion(inCn ? 'cn' : 'world', inCn ? { base: CN_WGS_LAYER, gcj: false, silent: true } : { silent: true });
@@ -251,7 +255,7 @@ function renderMask() {
   let coords = isCn ? [world[0], ...rings] : rings;
   coords = coords.map((ring) =>
     ring.map((pt) => {
-      const [lat, lon] = xy(pt[1], pt[0]);
+      const [lat, lon] = toMap(pt[1], pt[0]);
       return [lon, lat];
     }));
   window.__maskLayer__ = L.geoJSON(
@@ -333,7 +337,7 @@ function addCityJumpControl() {
       item.className = 'cj-item';
       item.innerHTML = `<span class="cj-dot" style="background:${meta.cityColors[city] || '#546E7A'}"></span>${city}<span class="cj-count">${pts.length}</span>`;
       item.onclick = () => {
-        const ll = pts.map((p) => xy(p.lat, p.lon));
+        const ll = pts.map((p) => toMap(p.lat, p.lon));
         map.flyToBounds(L.latLngBounds(ll).pad(0.15));
         panel.classList.remove('open');
         const el = gc();
@@ -396,7 +400,7 @@ export function initLayers(deps) {
   cnRegionEnabled = !ctx.regionIndex || ctx.regionIndex.single || ctx.regionIndex.isEnabled('cn');
   const regionConf = cnRegionEnabled ? REGION_CONF : REGION_CONF.filter((r) => r.id !== 'cn');
   window.__regionConf__ = regionConf;
-  window.__amapActive__ = false;
+  projector.setMapDatum('wgs84');
   window.__cnSel__ = (saved.cn || '').trim() || CN_WGS_LAYER;
   window.__worldSelName__ = (saved.world || '').trim() || '当地原文 (OSM)';
   regionMode = saved.mode === 'world' || saved.mode === 'cn' ? saved.mode : 'auto';
