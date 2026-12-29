@@ -76,7 +76,7 @@
   --z-sheet: 1050;
   --z-dialog: 1000;
   --z-toast: 1100;
-  --native-status-top: 38px;
+  --native-status-top: 28px;
 
   /* 排版与动效 */
   --font-ui: system-ui, -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;

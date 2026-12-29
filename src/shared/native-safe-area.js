@@ -20,7 +20,7 @@ export function applyNativeSafeArea(doc = globalThis.document) {
       const h = Number(info && info.height);
       if (!Number.isFinite(h) || h <= 0) return;
       const rawCss = h > 96 ? h / (Number(globalThis.devicePixelRatio) || 2) : h;
-      const px = Math.min(72, Math.max(32, Math.round(rawCss) + 8));
+      const px = Math.min(48, Math.max(24, Math.round(rawCss)));
       html.style.setProperty('--native-status-top', `${px}px`);
     }).catch(() => {});
   }

@@ -130,9 +130,9 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* 原生壳沉浸式状态栏热区避让（is-native-shell 由 native-safe-area.js 挂载，全走令牌间距） */
-.is-native-shell body:not(:has(.map-layout)) { padding-top: var(--native-status-top); }
-.is-native-shell .map-wrap > .sidebar-pill { top: calc(var(--native-status-top) + var(--sp-2)); }
+.is-native-shell body:not(:has(.map-layout)) { padding-top: calc(var(--native-status-top) - var(--sp-2)); }
+.is-native-shell .map-wrap > .sidebar-pill { top: var(--native-status-top); }
 .is-native-shell .map-wrap .leaflet-top.leaflet-right { top: var(--native-status-top); }
-.is-native-shell #sidebar.closed ~ .map-wrap .leaflet-top.leaflet-left { top: calc(var(--native-status-top) + 56px); }
-.is-native-shell #sidebar:not(.closed) ~ .map-wrap .leaflet-top.leaflet-left { top: calc(var(--native-status-top) + 10px); }
-.is-native-shell #sidebar .sb-header { padding-top: calc(var(--native-status-top) + var(--sp-2)); }
+.is-native-shell #sidebar.closed ~ .map-wrap .leaflet-top.leaflet-left { top: calc(var(--native-status-top) + 48px); }
+.is-native-shell #sidebar:not(.closed) ~ .map-wrap .leaflet-top.leaflet-left { top: calc(var(--native-status-top) + 48px); }
+.is-native-shell #sidebar .sb-header { padding-top: calc(var(--native-status-top) + var(--sp-1)); }
