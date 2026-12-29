@@ -3,7 +3,7 @@
 // 点开面板：逐条 Retry / Discard、冲突「保留我的 / 保留服务端」、一键重试全部失败、立即同步。
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const ENTITY_LABELS = { trip: '行程', visit: '打卡', leg: '通行段', moment: '心得' };
+const ENTITY_LABELS = { trip: '行程', visit: '打卡', leg: '通行段', moment: '心得', place_rating: '私人米其林评分', prefs: '外观偏好', taxonomy_personal: '个人分类', track_meta: '轨迹信息' };
 
 function describeItem(i) {
   const kind = ENTITY_LABELS[i.entity] || i.entity || '记录';

@@ -36,6 +36,14 @@ let points = [];
 let meta = { cities: [], cityColors: {} };
 let visitRepo = null;
 let checked = {};
+let myRatings = new Map(); // placeId -> place_rating 本地记录（P2.1 起评分独立于 Visit 存储）
+
+async function reloadMyRatings() {
+  const store = visitRepo && visitRepo.store;
+  if (!store || typeof store.listPlaceRatings !== 'function') return;
+  const list = await store.listPlaceRatings();
+  myRatings = new Map((list || []).map((r) => [r.placeId || r.id, r]));
+}
 let collapsed = new Set();
 let query = '';
 let editing = params.get('place') || null;
@@ -89,12 +97,13 @@ function dashboardHTML() {
   </section>`;
 }
 
-function ratingEditorHtml(p, info) {
+function ratingEditorHtml(p, ratingRec) {
   const dims = michelinDimsForPoint(p);
-  const cur = info.rating && typeof info.rating === 'object' ? info.rating : {};
-  const numHint = typeof info.rating === 'number' ? `<div class="fr-note">已存总分：${info.rating}（可在下方改维度分）</div>` : '';
+  const cur = (ratingRec && ratingRec.dims) || {};
+  const numHint = ratingRec && ratingRec.overall != null ? `<div class="fr-note">已存综合分：${esc(ratingRec.overall)}（选择下方维度分保存后按维度计）</div>` : '';
+  const visHint = ratingRec ? `<div class="fr-note">当前评分可见性：${ratingRec.visibility === 'public' ? '公开（计入公开均分）' : ratingRec.visibility === 'team' ? '团队可见' : '仅自己可见'}</div>` : '';
   return `<div style="margin-top:6px">
-    <div class="fr-note">私人米其林评分（5 为最好，全部维度均可留空）：</div>
+    <div class="fr-note">我的私人米其林维度分（5 为最好，全部正向；默认仅自己可见，点「公开为心得」同步公开评分）：</div>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:4px">
       ${dims.map((d) => `<label style="display:flex;justify-content:space-between;align-items:center;gap:6px">${esc(d)}
         <select data-rdim="${esc(d)}" style="min-width:76px">
@@ -103,7 +112,7 @@ function ratingEditorHtml(p, info) {
         </select>
       </label>`).join('')}
     </div>
-    ${numHint}
+    ${numHint}${visHint}
   </div>`;
 }
 
@@ -151,13 +160,13 @@ function checklistHTML() {
           <label>日期 <input type="date" data-f="last" value="${esc(info.last || dateInZone())}"></label>
           <label>第几次 <input type="number" data-f="n" min="1" max="99" value="${info.n || 1}"></label>
           <label>一句话感想 <input type="text" data-f="note" maxlength="200" placeholder="如：傍晚人很少，出片率高" value="${esc(info.note || '')}"></label>
-          ${ratingEditorHtml(p, info)}
+          ${ratingEditorHtml(p, myRatings.get(p.id))}
           <div class="cl-editor-ops" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="pl-btn primary small" data-save="${esc(p.id)}">保存到打卡</button>
+            <button type="button" class="pl-btn primary small" data-save="${esc(p.id)}">保存到打卡与评分</button>
             <button type="button" class="pl-btn small" data-share-moment="${esc(p.id)}">公开为心得</button>
             <button type="button" class="pl-btn small" data-cancel>收起</button>
           </div>
-          <div class="fr-note">点「公开为心得」会把评分和感想发布到公开心得流（任何人可见），并计入地图弹窗「成员评分」。想只留自己看就只点「保存到打卡」。</div>
+          <div class="fr-note">评分独立保存在「我的私人米其林」（一人一点位一行，自动同步到账号）；「保存到打卡与评分」默认仅自己可见；点「公开为心得」会把感想文字发到公开心得流并把本次评分设为公开计入均分。</div>
         </div>`;
       }
     }
@@ -199,21 +208,33 @@ async function saveFootEditor(id, { share = false } = {}) {
     await visitRepo.toggle(id);
   }
   await visitRepo.update(id, {
-    last: get('last'), n: get('n'), note: get('note'), rating: hasRating ? rating : null,
+    last: get('last'), n: get('n'), note: get('note'),
   });
+  // 评分写入独立 placeRatings 表（成员库自动同事务入 Outbox 经统一引擎同步；游客仅存本机）
+  const store = visitRepo.store;
+  const prevR = typeof store.getPlaceRating === 'function' ? await store.getPlaceRating(id) : null;
+  if (hasRating) {
+    const visibility = share ? 'public' : (prevR?.visibility || 'private');
+    const sr = await store.savePlaceRating({ placeId: id, overall: null, dims: rating, visibility });
+    if (!sr.ok) throw new Error(sr.error || '评分保存失败');
+  } else if (prevR && Object.keys(prevR.dims || {}).length > 0) {
+    await store.deletePlaceRating(id); // 用户显式把所有维度改为未评 → 软删评分（防云端复活）
+  }
+  await reloadMyRatings();
   checked = visitRepo.getCheckins();
   const info = checked[id] || {};
 
   if (share) {
     const noteBody = (get('note').trim() || (hasRating ? `私人米其林评分：${Object.entries(rating).map(([k, v]) => `${k} ${v}`).join('、')}` : ''));
     if (!noteBody) { toast('请先填评分或一句感想，再公开为心得'); return info; }
-    // 未登录拦截
     const postsApi = createPostsApi();
     const onlineNow = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
     try {
       if (!onlineNow) throw Object.assign(new Error('offline'), { status: 0 });
-      await postsApi.createPost({ kind: 'moment', visibility: 'public', title: '', body: noteBody, pointId: id, rating: hasRating ? rating : null });
-      toast('已公开为心得！地图弹窗「成员评分」同步计入');
+      await postsApi.createPost({ kind: 'moment', visibility: 'public', title: '', body: noteBody, pointId: id });
+      // 触发一次统一同步把刚设为 public 的 place_rating 推上云，公开聚合立即生效
+      await getUserSyncEngine().then((b) => (b && b.engine ? b.engine.syncNow() : null)).catch(() => {});
+      toast('已公开为心得！评分已设为公开并计入点位评分');
     } catch (e) {
       if (e.status === 401 || e.status === 403) {
         toast('公开心得需要先登录，请先到「我的」或「笔记与心得」登录');
@@ -222,8 +243,8 @@ async function saveFootEditor(id, { share = false } = {}) {
       if (e.status === 0) {
         const eng = unwrapSyncEngine(await getUserSyncEngine().catch(() => null));
         if (eng && typeof eng.enqueueOfflineMoment === 'function') {
-          await eng.enqueueOfflineMoment({ kind: 'moment', visibility: 'public', title: '', body: noteBody, pointId: id, rating: hasRating ? rating : null });
-          toast('当前离线：公开心得已存入本机队列，联网后自动发布');
+          await eng.enqueueOfflineMoment({ kind: 'moment', visibility: 'public', title: '', body: noteBody, pointId: id });
+          toast('当前离线：评分与心得已存入本机队列，联网后自动同步发布');
         } else {
           toast('离线且未登录，请联网并登录后再公开');
         }
@@ -316,6 +337,14 @@ $app.addEventListener('change', async (e) => {
   checked = repo.getCheckins();
   points = visiblePoints(pts, regions || null);
   meta = mt;
+  await reloadMyRatings();
+  if (repo.store && typeof repo.store.subscribe === 'function') {
+    repo.store.subscribe((ch) => {
+      if (ch && (ch.area === 'placeRatings' || ch.area === 'sync-remote')) {
+        reloadMyRatings().then(() => { if (mainTab === 'footprint') renderFootprint(); }).catch(() => {});
+      }
+    });
+  }
   if (initialPlace) {
     const p0 = points.find((p) => p.id === initialPlace);
     if (p0) collapsed.delete(p0.city);

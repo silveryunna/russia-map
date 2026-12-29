@@ -92,12 +92,9 @@ for (const script of ['tools/build-points.mjs', 'tools/build-ratings.mjs']) {
   assert.deepStrictEqual(r1, r2, '两次合并必须完全相同');
   assert.deepStrictEqual(base, baseSnapshot, '不得 mutate base');
   const p1r = r1.items.p1.ratings;
-  assert.equal(p1r[0].src, '站长', '第一方私人米其林排最前（三级权重）');
-  assert.equal(p1r[1].src, '大众点评', '第三方里餐饮优先大众点评');
+  assert.equal(p1r[0].src, '大众点评', 'ratings.json 纯平台分：餐饮优先大众点评');
+  assert.ok(p1r.every((r) => r.src !== '站长' && !r.dims), 'michelin-manual 第一方评分绝不混入第三方平台分文件');
   assert.ok(p1r.some((r) => r.src === '携程' && r.score === 4.5), '保留携程分');
-  const st = p1r.find((r) => r.src === '站长');
-  assert.ok(st && st.overall === 5 && st.dims['口味'] === 5 && !('票价' in st.dims) && !('不存在维度' in st.dims));
-  assert.equal(st.checked, '2026-10-01', 'checked 由 visited 推导而非当天日期');
   assert.ok(r1.items.p1.ratings.find((r) => r.src === '小红书').note === '不错a');
   assert.ok(!r1.items.pEmpty, '空占位不建条目');
   // 再合并自身作为 base 不会重复或漂移（幂等）

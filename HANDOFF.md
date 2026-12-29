@@ -40,7 +40,7 @@
     - **nginx 必须包含 `/s/` 回退**：`location ^~ /s/ { try_files $uri /s.html; }`（配置于 `/www/server/panel/vhost/nginx/julyyunna.art.conf`，备份在 `/root/` 下 `niuma-ops-backup-nginx-*`）。行为门新增 C10 `/s/<token>` 深链测试（相对脚本/样式零 404、说明卡正常）。
 - **数据单源**：公共点位与公共分类改 `data/points.base.json` / `data/category-overrides.json` / `data/facts/*.json` 后 `npm run build:data`（用户已拍板 Git 单源，P2 将撤掉公共分类在线直写 DB 的双写）。
 - **服务端目录与持久数据（release 之外）**：
-  - DB `/srv/niuma/data/app.db`（迁移 `server/db/migrations/001`–`012` 启动自动执行；`012_backfill_sync_ops.sql` 补齐 P1.1 前只写 `change_seq`/业务表的存量 trip/visit/leg 到 `sync_ops` 并清理占位行误播种流水，幂等 `NOT EXISTS`）；
+  - DB `/srv/niuma/data/app.db`（迁移 `server/db/migrations/001`–`013` 启动自动执行；`012_backfill_sync_ops.sql` 补齐存量 trip/visit/leg 到 `sync_ops`；`013_place_ratings.sql` 建第一方评分表 `place_ratings` 并由 `server/db/place-ratings-migrate.js` 幂等迁移存量 `posts.rating_json`/`visits.data_json.rating` 与 `michelin-manual` 种子）；
   - 磁盘资产 `/srv/niuma/data/media-files/`、`track-files/`、密钥文件 `.immich-crypto-key`、`.media-sign-secret`、`immich-config.json`；
   - 环境变量 `/etc/niuma-api.env`（`root:niuma 640`）；
   - 服务器 Node `/opt/node22`、systemd 单元 `niuma-api.service`（`User=niuma`，`127.0.0.1:8787`）；nginx 配置 `/www/server/panel/vhost/nginx/julyyunna.art.conf`（root 指向 `/srv/niuma/current/public`，`/api/v1/` 反代 Node，`/tdt/` 天地图反代 Key 在服务端）。

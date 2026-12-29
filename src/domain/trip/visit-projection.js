@@ -17,12 +17,10 @@ export function projectVisits(visits) {
     const n = Math.max(...list.map((v) => (Number.isInteger(v.countIndex) && v.countIndex > 0 ? v.countIndex : 1)), list.length);
     const dated = [...list].reverse().find((v) => isDateString(v.date));
     const noted = [...list].reverse().find((v) => typeof v.note === 'string' && v.note);
-    const rated = [...list].reverse().find((v) => v.rating !== undefined && v.rating !== null);
     out[placeId] = {
       n,
       last: dated ? dated.date : '',
       note: noted ? noted.note : '',
-      ...(rated ? { rating: rated.rating } : {}),
     };
   }
   return out;

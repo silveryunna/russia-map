@@ -41,7 +41,8 @@ export const UserPatchBodySchema = z.object({
   disabled: z.boolean().optional(),
 });
 
-// 评分：单一总分 0–5 或维度分字典 { 口味: 4.5, 性价比: 4 }
+// 评分已独立为 place_rating 实体经 SyncCore 同步（P2.1 评分三分离）；Post/Visit 不再携带评分。
+// 保留 RatingSchema 仅供兼容解析旧备份/旧导出 JSON 使用，Post 与 PublicMoment 契约已不再引用它。
 export const RatingSchema = z.union([
   z.number().min(0).max(5),
   z.record(z.string().min(1).max(30), z.number().min(0).max(5)),
@@ -54,7 +55,6 @@ export const PostCreateBodySchema = z.object({
   title: z.string().max(120, '标题最长 120 字').optional().default(''),
   body: z.string().max(20000, '正文最长 20000 字'),
   pointId: z.string().trim().max(40).optional().default(''),
-  rating: RatingSchema.nullish(),
   tags: z.array(z.string().trim().min(1).max(20)).max(10).optional().default([]),
 }).superRefine((v, ctx) => {
   if (v.kind === 'moment' && (!v.body.trim() || v.body.length > 5000)) {
@@ -70,7 +70,6 @@ export const PostPatchBodySchema = z.object({
   title: z.string().max(120).optional(),
   body: z.string().max(20000).optional(),
   pointId: z.string().trim().max(40).optional(),
-  rating: RatingSchema.nullish(),
   tags: z.array(z.string().trim().min(1).max(20)).max(10).optional(),
 });
 
@@ -94,7 +93,6 @@ export const PublicMomentSchema = z.object({
   id: z.string(),
   author: z.string(),
   body: z.string(),
-  rating: z.union([z.number(), z.record(z.string(), z.number())]).nullable(),
   createdAt: z.string(),
 });
 

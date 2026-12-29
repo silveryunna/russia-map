@@ -5,6 +5,7 @@
 import { createMemoryDriver, openTripStore } from '../../client/storage/trip-store.js';
 import { openLocalDatabase } from '../../client/storage/local-db.js';
 import { createVisit, isDateString } from '../../domain/trip/schema.js';
+import { legacyRatingToPlaceFields } from '../../domain/place-rating.js';
 import { dateInZone } from '../../domain/local-date.js';
 import { projectVisits, hasCheckin, totalVisits } from '../../domain/trip/visit-projection.js';
 import { runLegacyImport } from '../../client/storage/legacy-import.js';
@@ -28,9 +29,6 @@ function buildVisits(placeId, info, existing, now, idFn) {
   for (let index = 1; index <= count; index += 1) {
     const prev = old.get(index);
     const isLast = index === count;
-    const rating = isLast
-      ? (info.rating !== undefined ? info.rating : prev?.rating)
-      : prev?.rating;
     visits.push(createVisit({
       id: prev?.id || `v_${placeId}_${index}`,
       placeId,
@@ -42,7 +40,6 @@ function buildVisits(placeId, info, existing, now, idFn) {
       countIndex: index,
       source: prev?.source || 'manual',
       ...(prev && prev.serverRevision !== undefined ? { serverRevision: prev.serverRevision } : {}),
-      ...(rating !== undefined && rating !== null ? { rating } : {}),
       createdAt: Number.isFinite(prev?.createdAt) ? prev.createdAt : now(),
     }, idFn, now()));
   }
@@ -75,7 +72,7 @@ export async function createVisitRepository({
       if (!change) return;
       if (change.area === 'sync-remote') { refresh(); return; }
       if (change.origin === store.clientId) return;
-      if (change.area === 'visits' || change.area === 'import' || change.area === 'migration') refresh();
+      if (change.area === 'visits' || change.area === 'placeRatings' || change.area === 'sync-remote' || change.area === 'import' || change.area === 'migration') refresh();
     });
   }
 
@@ -131,12 +128,22 @@ export async function createVisitRepository({
       n: info.n !== undefined ? info.n : current.n,
       last: info.last !== undefined ? info.last : current.last,
       note: info.note !== undefined ? info.note : current.note,
-      ...(info.rating !== undefined ? { rating: info.rating } : (current.rating !== undefined ? { rating: current.rating } : {})),
     };
     const existing = await store.listVisits({ placeId });
     const visits = buildVisits(placeId, next, existing, now, idFn);
     const result = await store.replaceVisitsForPlace(placeId, visits);
     if (!result.ok) throw new Error(result.errors?.[0]?.message || '打卡更新失败');
+    // P2.1 评分三分离：兼容调用方传入 info.rating 时自动分流到 placeRatings（绝不写入 Visit）
+    if (info.rating !== undefined && typeof store.savePlaceRating === 'function') {
+      if (info.rating === null) {
+        await store.deletePlaceRating(placeId);
+      } else {
+        const f = legacyRatingToPlaceFields(info.rating);
+        if (f.overall !== null || Object.keys(f.dims).length) {
+          await store.savePlaceRating({ placeId, overall: f.overall, dims: f.dims });
+        }
+      }
+    }
     return refresh();
   }
 

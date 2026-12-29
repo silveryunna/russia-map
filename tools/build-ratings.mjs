@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // 评分确定性合并（Phase 3，不联网、不读系统时钟，保证幂等）：
 //   data/ratings.base.json（携程问道等联网采集快照） + data/dianping-manual.json（人工点评/小红书）
-//   + data/michelin-manual.json（站长私人米其林） → data/ratings.json（生成产物，禁止手改）。
+//   → data/ratings.json（**纯第三方平台评分快照**，生成产物，禁止手改）。
+// P2.1 起 data/michelin-manual.json 不再混入平台分：它是站长私人米其林静态种子，由服务端幂等迁入站长本人 place_ratings。
 // 用法：
 //   node tools/build-ratings.mjs              生成 data/ratings.json
 //   node tools/build-ratings.mjs --check      只校验生成文件与源一致（质量门）
@@ -72,35 +73,10 @@ export function buildRatingsData({ base, dianpingManual = {}, michelinManual = {
     }
   }
 
-  // 站长第一方评分（私人米其林）；checked 固定由 visited/manual 推导，绝不用系统日期保证幂等
-  for (const [id, m] of Object.entries(michelinManual || {})) {
-    if (!m) continue;
-    if (!(Number.isInteger(m.overall) && m.overall >= 1 && m.overall <= 5)) {
-      warn(`michelin-manual: ${id} overall 缺失或非法（须整数 1-5），跳过`);
-      continue;
-    }
-    const p = pointsById.get(id);
-    if (!p) { warn(`michelin-manual: ${id} 不存在于 points，跳过`); continue; }
-    const allow = DIMS[ratingCategory(p)];
-    const dims = {};
-    for (const [d, v] of Object.entries(m.dims || {})) {
-      if (!allow.includes(d)) { warn(`michelin-manual: ${id} 维度「${d}」不属于该点位类型，跳过`); continue; }
-      if (!(Number.isInteger(v) && v >= 1 && v <= 5)) { warn(`michelin-manual: ${id} 维度「${d}」分值非法（须整数 1-5），跳过`); continue; }
-      dims[d] = v;
-    }
-    const visited = String(m.visited || '');
-    if (visited && !/^\d{4}-\d{2}$/.test(visited)) { warn(`michelin-manual: ${id} visited 格式须为 YYYY-MM，跳过`); continue; }
-    const entry = {
-      src: '站长', dims, overall: m.overall,
-      note: String(m.note || '').replace(/[<>]/g, '').slice(0, 80),
-      visited,
-      checked: m.checked || (visited ? `${visited}-01` : 'manual'),
-    };
-    const rec = state.items[id] || (state.items[id] = { ratings: [] });
-    rec.ratings ||= [];
-    rec.ratings = rec.ratings.filter((r) => r.src !== '站长');
-    rec.ratings.push(entry);
-    state.nodata = state.nodata.filter((x) => x !== id);
+  // P2.1 命名错位修复：michelin-manual（站长第一方私人米其林种子）绝不混入第三方平台分 ratings.json；
+  // 由 server/db/place-ratings-migrate.js 幂等导入站长本人 place_ratings。这里只防呆提示（参数保留兼容调用方签名）。
+  if (michelinManual && typeof michelinManual === 'object' && Object.keys(michelinManual).length) {
+    warn(`michelin-manual: 共 ${Object.keys(michelinManual).length} 条第一方评分种子不再写入平台分 ratings.json（已归位至服务端 place_ratings）`);
   }
 
   // 清理空壳条目并去重 nodata

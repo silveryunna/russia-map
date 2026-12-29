@@ -18,6 +18,8 @@ import { registerHealthRoutes } from './modules/health.js';
 import { registerAuthRoutes } from './modules/auth.js';
 import { registerUserRoutes } from './modules/users.js';
 import { registerPostRoutes } from './modules/posts.js';
+import { registerPlaceRatingRoutes } from './modules/place-ratings.js';
+import { migrateLegacyRatingsToPlaceRatings } from './db/place-ratings-migrate.js';
 import { registerAiRoutes } from './modules/ai.js';
 import { registerSyncRoutes } from './modules/sync.js';
 import { registerTaxonomyRoutes } from './modules/taxonomy.js';
@@ -133,6 +135,8 @@ export function createApp(opts = {}) {
 
   ensureBootstrapAdmin(db, config, (m) => app.log.info(m));
   ensureSeedData(db, tx);
+  // P2.1 评分三分离：存量 posts.rating_json / visits.data_json.rating 幂等迁入 place_ratings，michelin-manual 归位为站长本人评分种子
+  migrateLegacyRatingsToPlaceRatings({ db, tx });
   if (!config.tokenhubKey) app.log.info('[niuma] TOKENHUB_API_KEY 未配置，站内 AI 端点将以 503 关闭');
 
   installSecurity(app, { config });
@@ -169,6 +173,7 @@ export function createApp(opts = {}) {
   registerAuthRoutes(app, { db, config, auth, cookieSecure });
   registerUserRoutes(app, { db, auth, tx, blobStore });
   registerPostRoutes(app, { db });
+  registerPlaceRatingRoutes(app, { db });
   registerAiRoutes(app, { db, config, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
   const syncCore = createSyncCore({ db, tx }); // 全站唯一 SyncCore 实例（同步路由与旧 REST 兼容壳共用，同一 sync_ops 流水）
   registerSyncRoutes(app, { db, tx, syncCore });

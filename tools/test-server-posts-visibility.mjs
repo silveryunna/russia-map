@@ -112,10 +112,10 @@ try {
   assert.equal(pub1.headers['cache-control'], 'no-store');
   assert.deepEqual(pub1.json().moments.map((m) => m.id), [aPubMoment.id]); // 不含 aPrivMoment、不含 note、不含 p999、不含 admin private
   for (const m of pub1.json().moments) {
-    assert.deepEqual(Object.keys(m).sort(), ['author', 'body', 'createdAt', 'id', 'rating']);
+    assert.deepEqual(Object.keys(m).sort(), ['author', 'body', 'createdAt', 'id']);
   }
   assert.equal(pub1.json().moments[0].author, 'usera-昵称');
-  assert.deepEqual(pub1.json().moments[0].rating, { 口味: 4.5, 性价比: 4 });
+  assert.ok(!('rating' in pub1.json().moments[0]), '公开实况只含文字白名单字段，不再携带评分');
   const allPublicRaw = JSON.stringify((await call('GET', '/api/v1/public/moments')).json());
   assert.ok(!allPublicRaw.includes('秘密') && !allPublicRaw.includes('B的私密笔记正文'));
   assert.ok(!allPublicRaw.includes('ownerId') && !allPublicRaw.includes('visibility'));
@@ -143,20 +143,57 @@ try {
   assert.equal(ensureSeedData(app.niuma.db, app.niuma.tx), false, 'meta 标记已存在不再重复种');
   assert.equal((await call('GET', `/api/v1/posts/${WELCOME_POST_ID}`)).statusCode, 404, '删除种子后重启种子检查不复活');
 
-  // 9) 成员评分聚合 memberRating：只统计公开 moment，删除后实时重算
-  await post(tokB, { kind: 'moment', visibility: 'public', pointId: 'p_mich_x', body: '公开评分1', rating: 5 });
-  await post(tokB, { kind: 'moment', visibility: 'public', pointId: 'p_mich_x', body: '公开评分2', rating: { 口味: 4, 性价比: 2 } });
-  await post(tokB, { kind: 'moment', visibility: 'private', pointId: 'p_mich_x', body: '私人秘密评分1分', rating: 1 });
+  // 9) P2.1 评分三分离聚合：place_rating 一人一点位一行防刷票；private 绝不入公开聚合；评分软删后聚合实时减少；Post 不再背 rating
+  const pushRating = (token, placeId, data, op = 'upsert', baseRevision = 0, mutationId) => call('POST', '/api/v1/sync/v2/push', {
+    token,
+    body: { clientSchemaVersion: 1, mutations: [{ mutationId: mutationId || `pr_mut_${Math.random().toString(36).slice(2, 12)}`, entity: 'place_rating', id: placeId, op, baseRevision, ...(op === 'upsert' ? { data: { id: placeId, placeId, visibility: 'private', ...data } } : {}) }] },
+  });
+  // 旧式带 rating 的 post 创建仍 201，但 rating_json 强制为 NULL，帖子 DTO 不含 rating
+  const legacyPostWithR = await post(tokB, { kind: 'moment', visibility: 'public', pointId: 'p_legacy_post', body: '带旧 rating 字段的兼容请求', rating: 5 });
+  assert.equal(legacyPostWithR.rating, undefined, '帖子 DTO 不再输出 rating');
+  assert.equal(app.niuma.db.prepare('SELECT rating_json FROM posts WHERE id = ?').get(legacyPostWithR.id).rating_json, null);
+
+  const pr1 = await pushRating(tokB, 'p_mich_x', { overall: 4, dims: { 口味: 4, 性价比: 2 }, visibility: 'public' });
+  assert.equal(pr1.json().results[0].status, 'applied', JSON.stringify(pr1.json()));
+  // B 再发第二条公开文字心得，并修改自己该点位评分（改分为 5）——同一人同一点位永远一行，绝不刷票
+  await post(tokB, { kind: 'moment', visibility: 'public', pointId: 'p_mich_x', body: 'B的第二条公开心得' });
+  const pr2 = await pushRating(tokB, 'p_mich_x', { overall: 5, dims: { 口味: 4, 性价比: 4 }, visibility: 'public' }, 'upsert', pr1.json().results[0].revision);
+  assert.equal(pr2.json().results[0].status, 'applied', JSON.stringify(pr2.json()));
+  // A 推一条 private 评分（1 分）到同点位
+  await pushRating(tokA, 'p_mich_x', { overall: 1, dims: { 口味: 1 }, visibility: 'private' });
+  assert.equal(app.niuma.db.prepare("SELECT COUNT(*) AS c FROM place_ratings WHERE place_id = 'p_mich_x'").get().c, 2, '一人一行共两行（B 一行 public + A 一行 private）');
+
   const mr1 = await call('GET', '/api/v1/public/moments?pointId=p_mich_x');
-  assert.equal(mr1.json().moments.length, 2, '公开心得列表不含私密评分帖');
-  assert.equal(mr1.json().memberRating.count, 2, '成员评分只计公开 moment');
-  assert.equal(mr1.json().memberRating.overall, 4);
+  assert.equal(mr1.json().moments.length, 1, '公开心得列表只含该点 1 条公开文字 moment');
+  assert.equal(mr1.json().memberRating.count, 1, '公开聚合只计 1 人（防刷票且排除 private）');
+  assert.equal(mr1.json().memberRating.overall, 5);
   assert.equal(mr1.json().memberRating.dims['口味'], 4);
-  assert.ok(!JSON.stringify(mr1.json()).includes('私人秘密评分'));
-  const pubM = (await app.niuma.db.prepare("SELECT id FROM posts WHERE point_id='p_mich_x' AND visibility='public' LIMIT 1").get()).id;
-  await call('DELETE', `/api/v1/posts/${pubM}`, { token: tokB });
+
+  // 单点位聚合接口：游客只见 public；成员 B 见 teamSummary 与 mine；A 见自己 private mine 但聚合不受 A 的 private 污染
+  const anonAgg = (await call('GET', '/api/v1/places/p_mich_x/ratings')).json();
+  assert.equal(anonAgg.publicSummary.count, 1);
+  assert.equal(anonAgg.teamSummary, null, '游客不得返回 teamSummary');
+  assert.equal(anonAgg.mine, null);
+  assert.ok(anonAgg.friends.every((f) => f.visibility === 'public' && !('owner_id' in f && f.owner_id)), '游客明细不含 team/private 且无 owner_id');
+  assert.ok(!JSON.stringify(anonAgg).includes('owner_id'), '聚合响应任何位置不泄露 owner_id 字段名');
+
+  const aAgg = (await call('GET', '/api/v1/places/p_mich_x/ratings', { token: tokA })).json();
+  assert.equal(aAgg.mine.visibility, 'private');
+  assert.equal(aAgg.mine.overall, 1);
+  assert.equal(aAgg.publicSummary.count, 1, 'A 自己的 private 评分也不计入 public 聚合');
+  assert.equal(aAgg.teamSummary.count, 1, 'A 的 private 评分不进 teamSummary 聚合');
+
+  // 批量摘要接口
+  const batch = (await call('GET', '/api/v1/place-ratings/summary?placeIds=p_mich_x,p_none_0', { token: tokA })).json();
+  assert.equal(batch.items.p_mich_x.mine.overall, 1);
+  assert.equal(batch.items.p_mich_x.publicSummary.count, 1);
+  assert.equal(batch.items.p_none_0.publicSummary.count, 0);
+
+  // 软删评分墓碑后聚合实时减少（无需删除任何帖子！）
+  await pushRating(tokB, 'p_mich_x', null, 'delete', pr2.json().results[0].revision, 'pr_del_mich_x_1');
   const mr2 = await call('GET', '/api/v1/public/moments?pointId=p_mich_x');
-  assert.equal(mr2.json().memberRating.count, 1, '删除一条公开评分后聚合并发实时减少');
+  assert.equal(mr2.json().memberRating.count, 0, '评分软删后公开聚合实时归零（与帖子是否存在无关）');
+  assert.equal(mr2.json().moments.length, 1, '删除评分绝不影响公开心得文字帖');
 
   console.log('帖子可见性矩阵 / 公开实况白名单 / 种子幂等 / 成员评分聚合 / 级联删除测试通过');
 } finally {

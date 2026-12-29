@@ -6,9 +6,10 @@
 //  - P1.1 先注册 trip / visit / leg（Leg 补上 D1 通行先验跨设备同步），后续实体按同接口注册进同一注册表，严禁另开同步通道。
 
 import { validateTrip, validateVisit, validateTransitLeg, TRIP_VISIBILITIES } from '../../src/domain/trip/schema.js';
+import { placeRatingSyncData, validatePlaceRatingData } from '../../src/domain/place-rating.js';
 import { createPrefsAdapter, createTaxonomyPersonalAdapter, createTrackMetaAdapter } from './extra-adapters.js';
 
-/** SyncCore 默认完整实体注册表（P1.3 共 6 类：trip/visit/leg + prefs/taxonomy_personal/track_meta；唯一注册表入口） */
+/** SyncCore 默认完整实体注册表（共 7 类：trip/visit/leg + prefs/taxonomy_personal/track_meta + P2.1 place_rating；唯一注册表入口） */
 export function createDefaultSyncAdapters(db) {
   return [
     ...createBaseRevisionAdapters(),
@@ -123,6 +124,29 @@ export function createBaseRevisionAdapters() {
       },
       toDto(row) {
         return baseDto(row);
+      },
+    },
+    {
+      entityType: 'place_rating',
+      table: 'place_ratings',
+      maxBytes: 32_000,
+      columnNames: ['place_id', 'visibility', 'overall', 'dims_json', 'note'],
+      validate(data, id) {
+        const env = checkEnvelope(data, id, this.maxBytes);
+        if (env) return env;
+        return validatePlaceRatingData(data, id);
+      },
+      cleanData(data, { visibility }) {
+        return placeRatingSyncData({ ...data, ...(visibility ? { visibility } : {}) });
+      },
+      columnValues(clean) {
+        return [String(clean.placeId), clean.visibility, clean.overall, JSON.stringify(clean.dims || {}), clean.note || ''];
+      },
+      resolveContext() {
+        return {};
+      },
+      toDto(row) {
+        return { ...baseDto(row), visibility: row.visibility };
       },
     },
   ];

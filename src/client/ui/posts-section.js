@@ -8,6 +8,7 @@ import { renderMarkdown } from '../../domain/markdown.js';
 import { createPostsApi } from '../api/modules/posts.js';
 import { getUserSyncEngine } from '../storage/runtime-sync.js';
 import { unwrapSyncEngine } from './sync-engine-ref.js';
+import { openLocalDatabase } from '../storage/local-db.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -16,15 +17,6 @@ const fmtTime = (iso) => {
   if (Number.isNaN(d.getTime())) return '';
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-};
-
-const ratingText = (r) => {
-  if (typeof r === 'number') return `评分 ${r}`;
-  if (r && typeof r === 'object') {
-    const parts = Object.entries(r).map(([k, v]) => `${k} ${v}`);
-    if (parts.length) return `评分：${parts.join(' · ')}`;
-  }
-  return '';
 };
 
 export function createPostsSection(mountEl, { points = [], initialPointId = '', onToast, onAuthChange } = {}) {
@@ -153,7 +145,7 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
         <input id="ps-title" maxlength="120" placeholder="标题（笔记建议填，心得可留空）">
         <textarea id="ps-body" rows="4" placeholder="正文…（点位心得支持离线暂存，联网自动上传）"></textarea>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <input id="ps-rating" type="number" min="0" max="5" step="0.1" placeholder="评分 0–5（可选）" style="flex:1;min-width:120px">
+          <input id="ps-rating" type="number" min="1" max="5" step="0.5" placeholder="我的评分 1–5（可选，存私人米其林）" style="flex:1;min-width:120px">
           <input id="ps-tags" placeholder="标签逗号分隔（可选）" style="flex:2;min-width:160px">
         </div>
         <button class="pl-btn primary big" id="ps-pub">发布</button>
@@ -227,13 +219,21 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
 
       if (kind === 'moment' && !body) return toast('心得正文不能为空');
       if (kind === 'note' && !body && !title) return toast('请填写标题或正文');
-      if (rating !== null && (!Number.isFinite(rating) || rating < 0 || rating > 5)) return toast('评分需在 0–5 之间');
+      if (rating !== null && (!Number.isFinite(rating) || rating < 1 || rating > 5)) return toast('评分需在 1–5 之间（0.5 步进）');
+      if (rating !== null && !pt) return toast('填写评分时需先从下拉列表选择关联点位（评分独立存入私人米其林）');
       if (ptName && !pt) return toast('请从下拉列表中选择有效点位名（或留空不关联点位）');
       if (!onlineNow && kind === 'note') return toast('当前离线：长文笔记请联网后发布；点位心得可离线暂存自动同步');
 
-      const payload = { kind, visibility, title, body, pointId: pt ? pt.id : '', rating, tags };
+      const payload = { kind, visibility, title, body, pointId: pt ? pt.id : '', tags };
       btn.disabled = true;
       try {
+        // 评分与帖子解耦：先独立写入本地 placeRatings（成员自动同事务入 Outbox 走统一同步）
+        if (rating !== null && pt) {
+          const st = await openLocalDatabase();
+          const sr = await st.savePlaceRating({ placeId: pt.id, overall: rating, visibility });
+          if (!sr.ok) throw new Error(sr.error || '评分保存失败');
+          if (onlineNow) void getUserSyncEngine().then((b) => (b && b.engine ? b.engine.syncNow() : null)).catch(() => {});
+        }
         if (kind === 'moment' && !onlineNow) {
           const eng = unwrapSyncEngine(await getUserSyncEngine());
           if (!eng || typeof eng.enqueueOfflineMoment !== 'function') throw new Error('离线同步队列不可用');
@@ -286,9 +286,8 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
             <span class="fr-note">${visBadge} ${esc(p.author)} · ${fmtTime(p.createdAt)}</span>
           </div>
           <div style="margin-top:8px">${bodyHtml}</div>
-          ${(p.rating !== null && p.rating !== undefined) || (p.tags && p.tags.length) || pointName ? `
+          ${(p.tags && p.tags.length) || pointName ? `
             <div class="fr-note" style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-              ${p.rating !== null && p.rating !== undefined ? `<span>${esc(ratingText(p.rating))}</span>` : ''}
               ${(p.tags || []).map((t) => `<span>#${esc(t)}</span>`).join('')}
               ${pointName ? `<button class="pl-btn small" data-pt="${esc(p.pointId)}">${esc(pointName)}</button>` : ''}
             </div>` : ''}

@@ -159,7 +159,7 @@ export function createShareStore({ db, pointsMap = null }) {
     const payloadObj = {
       note: {
         title: row.title || '', body: row.body || '', pointId,
-        rating: parseJsonSafe(row.rating_json, null), tags: parseJsonSafe(row.tags_json, []), createdAt: row.created_at,
+        tags: parseJsonSafe(row.tags_json, []), createdAt: row.created_at,
       },
       place: pointId && places[pointId] ? places[pointId] : null,
     };

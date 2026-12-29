@@ -6,7 +6,7 @@
 // 写权限：创建需登录（不传 visibility 默认 private，公开须显式指定）；修改（PATCH）仅限作者本人；删除（DELETE）允许本人或 admin（admin 只有删除处置权、不读正文）。
 import { randomUUID } from 'node:crypto';
 import { PostCreateBodySchema, PostPatchBodySchema, PublicMomentSchema } from '../../src/domain/contracts/api.js';
-import { summarizeMemberRatings } from '../../src/domain/rating-summary.js';
+import { summarizePlaceRatings } from '../../src/domain/place-rating.js';
 import { requireUser } from '../plugins/auth.js';
 import { parseZod } from './auth.js';
 
@@ -29,7 +29,6 @@ function toDto(row, viewer) {
     title: row.title,
     body: row.body,
     pointId: row.point_id,
-    rating: parseJsonSafe(row.rating_json, null),
     tags: parseJsonSafe(row.tags_json, []),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -111,7 +110,7 @@ export function registerPostRoutes(app, { db }) {
       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id, req.user.id, body.kind, body.visibility, body.title.trim(), body.body.trim(),
-      body.pointId, body.rating === null || body.rating === undefined ? null : JSON.stringify(body.rating),
+      body.pointId, null, // P2.1 起 Post 不再写 rating_json（评分统一走 SyncCore place_rating）
       JSON.stringify(body.tags), now, now,
     );
     const row = db.prepare(`${SELECT_BASE} WHERE p.id = ?`).get(id);
@@ -133,7 +132,6 @@ export function registerPostRoutes(app, { db }) {
       title: body.title !== undefined ? body.title : existing.title,
       body: body.body !== undefined ? body.body : existing.body,
       pointId: body.pointId !== undefined ? body.pointId : existing.point_id,
-      rating: body.rating !== undefined ? body.rating : parseJsonSafe(existing.rating_json, null),
       tags: body.tags !== undefined ? body.tags : parseJsonSafe(existing.tags_json, []),
     };
     const check = PostCreateBodySchema.safeParse(merged);
@@ -143,10 +141,9 @@ export function registerPostRoutes(app, { db }) {
     const v = check.data;
     const now = new Date().toISOString();
     db.prepare(`
-      UPDATE posts SET visibility=?, title=?, body=?, point_id=?, rating_json=?, tags_json=?, updated_at=? WHERE id=? AND owner_id=?
+      UPDATE posts SET visibility=?, title=?, body=?, point_id=?, rating_json=NULL, tags_json=?, updated_at=? WHERE id=? AND owner_id=?
     `).run(
       v.visibility, v.title.trim(), v.body.trim(), v.pointId,
-      v.rating === null || v.rating === undefined ? null : JSON.stringify(v.rating),
       JSON.stringify(v.tags), now, existing.id, req.user.id,
     );
     const row = db.prepare(`${SELECT_BASE} WHERE p.id = ?`).get(existing.id);
@@ -171,7 +168,7 @@ export function registerPostRoutes(app, { db }) {
     let where = "WHERE p.kind = 'moment' AND p.visibility = 'public'";
     if (pointId) { where += ' AND p.point_id = ?'; params.push(pointId); }
     const rows = db.prepare(`
-      SELECT p.id, p.body, p.rating_json, p.created_at, u.display AS author_display, u.username AS author_username
+      SELECT p.id, p.body, p.created_at, u.display AS author_display, u.username AS author_username
       FROM posts p JOIN users u ON u.id = p.owner_id
       ${where}
       ORDER BY p.created_at DESC, p.id DESC
@@ -181,17 +178,19 @@ export function registerPostRoutes(app, { db }) {
       id: r.id,
       author: r.author_display || r.author_username,
       body: r.body,
-      rating: parseJsonSafe(r.rating_json, null),
       createdAt: r.created_at,
     }));
-    // 成员评分聚合：全量公开 moment 的评分（不受分页 limit 截断影响；仅统计 visibility='public'）
+    // 成员评分聚合（P2.1 起切源独立表 place_ratings）：只统计 visibility='public' 未删除行，一人一点位一行天然防刷票
     const ratingRows = db.prepare(`
-      SELECT p.rating_json FROM posts p
-      WHERE p.kind = 'moment' AND p.visibility = 'public' AND p.rating_json IS NOT NULL
-      ${pointId ? 'AND p.point_id = ?' : ''}
+      SELECT data_json, overall, dims_json FROM place_ratings
+      WHERE visibility = 'public' AND deleted_at IS NULL
+      ${pointId ? 'AND place_id = ?' : ''}
       LIMIT 10000
     `).all(...(pointId ? [pointId] : []));
-    const memberRating = summarizeMemberRatings(ratingRows.map((r) => parseJsonSafe(r.rating_json, null)));
+    const parsedRatings = ratingRows.map((r) => {
+      try { return JSON.parse(r.data_json || '{}'); } catch { return { overall: r.overall, dims: {} }; }
+    });
+    const memberRating = summarizePlaceRatings(parsedRatings);
     return { moments, memberRating };
   });
 }

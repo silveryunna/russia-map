@@ -209,7 +209,9 @@ try {
     assert.equal((await store2.listTrips()).length, 1, '设备 2 拉到设备 1 的行程');
     const p001Visits2 = await store2.listVisits({ placeId: 'p001' });
     assert(p001Visits2.some((v) => v.note === '离线写的短评感想'), '设备 2 拉到感想 note');
-    assert(p001Visits2.some((v) => v.rating && v.rating['出片'] === 5), '设备 2 拉到私人米其林维度评分');
+    assert(p001Visits2.every((v) => v.rating === undefined), 'P2.1 起 Visit 不再携带 rating 字段');
+    const pr2 = await store2.getPlaceRating('p001');
+    assert(pr2 && pr2.dims && pr2.dims['出片'] === 5, '设备 2 经统一 Outbox/SyncCore 拉到独立 place_rating 维度评分');
 
     // 设备 2 取消打卡 p002（软删）→ 设备 1 pull 收到墓碑但本地记录仍留档
     const vP2_2 = (await store2.listVisits({ placeId: 'p002' }))[0];

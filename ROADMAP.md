@@ -45,6 +45,7 @@
 - 可见性三态落地：`posts`/`contracts` 默认值由 `public` 改为 `private`；读权限按 `private` 仅本人、`team` 需登录成员、`public` 所有人；新增统一 `SharePack` 快照表与 `/s/:token` 只读页（内嵌最小点位几何与名称），迁移现有 `track_share_snapshots`（兼容旧 token 跳转），删除 `/trips/shared` 与有撞 id 缺陷的裸 `/trips/:id` 半链接口，仓库旧 `api/` PHP 目录正式删除。
 
 ### P2 · 评分三分离 + 三级权重翻页详情卡 + `PlaceDirectory` + 分类单源
+> 施工进度：**P2.1 评分三分离数据底座已完成上线**（`place_ratings` 表 + SyncCore `place_rating` 第 7 类实体 + 本地主库 DB v5 `placeRatings` 同事务 Outbox + Post/Visit 剥离 rating 与 013 迁移 + `michelin-manual` 归位 + 三级权重领域模型与只读聚合接口）；P2.2 翻页评分卡/BottomSheet 入 OverlayStack 与 P2.3 PlaceDirectory/分类单源随后施工。
 - 概念解耦：`Visit` 只管到访事实；新建 `place_ratings` 表（**`(owner_id, place_id)` 复合唯一主键**——一人一点位永远一行，天然防刷票、可改分、`visibility` 独立，走 `SyncCore`）；`Post` 只存心得文字不再背 `rating_json`（迁移现有 `Visit.rating` 与评分帖进 `place_ratings`，处理 `michelin-manual.json` 命名错位）。
 - 新建 `PlaceDirectory` 查询服务作为全站点位唯一查询入口（合并公共库、个人覆盖、个人分类三层纯函数；预留给未来私有自定义点统一 `get/query`）。公共分类改单源：移除在线公共写库 `public-publish` 或改为生成 Git 补丁提案，撤掉 `--from-url` 双向搬运。
 - UI 落地统一 `BottomSheet` + `PlaceCard`（含三级权重翻页评分：页 1 平台分+朋友去重均分、页 2 我的私人米其林维度卡可编辑），并按定稿 v2 0.2 把详情做成**无全屏黑遮罩的悬浮卡并注册进 `OverlayStack`**（修复安卓返回键退出地图而非关详情的线上行为）。

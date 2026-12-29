@@ -138,5 +138,9 @@ async function buildAndOpen({ userId, idb, now, idFn, skipLegacyTracksMigration 
       await store.migrateTracksIntoMain(legacyRows, { nowMs: (now || (() => Date.now()))() });
     }
   }
+  // P2.1 评分三分离：把旧存在 Visit 上的 rating 一次性迁入 placeRatings（含同事务 Outbox），并从 visits 剥离
+  if (typeof store.migrateVisitRatingsIntoPlaceRatings === 'function') {
+    await store.migrateVisitRatingsIntoPlaceRatings();
+  }
   return store;
 }
