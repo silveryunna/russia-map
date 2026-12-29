@@ -130,4 +130,6 @@ assert.ok(read('src/pages/map/layout-arbiter.js').includes('.mc-top-root'), 'Lay
 }
 console.log('✅ test-map-lens-overlay 选点打卡模式守护通过');
 
+const shellSrc = read('src/pages/map/lens/mobile-shell.js');
+assert.ok(shellSrc.includes("id: 'mc-gpx-actions'") && shellSrc.includes('data-gpx-native-recorder') && shellSrc.includes('data-gpx-file'), 'GPX 胶囊必须打开三选一面板并精准定位原生记录/导入锚点');
 console.log('✅ test-map-lens-overlay 全部通过');

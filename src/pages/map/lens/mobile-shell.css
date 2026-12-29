@@ -248,4 +248,11 @@ html.mc-mobile-on .sb-tags button { height: 24px; }
 @media (prefers-reduced-motion: reduce) {
   .mc-stack, .mc-cell { transition: none; }
   .mc-drum.morphing .mc-dm-win { animation: none; }
+  .mc-anchor-flash { animation: none; outline: 2px solid var(--ef-signal); }
+}
+
+.mc-anchor-flash { animation: mc-anchor-flash 1.2s var(--ease-1) both; }
+@keyframes mc-anchor-flash {
+  0%, 100% { box-shadow: none; }
+  25%, 65% { box-shadow: 0 0 0 3px var(--ef-signal); }
 }

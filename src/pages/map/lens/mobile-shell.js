@@ -299,14 +299,63 @@ export function mountMapMobileShell(opts) {
     });
   }
 
-  function openGpx() {
+  let focusTimer = null, focusDeadline = 0;
+  function focusToolboxAnchor(selector) {
+    if (focusTimer) win.clearInterval(focusTimer);
+    if (!selector) return;
+    focusDeadline = Date.now() + 6000;
+    focusTimer = win.setInterval(() => {
+      const target = doc.querySelector(selector);
+      if (target) {
+        win.clearInterval(focusTimer); focusTimer = null;
+        try { target.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch { target.scrollIntoView(); }
+        target.classList.add('mc-anchor-flash');
+        win.setTimeout(() => target.classList.remove('mc-anchor-flash'), 1300);
+      } else if (Date.now() > focusDeadline) {
+        win.clearInterval(focusTimer); focusTimer = null;
+      }
+    }, 120);
+  }
+  function openGpx({ focusSelector = null } = {}) {
+    closeLens('gpx-tool'); // 让出顶部视野给工具箱
     const b = doc.querySelector('[data-gpx-entry]');
     if (b && !b.textContent.startsWith('收起')) b.click();
-    else if (!b) opts.onToast && opts.onToast('GPX 工具尚未就绪，请稍后重试');
+    else if (!b) { opts.onToast && opts.onToast('GPX 工具尚未就绪，请稍后重试'); return; }
+    if (focusSelector) focusToolboxAnchor(focusSelector);
   }
   function openCalendar() {
+    closeLens('calendar-tool'); // 日历面板固定在 top:92px，收起波轮避免遮挡
     const b = doc.querySelector('[data-track-cal-entry]');
     if (b && !b.textContent.startsWith('收起')) b.click();
+  }
+
+  // GPX 三选一短动作面板（走 OverlayStack 模态壳，返回键/Esc 回到地图）
+  function openGpxActions() {
+    const box = doc.createElement('div');
+    box.className = 'mc-sheet-box';
+    box.setAttribute('data-testid', 'gpx-actions-sheet');
+    const isNative = !!(globalThis.Capacitor && typeof globalThis.Capacitor.isNativePlatform === 'function' && globalThis.Capacitor.isNativePlatform());
+    const recSub = isNative ? '前台服务持续采点 · 锁屏可用' : '需在 App 内使用 · 查看当前环境状态';
+    box.innerHTML = `
+      <div class="mc-sheet-band"><span>GPX 与跑步 · 选择入口</span><button type="button" data-g-close aria-label="关闭">×</button></div>
+      <div class="mc-sheet-body">
+        <div class="mc-tool-group" style="margin-bottom:0">
+          <button type="button" class="mc-tool-btn" data-gpx-act="import"><span>导入 / 导出 GPX</span><span>解析 · 清洗 · 隐私导出 ›</span></button>
+          <button type="button" class="mc-tool-btn" data-gpx-act="record"><span>原生跑步记录</span><span>${recSub} ›</span></button>
+          <button type="button" class="mc-tool-btn" data-gpx-act="calendar"><span>跑步日历</span><span>每日里程与轨迹回放 ›</span></button>
+        </div>
+      </div>`;
+    box.querySelector('[data-g-close]').onclick = () => stack.close('mc-gpx-actions', 'x');
+    box.querySelectorAll('[data-gpx-act]').forEach((btn) => {
+      btn.onclick = () => {
+        const act = btn.dataset.gpxAct;
+        stack.close('mc-gpx-actions', 'pick');
+        if (act === 'import') openGpx({ focusSelector: '[data-gpx-file]' });
+        else if (act === 'record') openGpx({ focusSelector: '[data-gpx-native-recorder]' });
+        else if (act === 'calendar') openCalendar();
+      };
+    });
+    stack.open({ id: 'mc-gpx-actions', modal: true, el: box });
   }
 
   // ===== 工具抽屉（聚合所有迁移入口） =====
@@ -367,6 +416,7 @@ export function mountMapMobileShell(opts) {
       if (fanHandle) fanHandle.close('latch');
       stack.close('mc-lens-more', 'latch');
       stack.close('mc-tools', 'latch');
+      stack.close('mc-gpx-actions', 'latch');
       stack.close('mc-catalog', 'latch');
     }
   }
@@ -423,7 +473,7 @@ export function mountMapMobileShell(opts) {
   function handleFanAction(id) {
     if (id === 'checkin') { if (opts.onArmCheckin) opts.onArmCheckin(); else if (opts.onToast) opts.onToast('点选地图图针即可打卡'); }
     else if (id === 'note') win.location.href = './notes.html';
-    else if (id === 'gpx') openGpx();
+    else if (id === 'gpx') openGpxActions();
     else if (id === 'photo') {
       if (isMember) win.location.href = './album.html';
       else opts.onToast && opts.onToast('相册上传仅对团队账号开放；游客可浏览，不开放匿名上传');
@@ -515,6 +565,7 @@ export function mountMapMobileShell(opts) {
   function teardown() {
     if (!active) return;
     if (fanHandle) fanHandle.close('teardown');
+    if (focusTimer) { win.clearInterval(focusTimer); focusTimer = null; }
     stack.closeAll('teardown');
     if (disposeBack) disposeBack();
     if (disposeMiniSub) disposeMiniSub();
