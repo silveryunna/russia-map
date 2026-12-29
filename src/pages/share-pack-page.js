@@ -3,8 +3,6 @@
 // 数据只来自公开快照接口 /api/v1/public/share-packs/:token（快照已内嵌行程白名单骨架与最小点位几何，不拉任何私有接口）。
 import '../shared/base.css';
 import 'leaflet/dist/leaflet.css';
-import { registerSW } from '../shared/sw-register.js';
-import { renderIcpFooter } from '../shared/icp-footer.js';
 import { renderMarkdown } from '../domain/markdown.js';
 import { createSharePackApi } from '../client/api/modules/share-packs.js';
 
@@ -35,7 +33,11 @@ function fmtDateTime(ms) {
 }
 
 export function mountSharePackPage({ root = document.getElementById('sp-app'), token = resolveShareToken(), api = createSharePackApi(), importLeaflet = () => import('leaflet') } = {}) {
-  if (!root) return { ready: Promise.resolve() };
+  if (!root) return { ready: Promise.resolve(), dispose() {} };
+  let disposed = false;
+  const liveMaps = [];
+  const prevDocTitle = document.title;
+  function docTitleRestore() { if (document.title !== prevDocTitle) document.title = prevDocTitle; }
 
   const renderErrorCard = (title, detail) => {
     root.innerHTML = '';
@@ -53,8 +55,9 @@ export function mountSharePackPage({ root = document.getElementById('sp-app'), t
     try {
       const mod = await importLeaflet();
       const L = mod && mod.default ? mod.default : mod;
-      if (!L || !L.map || !container.isConnected) return;
+      if (!L || !L.map || !container.isConnected || disposed) return;
       const map = L.map(container, { zoomControl: true, attributionControl: true }).setView([55.75, 37.61], 4);
+      liveMaps.push(map);
       L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap contributors',
@@ -196,16 +199,13 @@ export function mountSharePackPage({ root = document.getElementById('sp-app'), t
     }
   })();
 
-  return { ready };
-}
-
-registerSW();
-void renderIcpFooter();
-if (typeof document !== 'undefined') {
-  if (typeof window !== 'undefined') window.__sharePackReady = false;
-  const app = mountSharePackPage();
-  // 测试可经 window.__sharePackReady === true 等待首屏快照渲染落定（布尔值而非 Promise）
-  Promise.resolve(app.ready).finally(() => {
-    if (typeof window !== 'undefined') window.__sharePackReady = true;
-  });
+  return {
+    ready,
+    dispose() {
+      disposed = true;
+      for (const m of liveMaps.splice(0)) { try { m.remove(); } catch { /* ignore */ } }
+      root.innerHTML = '';
+      docTitleRestore();
+    },
+  };
 }

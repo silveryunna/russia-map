@@ -123,7 +123,10 @@ for (const htmlFile of readdirSync(resolve(root, 'src')).filter((f) => f.endsWit
   if (!m) { console.error(`❌ ${htmlFile} 无 module 入口`); process.exit(1); }
   const scriptMod = ('src/' + m[1]).replace(/\\/g, '/');
   const ownModules = [scriptMod];
-  if (htmlFile === 'map.html') ownModules.push('src/pages/map.js'); // map 业务模块归 map 页所有
+  if (scriptMod.startsWith('src/entries/')) {
+    const baseName = scriptMod.slice('src/entries/'.length);
+    ownModules.push('src/pages/' + baseName); // entries/<base>.js 挂载的 pages/<base>.js 归本页所有（通用规则）
+  }
   const entry = Object.entries(captured).find(([, out]) =>
     out.type === 'chunk' && out.isEntry && out.facadeModuleId && out.facadeModuleId.replace(/\\/g, '/').endsWith('/src/' + htmlFile));
   if (!entry) { console.error(`❌ 找不到 ${htmlFile} 的入口 chunk`); process.exit(1); }
