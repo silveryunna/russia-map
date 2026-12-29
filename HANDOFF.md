@@ -46,7 +46,7 @@
 - **健康检查**：`/srv/niuma/bin/health-check.sh`（母本 `tools/deploy/health-check.sh`，每 10 分钟 cron）：只查 `version.json` sha == git main + 本机/公网 `/api/v1/health`；异常写 `/srv/niuma/.health-alert` 与日志，**不再依赖 PHP**。
 - **每日备份**：`/srv/niuma/bin/backup-app-db.sh`（母本 `tools/deploy/backup-app-db.sh`，每天 03:53 cron）：产出 `/srv/niuma/backups/app-YYYYMMDD.db` 和 **`/srv/niuma/backups/full/niuma-full-YYYYMMDD.tar.gz`**（DB 快照 + `media-files/` + `track-files/` + 密钥文件），均留 14 天。服务器本地备份在 `/srv/niuma` 同盘（用户拍板异地拉取暂不做）。
 - **退役已清理**：服务器 cron 中 `/root/backup-friends-db.sh` 与 `/root/backup-site-data.sh` 两行已于 P0 移除（原 crontab 与旧脚本备份在 `/root/niuma-ops-backup-*` 目录）。
-- **站外告警主通道**：用户拍板用**腾讯云自带监控告警**（控制台给 `https://julyyunna.art/api/v1/health` 配 HTTP 可用性监控与微信/邮件通知模板，步骤见 `docs/RUNBOOK.md`）。仓库外 `monitor.yml` 仅作备用且受 GitHub 60 天不活动自动停用限制；`node tools/site-monitor.mjs` 可随时本地手动跑。
+- **站外告警主通道（腾讯云自带监控告警，2026-12-29 已代配）**：barad 采集器已用官方内网包修复并正常上报；资源告警 `policy-0rq3f4pf`（`牛马旅行-服务器资源告警`：CPU/内存/磁盘 >85% 连续 5 分钟、每小时最多 1 次）已启用，走「系统预设通知模板」（主账号「开发商」邮件+短信，触发与恢复均通知，长期免费）；云拨测任务 `task-5xifckb4`（`牛马旅行-API健康HTTPS监测`，3 个电信 IDC 节点上海/北京/广州，10 分钟）已运行并有成功拨测记录，可用性告警 `牛马旅行-网站可用性告警`（`policy-32jd6cw1`，筛选 `域名 = https://julyyunna.art/api/v1/health`，可用性 <50% 持续 1 点、每小时最多 1 次，系统预设通知模板）已创建并启用。**注意云拨测仅 15 天免费试用（约 2027-01-13 到期），到期/超额自动暂停、不自动扣费**；完整参数与处置见 `docs/RUNBOOK.md`「腾讯云自带监控告警」。Lighthouse 实例 `lhins-81y4je7a` 到期 `2027-01-29 17:38:50`，续费由站主自办。仓库外 `monitor.yml` 仅作备用且受 GitHub 60 天不活动自动停用限制；`node tools/site-monitor.mjs` 可随时本地手动跑。
 
 ## 6. 当前路线与未闭环欠账（速查，详见 `ROADMAP.md`）
 
