@@ -164,7 +164,8 @@ console.log(`   票价/预约已知 ${ticketKnown}/${scope.length}（${pct(ticke
     if (cnPts.some((pt) => !isPointVisible(pt, index))) err('仍有中国板块点位被可见性过滤隐藏');
 
     // 消费方贯通：候选点位必须走 shared/regions.js；既有行程条目保留并标注
-    const srcOf = (f) => readFileSync(resolve(dir, '..', 'src', f), 'utf8');
+    const { readMapSourceBundle } = await import('./map-source-bundle.mjs');
+    const srcOf = (f) => (f === 'pages/map.js' ? readMapSourceBundle() : readFileSync(resolve(dir, '..', 'src', f), 'utf8'));
     const planSrc = srcOf('pages/plan.js');
     if (!/cache\.visiblePts/.test(planSrc)) err('计划页选点/换点未使用可见点位（cache.visiblePts）');
     if (!/isPointVisible/.test(planSrc) || !/所在板块已隐藏/.test(planSrc)) err('计划页未标注隐藏板块的既有条目');

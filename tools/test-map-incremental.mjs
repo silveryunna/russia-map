@@ -69,8 +69,11 @@ import { wgs2gcj, gcj2wgs } from '../src/domain/geo/coords.js';
 // 3) 静态守卫：业务源码无 window.__amapActive__ 残留、业务图层/脚本不再 import 裸 xy()
 {
   const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+  const { readMapSourceBundle } = await import('./map-source-bundle.mjs');
+  const bundleCode = strip(readMapSourceBundle());
+  assert.ok(!bundleCode.includes('__amapActive__'), '地图拆分模块不得读写全局 window.__amapActive__');
+  assert.ok(!/\bxy\s*\(/.test(bundleCode), '地图拆分模块不得手调裸 xy()（应走 Projector）');
   const businessFiles = [
-    'src/pages/map.js',
     'src/pages/map/layers.js',
     'src/pages/map/overlays.js',
     'src/pages/map/player.js',

@@ -9,7 +9,8 @@ const fail = (m) => { console.error('❌ ' + m); bad++; };
 const ok = (m) => console.log('✅ ' + m);
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
-const mapJs = read('src/pages/map.js');
+import { readMapSourceBundle } from './map-source-bundle.mjs';
+const mapJs = readMapSourceBundle();
 // R0：图针绑定未来可迁入 src/map-core/ 增量图层模块，静态契约扫描合并读取候选实现文件，不再锁死单文件与 lambda 字面量
 const coreDir = new URL('../src/map-core/', import.meta.url);
 const coreSrc = existsSync(coreDir) ? readdirSync(coreDir).filter((f) => f.endsWith('.js')).map((f) => read('src/map-core/' + f)).join('\n') : '';
@@ -19,7 +20,7 @@ const listJs = read('src/pages/list.js');
 if (!/\.on\(['"]click['"],[\s\S]{0,160}selectMarkerOnMap\(p\.id,\s*m\)/.test(markerImplSrc)) fail('地图点位 click 未接入 selectMarkerOnMap（允许包装函数或迁入 map-core 模块，真实点击行为由 behavior-contract-test 守护）');
 else ok('地图点位 click 统一走 selectMarkerOnMap');
 
-const fnMatch = markerImplSrc.match(/(?:async )?function selectMarkerOnMap\([\s\S]*?\n\}/);
+const fnMatch = markerImplSrc.match(/(?:async )?function selectMarkerOnMap\([\s\S]*?\n[ \t]*\}/);
 if (!fnMatch) fail('缺少 selectMarkerOnMap 函数');
 else {
   const body = fnMatch[0];

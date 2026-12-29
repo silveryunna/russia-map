@@ -97,7 +97,8 @@ assert.equal(shellKeyForFile('/map.html'), 'map');
 for (const href of Object.values(SHELL_ROUTES)) assert.ok(!href.includes('friend') && !href.includes('admin'));
 
 // 8. 装配静态守护：旧 mobile-dock 删除、地图无旧 import、Lens 键零侵入 Prefs 云模型、禁压区更新
-const mapJs = read('src/pages/map.js');
+import { readMapSourceBundle } from './map-source-bundle.mjs';
+const mapJs = readMapSourceBundle();
 assert.ok(!mapJs.includes('mobile-dock'), 'map.js 不得再引用旧 mobile-dock');
 assert.ok(mapJs.includes('mountMapMobileShell'), 'map.js 必须装配新地图移动壳');
 assert.ok(!existsSync(new URL('../src/pages/map/mobile-dock.js', import.meta.url)), '旧 mobile-dock.js 已删除');
@@ -122,7 +123,7 @@ assert.ok(read('src/pages/map/layout-arbiter.js').includes('.mc-top-root'), 'Lay
   assert.equal(arm.isArmed(), true);
   assert.equal(arm.disarm('picked'), true);
   assert.deepEqual(ev, ['true:arm', 'false:picked']);
-  assert.ok(mapJs.includes('async function toggleVisitById(id)') && mapJs.includes('await visitRepo.toggle(id)'));
+  assert.ok(mapJs.includes('async function toggleVisitById(id)') && (mapJs.includes('await visitRepo.toggle(id)') || mapJs.includes('await ctx.visitRepo.toggle(id)')));
   assert.ok((mapJs.match(/visitRepo\.toggle\(/g) || []).length === 1, 'map.js 内 visitRepo.toggle 只能由统一函数调用一次');
   assert.ok(!/setItem\(['"]travel-checkin-v2/.test(mapJs), '禁止直写旧打卡键');
   const dp = read('src/pages/map/detail-presenter.js');
