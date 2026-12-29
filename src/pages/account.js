@@ -2,6 +2,7 @@ import { installAppNav } from '../shared/app-nav.js';
 import '../shared/base.css';
 import './friend.css';
 import './plan.css';
+import './account-dossier.css';
 // 我的与成员页（Phase 1 起直连 Node /api/v1）：
 // - 所有登录成员：我的资料（昵称）、修改密码、本机自定义 AI 设置（localStorage，服务端不落 Key）
 // - 管理员额外：成员开通、重置密码、停用/启用、角色调整、删除（不再含投稿审核/changeset/举报/配额台账）
@@ -13,6 +14,8 @@ import { createAIClient } from './plan/ai.js';
 import { isNativeApp, callNative } from '../shared/native-bridge.js';
 import { mountThemePanel } from '../shared/theme/panel.js';
 import { initTheme } from '../shared/theme/runtime.js';
+import { openVisitRepository } from './visits/repository.js';
+import { openLocalTrackStore } from '../client/storage/track-store.js';
 
 const $app = document.getElementById('account-app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -130,21 +133,39 @@ function renderAppearance() {
 function renderShell() {
   if (!me || ((tab === 'members' || tab === 'system') && me.role !== 'admin')) tab = 'mine';
   const tabs = [
-    ['mine', '👤 我的'],
+    ['mine', '我的档案'],
     ['appearance', '外观与小卡'],
-    ...(me.role === 'admin' ? [['members', `👥 成员管理`], ['system', '系统与备份']] : []),
+    ...(me.role === 'admin' ? [['members', '成员管理'], ['system', '系统与备份']] : []),
   ];
+  const name = me.display || me.username || '测绘员';
+  const initial = (Array.from(String(name))[0] || 'N').toUpperCase();
   $app.innerHTML = `
-    <div class="fr-top">
-      <span>你好，<b>${esc(me.display || me.username)}</b> <span class="fr-note">${me.role === 'admin' ? '（管理员）' : ''}</span></span>
-      <button class="pl-btn small" id="ac-out">退出登录</button>
-    </div>
+    <section class="ef-dossier" id="ac-dossier">
+      <span class="ef-ds-water" aria-hidden="true">FIELD</span>
+      <div class="ef-ds-top">
+        <a class="ef-ds-back" href="./index.html" aria-label="返回首页">←</a>
+        <div class="ef-ds-top-right"><span class="ef-ds-sync">云端档案 // SYNC</span><button type="button" class="ef-ds-out" id="ac-out">退出登录</button></div>
+      </div>
+      <div class="ef-ds-idrow">
+        <div class="ef-ds-avatar"><span>${esc(initial)}</span><i aria-hidden="true"></i></div>
+        <div class="ef-ds-idmeta">
+          <div class="ef-ds-name">${esc(name)}<span class="ef-ds-role">${me.role === 'admin' ? '管理员' : '成员'}</span></div>
+          <div class="ef-ds-idline">ID // ${esc(me.username)} · 成员内容已上云同步</div>
+        </div>
+      </div>
+      <div class="ef-ds-stats">
+        <div><b data-ds-stat="checkins">—</b><span>收录打卡</span></div>
+        <div><b data-ds-stat="points">—</b><span>信标库点位</span></div>
+        <div><b data-ds-stat="tracks">—</b><span>本机轨迹</span></div>
+      </div>
+    </section>
     ${banner ? `<div class="card" style="margin-bottom:10px"><div class="fr-note" style="margin-top:0">${banner}</div></div>` : ''}
     <div class="fr-tabs">
       ${tabs.map(([k, n]) => `<button class="fr-tab ${tab === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}
     </div>
     <div id="ac-body"></div>`;
   document.getElementById('ac-out').onclick = doLogout;
+  loadDossierStats(me);
   $app.querySelectorAll('[data-tab]').forEach((b) => {
     b.onclick = () => { tab = b.dataset.tab; renderShell(); };
   });
@@ -152,6 +173,25 @@ function renderShell() {
   else if (tab === 'appearance') renderAppearance();
   else if (tab === 'system') renderSystem();
   else loadAndRenderMembers();
+}
+
+async function loadDossierStats(me) {
+  const el = (k) => document.querySelector(`[data-ds-stat="${k}"]`);
+  const put = (k, v) => { const n = el(k); if (n && v != null) n.textContent = String(v); };
+  try {
+    const repo = await openVisitRepository();
+    const ck = await repo.getCheckins();
+    put('checkins', Object.keys(ck || {}).length);
+  } catch { put('checkins', 0); }
+  try {
+    const pts = await fetch('./data/points.json').then((r) => r.json());
+    put('points', Array.isArray(pts) ? pts.length : 0);
+  } catch { put('points', null); }
+  try {
+    const st = await openLocalTrackStore({ userId: me && me.id ? me.id : null });
+    const list = await st.listSessions();
+    put('tracks', Array.isArray(list) ? list.length : 0);
+  } catch { put('tracks', 0); }
 }
 
 function renderMine() {

@@ -2,8 +2,10 @@
 // 新版本 SW 激活后：提示「有新版本，刷新生效」（统一顶部横幅），并保留 __swUpdatePending__ / sw-update 事件供地图页红点复用。
 // 注意：只提示不自动刷新——正在编辑的行程/今日执行不能被 reload 打断。
 import { showTopBanner } from './top-banner.js';
+import { applyNativeSafeArea } from './native-safe-area.js';
 
 export function registerSW() {
+  applyNativeSafeArea(); // 原生壳顶部状态栏避让标记（须在下方提前 return 前执行）
   if (!('serviceWorker' in navigator)) return;
   if (import.meta.env.DEV) return; // 开发环境不注册，避免干扰调试
 

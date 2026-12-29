@@ -34,6 +34,7 @@ import { installGpxToolboxEntry } from './map/track/entry-control.js';
 import { installTrackCalendarEntry } from './map/track/calendar-entry.js';
 import { ratingTabs, ratingBadges, validRatings } from './map/ratings.js';
 import { installMiniCards } from './map/mini-cards.js';
+import { cardFeedHtml } from './map/index-card-view.js';
 import { initTheme, loadTheme } from '../shared/theme/runtime.js';
 import { navLinks, navHref } from './map/nav.js';
 import { drawOverlays, rebuildOverlays } from './map/overlays.js';
@@ -496,6 +497,9 @@ function pointRowHtml(p, loc, withBadges = false) {
     </div>`;
 }
 
+let sbViewMode = 'tree';
+try { sbViewMode = localStorage.getItem('map.sb.view.v1') === 'cards' ? 'cards' : 'tree'; } catch { /* 隐私模式默认树表 */ }
+
 function pointsTabHtml() {
   let html = '';
 
@@ -503,12 +507,28 @@ function pointsTabHtml() {
   html += `<div class="sb-tags${state.tagsExpanded ? ' expanded' : ''}">${filterChipsHtml({ catFilter: state.catFilter, facetFilter: state.facetFilter, expanded: state.tagsExpanded, places: geoPoints(), getCategoryId: taxRuntime ? (p) => taxRuntime.categoryIdOfPoint(p) : null })}</div>${
     `<button class="tags-toggle" data-tags-toggle title="展开/收起分类与标签筛选">${state.tagsExpanded ? '▴ 收起筛选' : '▾ 展开分类与标签筛选'}</button>`}`;
 
-  // 搜索行 + 排序切换（定位成功后出现"按距离"）
+  // 搜索行 + 树表/卡片视图切换 + 排序切换
   html += `
     <div class="sb-tools">
       <input class="sb-search" type="text" placeholder="搜索打卡点 / 类别 / 区域..." value="${esc(state.query)}">
+      <span class="sb-view-sw"><button type="button" class="${sbViewMode === 'tree' ? 'active' : ''}" data-sb-view="tree">树表</button><button type="button" class="${sbViewMode === 'cards' ? 'active' : ''}" data-sb-view="cards">卡片</button></span>
       ${state.myLoc ? `<button class="sb-sort${state.sortBy === 'distance' ? ' active' : ''}" data-sort title="按离我距离排序">⇅ 距离</button>` : ''}
     </div>`;
+
+  if (sbViewMode === 'cards') {
+    const q = state.query.trim().toLowerCase();
+    const list = geoPoints().filter(matchTags)
+      .filter(p => state.city === '全部' || p.city === state.city)
+      .filter(p => !q || matchIds(q).has(p.id));
+    return html + cardFeedHtml(list, state.selected, {
+      badgeFor: (p) => categoryBadgeForPoint(p, 26, taxRuntime ? taxRuntime.categoryIdOfPoint(p) : null),
+      sublineFor: (p) => {
+        const entry = (window.__ratings__ && window.__ratings__.items) ? window.__ratings__.items[p.id] : null;
+        const cat = getCategoryNode(categoryIdForPoint(p));
+        return resolveSubline(p, loadTheme().sublineMode, { rating: scoreFromRatings(entry), distanceMeters: myDist(p), categoryLabel: cat ? cat.label : p.type });
+      },
+    });
+  }
 
   // 按距离排序：扁平列表，不再按城市/点位群分组
   if (state.sortBy === 'distance' && state.myLoc) {
@@ -1186,6 +1206,27 @@ function bindEvents() {
   });
 
   body.addEventListener('click', (e) => {
+    const viewBtn = e.target.closest('[data-sb-view]');
+    if (viewBtn) {
+      sbViewMode = viewBtn.dataset.sbView === 'cards' ? 'cards' : 'tree';
+      try { localStorage.setItem('map.sb.view.v1', sbViewMode); } catch { /* 忽略 */ }
+      renderSidebar();
+      return;
+    }
+    const icBtn = e.target.closest('[data-ic-act]');
+    if (icBtn) {
+      const pid = icBtn.dataset.pid;
+      const p = pointById.get(pid);
+      if (p) {
+        if (icBtn.dataset.icAct === 'locate') flyToPoint(p);
+        else {
+          selectMarkerOnMap(p.id, markerById.get(pid));
+          closeSidebarMobile();
+          if (detailPresenter) detailPresenter.open(p);
+        }
+      }
+      return;
+    }
     // 动线播放
     if (e.target.closest('[data-play]')) {
       e.stopPropagation();
