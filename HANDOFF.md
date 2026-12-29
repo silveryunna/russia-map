@@ -6,6 +6,8 @@
 
 ## 1. 一句话现状与关键坐标
 
+- **P0 已于 2026-12-29 上线并实测验收**（首版部署 sha `da8fe84d54352bd129b216657edcfd047d552b12`；此后如仅有文档提交，线上 sha 以实时 `/version.json` 为准，均经钩子自检健康）。线上验收结果：8 个页面独立全新上下文冷加载 `errors=0`（含 `unhandledrejection`），桌面/手机同上下文连续跳页 `errors=0`（SW 开启状态），线上 `plan`/`notes` 入口 bundle 零引用 map 入口 chunk；服务器 `post-receive` 自更新后 `bash -n` 通过且不再含 `api/index.php` 检查，crontab 两条退役备份已清零，完整备份包解压后 `PRAGMA integrity_check` 为 `ok`。
+
 - **项目**：20 人以内小团体私域互动旅行平台（Leaflet PWA + Node 22/Fastify/`node:sqlite` 后端 `/api/v1` + Capacitor 7 安卓远程加载壳）。代码 MIT；数据 CC BY-NC-SA；禁抄 AGPL/PolyForm NC 代码。
 - **唯一开发仓库**：`D:\KIMI\MAP\russia-map-work`（分支 `main`）。
 - **远端与发布**：`origin` = VPS bare 仓 `ssh://root@124.221.104.242/srv/niuma/git/russia-map.git`（SSH 直推免代理，走 `core.sshCommand` 的 `C:/Users/yd1660/.ssh/julyyunna_ed25519`；手动 ssh 用别名 `russia-vps`）。`github` 仅镜像（长期未推，GitHub Actions 因此**不会运行**，不要指望它拦问题）。
