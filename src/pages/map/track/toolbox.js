@@ -8,11 +8,10 @@ import { sanitizePrivacyZones, sessionWithPrivacyView } from '../../../domain/tr
 import { dailyActivitySummary, computeStreak, dayKeyFromMs } from '../../../domain/track/daily.js';
 import { openLocalTrackStore, computeTrackFingerprint, privacyZonesStorageKey } from '../../../client/storage/track-store.js';
 import { readUser } from '../../../shared/auth-session.js';
-import { createTrackApi } from '../../../client/api/modules/tracks.js';
 import { createTrackShareApi } from '../../../client/api/modules/track-shares.js';
 import { buildShareDraft } from '../../../domain/track/share-payload.js';
 import { detectTrackRecorderEnv, getNativeRecorderStatus, startTrackRecording, stopTrackRecording, cancelTrackRecording } from '../../../shared/native-track-recorder.js';
-import { createMemberTrackSync } from '../../../client/storage/track-sync-coordinator.js';
+import { getTrackSyncFacade } from '../../../client/storage/runtime-sync.js';
 import { download } from '../../../shared/download.js';
 import { createTrackLayerPlugin } from './track-layer.js';
 import { mountReplayBar } from './replay-bar.js';
@@ -326,7 +325,7 @@ export function mountGpxToolboxPanel({ map, LRef, host, onClose }) {
     const box = el('div', 'display:flex;flex-direction:column;gap:4px;border-top:1px dashed var(--border);padding-top:4px;');
     box.setAttribute('data-gpx-share-box', s.id);
     for (const item of list.slice(0, 3)) {
-      const url = fullShareUrl('/map.html?trackShare=' + encodeURIComponent(item.token));
+      const url = fullShareUrl('/s/' + encodeURIComponent(item.token));
       const inp = el('input', 'width:100%;box-sizing:border-box;font-size:11px;padding:3px;border:1px solid var(--border);border-radius:4px;background:var(--surface-sunken);color:var(--text-2);');
       inp.type = 'text'; inp.readOnly = true; inp.value = url;
       inp.setAttribute('data-gpx-share-url', item.token);
@@ -555,7 +554,7 @@ export function mountGpxToolboxPanel({ map, LRef, host, onClose }) {
   openLocalTrackStore({ userId }).then(async (s) => {
     if (disposed) return;
     store = s;
-    if (isMember) sync = createMemberTrackSync({ userId, localStore: store, api: createTrackApi() });
+    if (isMember) sync = await getTrackSyncFacade();
     if (isMember && shareApi) {
       shareApi.listShares().then((r) => {
         if (disposed) return;

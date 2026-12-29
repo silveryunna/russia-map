@@ -15,8 +15,13 @@ import {
   detectTrackRecorderEnv, startTrackRecording, stopTrackRecording, cancelTrackRecording, getNativeRecorderStatus,
 } from '../src/shared/native-track-recorder.js';
 import { openLocalTrackStore, computeTrackFingerprint } from '../src/client/storage/track-store.js';
-import { createMemberTrackSync } from '../src/client/storage/track-sync-coordinator.js';
+import { openTripStore, createMemoryDriver } from '../src/client/storage/trip-store.js';
 import { createTrackApi } from '../src/client/api/modules/tracks.js';
+import { createSyncApi } from '../src/client/api/modules/sync.js';
+import { createSyncEngine } from '../src/client/storage/sync-engine.js';
+import { createTrackBlobTransfer } from '../src/client/storage/track-blob-transfer.js';
+import { createEntityExtensions } from '../src/client/storage/entity-extensions.js';
+import { createUnifiedTrackSyncFacade } from '../src/client/storage/track-sync-facade.js';
 
 const T0 = Date.parse('2026-06-15T05:00:00Z');
 
@@ -119,17 +124,30 @@ try {
     const res = await app.inject({ method: init.method || 'GET', url: u.pathname + u.search, headers: init.headers || {}, ...(init.body !== undefined ? { payload: JSON.parse(init.body) } : {}) });
     return { ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, json: async () => res.json() };
   };
-  const memberLocal = await openLocalTrackStore({ userId, idb: null });
-  await memberLocal.put(stopped.session, fp);
-  const sync = createMemberTrackSync({ userId, localStore: memberLocal, api: createTrackApi({ fetchImpl, token: tok }) });
-  const pr = await sync.pushSession(stopped.session, { fingerprint: fp });
+  const authedFetch = async (url, init = {}) => fetchImpl(url, { ...init, headers: { ...(init.headers || {}), authorization: `Bearer ${tok}` } });
+  const makeSyncDevice = async () => {
+    const mainStore = await openTripStore({ driver: createMemoryDriver(), syncOutbox: true });
+    const memberLocal = await openLocalTrackStore({ userId, idb: null, mainStore });
+    const trackApi = createTrackApi({ fetchImpl: authedFetch });
+    const trackTransfer = createTrackBlobTransfer({ api: trackApi });
+    const ext = createEntityExtensions({ store: mainStore, trackApi, trackTransfer, taxonomyRef: { current: null, applying: 0 } });
+    const engine = createSyncEngine({
+      store: mainStore, userId, api: createSyncApi({ fetchImpl: authedFetch }), extensions: ext.extensions,
+      onlineFn: () => true, autoFlush: false, autoPullOnStart: false,
+    });
+    return { memberLocal, facade: createUnifiedTrackSyncFacade({ userId, localStore: memberLocal, engineProvider: async () => engine, dedupResults: ext.dedupResults }) };
+  };
+
+  const dev1 = await makeSyncDevice();
+  const pr = await dev1.facade.pushSession(stopped.session, { fingerprint: fp });
   assert.equal(pr.status, 'synced');
   const dbRow = app.niuma.db.prepare('SELECT source, visibility FROM track_sessions WHERE id = ?').get('native_app_run_1');
   assert.equal(dbRow.source, 'native');
   assert.equal(dbRow.visibility, 'private');
 
-  const pullStore = await openLocalTrackStore({ userId, idb: null });
-  const syncPull = createMemberTrackSync({ userId, localStore: pullStore, api: createTrackApi({ fetchImpl, token: tok }) });
+  const dev2 = await makeSyncDevice();
+  const pullStore = dev2.memberLocal;
+  const syncPull = dev2.facade;
   const pulled = await syncPull.pullFromCloud();
   assert.equal(pulled.pulled, 1);
   const rebuilt = await pullStore.getSession('native_app_run_1');

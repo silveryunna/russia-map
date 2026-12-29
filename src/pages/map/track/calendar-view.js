@@ -5,8 +5,7 @@ import { buildMonthCalendar, monthTotals, sessionsForDayKey, shiftMonth } from '
 import { segmentsBoundingBox } from '../../../domain/track/geo.js';
 import { sessionWithPrivacyView } from '../../../domain/track/privacy.js';
 import { openLocalTrackStore, privacyZonesStorageKey } from '../../../client/storage/track-store.js';
-import { createMemberTrackSync } from '../../../client/storage/track-sync-coordinator.js';
-import { createTrackApi } from '../../../client/api/modules/tracks.js';
+import { getTrackSyncFacade } from '../../../client/storage/runtime-sync.js';
 import { readUser } from '../../../shared/auth-session.js';
 import { createTrackLayerPlugin } from './track-layer.js';
 import { mountReplayBar } from './replay-bar.js';
@@ -240,7 +239,8 @@ export function mountTrackCalendarPanel({ map, LRef, host, onClose }) {
     renderAll();
 
     if (isMember && !st.degraded) {
-      const sync = createMemberTrackSync({ userId, localStore: store, api: createTrackApi() });
+      const sync = await getTrackSyncFacade();
+      if (!sync) throw new Error('成员同步引擎未就绪');
       subEl.textContent = '成员模式：正在后台从云端私有库核对并补拉缺失轨迹…';
       try {
         const r = await sync.pullFromCloud();

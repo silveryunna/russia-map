@@ -1,10 +1,12 @@
-// 成员外观与展示偏好云同步（/api/v1/me/preferences）：
-// - 全部强制 requireUser，严格 user_id = req.user.id 隔离；游客 401，绝不读写公开接口；
-// - 共享纯契约 sanitizeCloudPayload 白名单清洗（device 小卡开关等字段在服务端即被丢弃）；
-// - 乐观锁 baseRevision：冲突 409 零写入并返回当前版本供客户端按字段时钟合并重试；
-// - 完全独立于行程/打卡 Outbox 与 sync-engine。
+// 成员外观与展示偏好兼容路由（/api/v1/me/preferences）：
+// - 全部强制 requireUser，严格 user_id = req.user.id 隔离；游客 401；共享纯契约 sanitizeCloudPayload 白名单剥离 device 字段；
+// - P1.3 起客户端统一走 SyncCore Outbox（/sync/v2/push|pull 的 prefs fieldMerge 实体）；本文件作为旧接口兼容壳，
+//   写入**委托同一个 SyncCore applySingle 内核**（checkBaseRevisionForMerge 保留旧 PUT 409 乐观锁响应契约），
+//   因此旧缓存页面 PUT 也**写入同一 sync_ops 流水**，其它走 v2 pull 的新设备绝不会漏掉这次修改！
+import { randomUUID } from 'node:crypto';
 import { requireUser } from '../plugins/auth.js';
 import { sanitizeCloudPayload } from '../../src/domain/prefs/model.js';
+import { createSyncCore } from '../sync/core.js';
 
 const MAX_PREFS_BYTES = 8192;
 
@@ -12,7 +14,8 @@ function isBaseRevision(v) {
   return Number.isInteger(v) && v >= 0;
 }
 
-export function registerPreferenceRoutes(app, { db, tx }) {
+export function registerPreferenceRoutes(app, { db, tx, syncCore = null }) {
+  const core = syncCore || createSyncCore({ db, tx });
   const selectRow = (uid) => db.prepare('SELECT data_json, revision, updated_at_ms FROM user_preferences WHERE user_id = ?').get(uid);
   const parseRow = (row, nowMs) => {
     if (!row) return null;
@@ -39,28 +42,21 @@ export function registerPreferenceRoutes(app, { db, tx }) {
     const now = Date.now();
     const v = sanitizeCloudPayload(body.preferences, now);
     if (!v.ok) return reply.code(400).send({ error: v.error });
-    const cleanJson = JSON.stringify(v.value);
-    if (Buffer.byteLength(cleanJson, 'utf8') > MAX_PREFS_BYTES) {
+    if (Buffer.byteLength(JSON.stringify(v.value), 'utf8') > MAX_PREFS_BYTES) {
       return reply.code(413).send({ error: '偏好数据超过 8KB 上限' });
     }
 
-    const res = tx(() => {
-      const row = selectRow(req.user.id);
-      const curRev = row ? row.revision : 0;
-      if (curRev !== body.baseRevision) {
-        return { conflict: true, revision: curRev, preferences: parseRow(row, now), updatedAtMs: row ? row.updated_at_ms : 0 };
-      }
-      const nextRev = curRev + 1;
-      db.prepare(`INSERT INTO user_preferences(user_id, data_json, revision, updated_at_ms)
-        VALUES(?, ?, ?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET data_json = excluded.data_json, revision = excluded.revision, updated_at_ms = excluded.updated_at_ms`)
-        .run(req.user.id, cleanJson, nextRev, now);
-      return { conflict: false, revision: nextRev, preferences: v.value, updatedAtMs: now };
-    });
+    const res = tx(() => core.applySingle(req.user.id, {
+      mutationId: 'rest-prefs-' + randomUUID(),
+      entity: 'prefs', id: 'self', op: 'upsert', baseRevision: body.baseRevision, data: v.value,
+    }, { checkBaseRevisionForMerge: true, nowMs: now }));
 
-    if (res.conflict) {
-      return reply.code(409).send({ error: '偏好已被其他设备更新', code: 'revision-conflict', revision: res.revision, preferences: res.preferences, updatedAtMs: res.updatedAtMs });
+    if (res.status === 'conflict') {
+      return reply.code(409).send({ error: '偏好已被其他设备更新', code: 'revision-conflict', revision: res.revision, preferences: res.serverData || null, updatedAtMs: now });
     }
-    return { version: 1, revision: res.revision, updatedAtMs: res.updatedAtMs, preferences: res.preferences };
+    if (res.status === 'rejected') return reply.code(400).send({ error: res.error || '偏好数据不合法' });
+
+    const row = selectRow(req.user.id);
+    return { version: 1, revision: row.revision, updatedAtMs: row.updated_at_ms, preferences: parseRow(row, now) };
   });
 }

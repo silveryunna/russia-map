@@ -5,7 +5,6 @@ import {
 } from '../../domain/prefs/model.js';
 import { sanitizeTheme, resolveSignalStyle, resolvePaperStyle, formatMiniCardsFlag } from '../../domain/theme/model.js';
 import { normalizeSublineMode } from '../../domain/map/callout.js';
-import { readToken } from '../auth-session.js';
 import { readNativePrefsDoc, writeNativePrefsDoc } from './native-device.js';
 
 const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefined';
@@ -14,7 +13,6 @@ let initialized = false;
 let nativeReadStarted = false;
 let nativeTimer = null;
 let accountHook = null;
-let syncModulePromise = null;
 
 const themeSubs = new Set();
 const miniSubs = new Set();
@@ -205,15 +203,7 @@ export function initPreferences() {
     });
   }
 
-  // 成员登录态才懒加载云同步分包；游客连同步代码都不下载、更不会发请求（登录/退出后再次调用本函数即可启停）
-  const hasToken = !!readToken();
-  if (!hasToken) {
-    if (syncModulePromise) syncModulePromise.then((m) => m.stopAccountPrefsSync());
-    return Promise.resolve(getPrefsSnapshot());
-  }
-  if (!syncModulePromise) syncModulePromise = import('./cloud-sync.js');
-  return syncModulePromise.then((m) => {
-    m.startAccountPrefsSync();
-    return getPrefsSnapshot();
-  });
+  // P1.3 起偏好云同步统一由 SyncCore 引擎（client/storage/runtime-sync.js 订阅 onAccountPrefsChanged + pull prefs）负责；
+  // service.js 不再懒加载独立 cloud-sync.js 协调器，避免多轨并行。
+  return Promise.resolve(getPrefsSnapshot());
 }

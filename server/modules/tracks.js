@@ -13,6 +13,7 @@ import { decodeChunkBody, PTC1_HEADER_BYTES, PTC1_POINT_STRIDE } from '../../src
 import { TRACK_ACTIVITIES, TRACK_SOURCES } from '../../src/domain/track/model.js';
 import { storeTrackBlobFile, readTrackBlobFile, absTrackBlobPath, trackRelPathForSha } from './track-store.js';
 import { createBlobStore } from '../storage/blob-store.js';
+import { createSyncCore } from '../sync/core.js';
 
 export const TRACK_LIMITS = Object.freeze({
   maxChunksPerUpload: 50,
@@ -27,7 +28,7 @@ const SHA_RE = /^[0-9a-f]{64}$/;
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
 const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 
-function rowToDto(r) {
+export function rowToDto(r) {
   let bbox = null;
   try { if (r.bbox_json) bbox = JSON.parse(r.bbox_json); } catch { bbox = null; }
   return {
@@ -43,7 +44,7 @@ function rowToDto(r) {
 function isIntOrNull(v) { return v === null || v === undefined || (Number.isInteger(v) && Math.abs(v) <= 8640000000000000); }
 function isNonNegFinite(v) { return v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= 0); }
 
-function validateSessionMeta(body) {
+export function validateSessionMeta(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return '请求体必须是对象';
   if (body.title !== undefined && (typeof body.title !== 'string' || body.title.length > 160)) return 'title 必须是长度不超过 160 的字符串';
   if (body.activity !== undefined && !TRACK_ACTIVITIES.includes(body.activity)) return 'activity 非法: ' + String(body.activity);
@@ -124,7 +125,8 @@ export function purgeExpiredTrackTombstones({ db, tx, trackDir, blobStore = null
   return { purgedCount: expired.length, releasedBlobCount: blobPaths.size, removedFileCount: 0 };
 }
 
-export function registerTrackRoutes(app, { db, tx, trackDir, blobStore, retentionMs = TRACK_LIMITS.tombstoneRetentionMs }) {
+export function registerTrackRoutes(app, { db, tx, trackDir, blobStore, syncCore = null, retentionMs = TRACK_LIMITS.tombstoneRetentionMs }) {
+  const syncCoreInst = syncCore || createSyncCore({ db, tx });
   const getOwnSession = (ownerId, id) => db.prepare('SELECT *, (SELECT COUNT(*) FROM track_chunks c WHERE c.owner_id = s.owner_id AND c.session_id = s.id) AS chunk_count FROM track_sessions s WHERE s.owner_id = ? AND s.id = ?').get(ownerId, id);
   const readExistingKey = (ownerId, fp) => db.prepare('SELECT session_id FROM track_import_keys WHERE owner_id = ? AND fingerprint_sha256 = ?').get(ownerId, fp);
 
@@ -135,8 +137,8 @@ export function registerTrackRoutes(app, { db, tx, trackDir, blobStore, retentio
     const includeDeleted = req.query?.includeDeleted === '1';
     const limit = Math.max(1, Math.min(500, Math.trunc(Number(req.query?.limit) || 100)));
     const offset = Math.max(0, Math.trunc(Number(req.query?.offset) || 0));
-    const where = includeDeleted ? 'owner_id = ?' : 'owner_id = ? AND deleted_at IS NULL';
-    const rows = db.prepare(`SELECT *, (SELECT COUNT(*) FROM track_chunks c WHERE c.owner_id = s.owner_id AND c.session_id = s.id) AS chunk_count FROM track_sessions s WHERE ${where} ORDER BY COALESCE(start_ms, created_at_ms) DESC LIMIT ? OFFSET ?`).all(req.user.id, limit, offset);
+    const where = includeDeleted ? 'owner_id = ? AND revision > 0' : 'owner_id = ? AND deleted_at IS NULL AND revision > 0';
+    const rows = db.prepare(`SELECT s.*, (SELECT COUNT(*) FROM track_chunks c WHERE c.owner_id = s.owner_id AND c.session_id = s.id) AS chunk_count FROM track_sessions s WHERE ${where} ORDER BY COALESCE(start_ms, created_at_ms) DESC LIMIT ? OFFSET ?`).all(req.user.id, limit, offset);
     return { tracks: rows.map(rowToDto), serverTimeMs: Date.now() };
   });
 
@@ -176,17 +178,19 @@ export function registerTrackRoutes(app, { db, tx, trackDir, blobStore, retentio
         elevationGainM: body.elevationGainM !== undefined ? body.elevationGainM : (existing ? existing.elevation_gain_m : 0),
         bboxJson: body.bbox !== undefined ? (body.bbox ? JSON.stringify(body.bbox) : null) : (existing ? existing.bbox_json : null),
       };
-      if (existing) {
-        db.prepare(`UPDATE track_sessions SET title=?, activity=?, source=?, start_ms=?, end_ms=?, time_zone=?, distance_m=?, moving_ms=?, elevation_gain_m=?, bbox_json=?, revision=revision+1, updated_at_ms=? WHERE owner_id=? AND id=?`)
-          .run(vals.title, vals.activity, vals.source, vals.startMs, vals.endMs, vals.timeZone, vals.distanceM, vals.movingMs, vals.elevationGainM, vals.bboxJson, now, ownerId, sid);
-      } else {
-        db.prepare(`INSERT INTO track_sessions(owner_id, id, title, activity, source, start_ms, end_ms, time_zone, distance_m, moving_ms, elevation_gain_m, bbox_json, visibility, revision, deleted_at, created_at_ms, updated_at_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'private',1,NULL,?,?)`)
-          .run(ownerId, sid, vals.title, vals.activity, vals.source, vals.startMs, vals.endMs, vals.timeZone, vals.distanceM, vals.movingMs, vals.elevationGainM, vals.bboxJson, now, now);
-      }
+      // 统一委托 SyncCore applySingle（track_meta adapter）写 track_sessions + sync_ops，旧 PUT 壳也不产生独立流水盲区
+      const r = syncCoreInst.applySingle(ownerId, {
+        mutationId: 'rest-track-' + now + '-' + Math.random().toString(36).slice(2, 10),
+        entity: 'track_meta', id: sid, op: 'upsert', baseRevision: body.baseRevision !== undefined ? body.baseRevision : (existing ? existing.revision : 0),
+        data: { id: sid, title: vals.title, activity: vals.activity, source: vals.source, startMs: vals.startMs, endMs: vals.endMs, timeZone: vals.timeZone, distanceM: vals.distanceM, movingMs: vals.movingMs, elevationGainM: vals.elevationGainM, bbox: vals.bboxJson ? JSON.parse(vals.bboxJson) : null, visibility: 'private', ...(body.fingerprintSha256 ? { fingerprintSha256: body.fingerprintSha256 } : {}) },
+      }, { nowMs: now });
+      if (r.status === 'conflict') return { revConflict: true, track: rowToDto(getOwnSession(ownerId, sid)) };
+      if (r.status === 'rejected') return { badRequest: r.error || '元数据校验失败' };
       return { track: rowToDto(getOwnSession(ownerId, sid)), created: !existing };
     });
 
     if (res.conflictTombstone) return reply.code(409).send({ error: '该轨迹已软删，请先恢复或永久删除', code: 'track-deleted' });
+    if (res.badRequest) return reply.code(400).send({ error: res.badRequest });
     if (res.revConflict) return reply.code(409).send({ error: '轨迹元数据版本冲突', code: 'revision-conflict', track: res.track });
     if (res.dupConflict) return reply.code(409).send({ error: '相同轨迹文件已导入过该账号，未重复创建会话', code: 'duplicate-fingerprint', existingSessionId: res.existingSessionId });
     return reply.code(res.created ? 201 : 200).send({ track: res.track, created: res.created });
@@ -198,7 +202,7 @@ export function registerTrackRoutes(app, { db, tx, trackDir, blobStore, retentio
     const sid = req.params.sessionId;
     const ownerId = req.user.id;
     const sess = getOwnSession(ownerId, sid);
-    if (!sess || sess.deleted_at) return reply.code(404).send({ error: '轨迹不存在' });
+    if (sess && sess.deleted_at) return reply.code(404).send({ error: '轨迹不存在' });
 
     const list = req.body?.chunks;
     if (!Array.isArray(list) || list.length < 1 || list.length > TRACK_LIMITS.maxChunksPerUpload) {
@@ -209,7 +213,17 @@ export function registerTrackRoutes(app, { db, tx, trackDir, blobStore, retentio
     const inspected = list.map((item) => ({ rawSeq: item?.seq ?? null, result: decodeAndInspectChunk(item) }));
     const now = Date.now();
 
+    let createdPlaceholder = false;
     const plan = tx(() => {
+      let curSess = getOwnSession(ownerId, sid);
+      if (!curSess && inspected.some((e) => e.result && e.result.valid)) {
+        // P1.3 SyncCore track_meta 先传块后推元数据的内部容器行：不写 sync_ops（跨设备在正式元数据入流水前完全不可见）
+        // revision=0 且 updated_at_ms=0 双哨兵：正式 track_meta 首次 upsert（baseRevision=0）后 revision 恰为 1、updated_at_ms 为真实毫秒
+        db.prepare(`INSERT INTO track_sessions(owner_id, id, title, activity, source, start_ms, end_ms, time_zone, distance_m, moving_ms, elevation_gain_m, bbox_json, visibility, revision, deleted_at, created_at_ms, updated_at_ms)
+          VALUES (?, ?, '轨迹', 'unknown', 'gpx', NULL, NULL, 'UTC', 0, 0, 0, NULL, 'private', 0, NULL, ?, 0)`).run(ownerId, sid, now);
+        curSess = getOwnSession(ownerId, sid);
+        createdPlaceholder = true;
+      }
       const results = new Array(list.length);
       const toWriteFiles = []; // 去重后待确保存在的物理块 { sha256, buf, blobPath }
       const seenFiles = new Set();
@@ -241,7 +255,7 @@ export function registerTrackRoutes(app, { db, tx, trackDir, blobStore, retentio
         stored++;
         if (!seenFiles.has(v.blobPath)) { seenFiles.add(v.blobPath); toWriteFiles.push(v); }
       });
-      if (stored > 0) db.prepare('UPDATE track_sessions SET updated_at_ms = ? WHERE owner_id = ? AND id = ?').run(now, ownerId, sid);
+      if (stored > 0) db.prepare('UPDATE track_sessions SET updated_at_ms = ? WHERE owner_id = ? AND id = ? AND updated_at_ms > 0').run(now, ownerId, sid);
       return { results, toWriteFiles, stored, alreadyStored, conflicts, rejected };
     });
 
@@ -265,6 +279,8 @@ export function registerTrackRoutes(app, { db, tx, trackDir, blobStore, retentio
       alreadyStored: plan.alreadyStored,
       conflicts: plan.conflicts,
       rejected: plan.rejected,
+      createdSessionPlaceholder: createdPlaceholder,
+      sessionRevision: Number(db.prepare('SELECT revision FROM track_sessions WHERE owner_id = ? AND id = ?').get(ownerId, sid)?.revision ?? 0),
       serverTimeMs: Date.now(),
     };
   });

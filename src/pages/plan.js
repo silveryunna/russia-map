@@ -17,6 +17,7 @@ import { currencySymbol, taxiFareFor } from '../domain/plan/fare-table.js';
 import { registerSW } from '../shared/sw-register.js';
 import { createMemoryDriver, openTripStore } from '../client/storage/trip-store.js';
 import { openLocalDatabase } from '../client/storage/local-db.js';
+import { mountPlanShareBar } from '../client/ui/share-pack-ui.js';
 import { createChangeEvent, tripItemCount } from '../domain/trip/schema.js';
 import { diffTrips, summarizeDiff } from '../domain/trip/execution.js';
 import { isValidTimeZone, todayInZone } from '../domain/local-date.js';
@@ -1210,6 +1211,11 @@ async function runMigration() {
       syncUiTimer = setTimeout(() => { refreshTrips().then(() => { render(); }).catch(() => {}); }, 300);
     });
     void getUserSyncEngine().catch(() => {});
+  }
+  // SharePack 行程只读分享入口（逻辑在 client/ui/share-pack-ui.js，本页只挂载并注入当前行程 id 读取器）
+  {
+    const shareBar = mountPlanShareBar({ doc: document, onToast: (m) => toast(m) });
+    if (shareBar) shareBar.setTripIdProvider(() => (current && current.id) || '');
   }
   render();
   installShortcuts({

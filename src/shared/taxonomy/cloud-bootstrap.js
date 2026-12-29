@@ -11,7 +11,6 @@ import {
   readPersonalDraftsFromKey,
 } from './runtime.js';
 import { createTaxonomyApi } from '../../client/api/modules/taxonomy.js';
-import { createPersonalTaxonomySync } from './sync-personal.js';
 import { createPublicCatalogPublisher, refreshPublicCatalog } from './public-publish.js';
 
 const STATUS_TEXT = {
@@ -25,7 +24,11 @@ function defaultStorage() {
   try { return globalThis.localStorage || null; } catch { return null; }
 }
 
-export function bootstrapTaxonomySync({ points, storage = defaultStorage(), api = null, autoStart = true, debounceMs = 600 }) {
+/**
+ * personalSyncFactory：由 pages/client 层注入的统一 SyncCore 个人分类同步适配器工厂（index => controller）。
+ * 不再在本文件内创建独立的个人分类同步器（退役旧 sync-personal.js 多轨）；未注入时 personalSync=null（不发个人同步请求）。
+ */
+export function bootstrapTaxonomySync({ points, storage = defaultStorage(), api = null, autoStart = true, personalSyncFactory = null }) {
   const user = readUser();
   const token = readToken();
   const isLoggedIn = !!(user && user.id && token);
@@ -37,14 +40,8 @@ export function bootstrapTaxonomySync({ points, storage = defaultStorage(), api 
   const index = createTaxonomyRuntime(points, { storage, userId, initialPublicDrafts: cachedPub.overrides });
   const cachePublic = (p) => writeCachedPublicOverrides(storage, p);
 
-  const personalSync = isLoggedIn
-    ? createPersonalTaxonomySync({
-      index,
-      api: realApi,
-      metaStorage: storage,
-      metaKey: index.storageKey + ':sync-meta',
-      debounceMs,
-    })
+  const personalSync = (isLoggedIn && personalSyncFactory)
+    ? personalSyncFactory({ index, storage, userId })
     : null;
 
   const publisher = createPublicCatalogPublisher({ api: realApi, index, onCached: cachePublic });
@@ -80,7 +77,7 @@ export function bootstrapTaxonomySync({ points, storage = defaultStorage(), api 
       if (!personalSync) return '仅保存在本机浏览器（游客不上云）';
       return STATUS_TEXT[personalSync.status()] || '云端同步中';
     },
-    onPersonalStatus: (fn) => (personalSync ? personalSync.onStatus(fn) : () => {}),
+    onPersonalStatus: (fn) => (personalSync && typeof personalSync.onStatus === 'function' ? personalSync.onStatus(fn) : () => {}),
     dispose: () => { if (personalSync) personalSync.dispose(); },
   };
 

@@ -51,7 +51,7 @@ function startStaticServer() {
           rs.end(readFileSync(pSrc));
           return;
         }
-        let p = resolve(SERVE_ROOT, '.' + (urlPath === '/' ? '/map.html' : urlPath));
+        let p = resolve(SERVE_ROOT, '.' + (urlPath === '/' ? '/map.html' : (urlPath.startsWith('/s/') ? '/s.html' : urlPath))); // /s/<token> 镜像生产 nginx try_files 回退 s.html
         if (!p.startsWith(SERVE_ROOT)) { rs.writeHead(403); rs.end(); return; }
         if (urlPath.startsWith('/api/')) {
           // 静态产物测试服务器无后端：返回真实形态的 JSON 错误而非 HTML 404，检验前端 API 失败降级是否优雅
@@ -129,8 +129,8 @@ async function pickClickableMarkerPoint(page) {
 
 let metrics = {};
 try {
-  // ===== C0 · 全 8 页生产产物冷加载零 pageerror / 零 unhandledrejection =====
-  const PAGES_8 = [
+  // ===== C0 · 全 9 页生产产物冷加载零 pageerror / 零 unhandledrejection =====
+  const PAGES_ALL = [
     { file: 'index.html', label: '首页' },
     { file: 'map.html', label: '地图' },
     { file: 'list.html', label: '清单' },
@@ -139,6 +139,7 @@ try {
     { file: 'plan.html', label: '行程计划' },
     { file: 'today.html', label: '今日执行' },
     { file: 'account.html', label: '账号' },
+    { file: 's.html', label: '分享快照' },
   ];
   const hookScript = () => {
     window.__c0UnhandledRej = [];
@@ -148,7 +149,7 @@ try {
   };
   const coldCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   await coldCtx.addInitScript(hookScript);
-  for (const item of PAGES_8) {
+  for (const item of PAGES_ALL) {
     const p = await coldCtx.newPage();
     const localErrs = [];
     p.on('pageerror', (e) => localErrs.push(String(e.message || e)));
@@ -167,19 +168,19 @@ try {
   }
   await coldCtx.close();
 
-  // 桌面上下文跨页连续导航：模拟用户依次点导航栏访问其它 7 个页面，均不得串入地图启动或抛异常
+  // 桌面上下文跨页连续导航：模拟用户依次点导航栏访问其余页面，均不得串入地图启动或抛异常
   const navCtx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
   await navCtx.addInitScript(hookScript);
   const np = await navCtx.newPage();
   const navErrs = [];
   np.on('pageerror', (e) => navErrs.push(String(e.message || e)));
-  for (const item of PAGES_8) {
+  for (const item of PAGES_ALL) {
     await np.goto(BASE + '/' + item.file, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await np.waitForTimeout(900);
   }
   const navRej = await np.evaluate(() => window.__c0UnhandledRej || []);
   const navAll = [...new Set([...navErrs, ...navRej])];
-  ok('C0b 桌面跨页连续访问全部 8 页零未捕获异常（含 chunk 不跨页执行地图启动）', navAll.length === 0, navAll.join(' | '));
+  ok('C0b 桌面跨页连续访问全部 9 页零未捕获异常（含 chunk 不跨页执行地图启动）', navAll.length === 0, navAll.join(' | '));
   await navCtx.close();
 
   // ===== 原地图核心交互契约（单块失败记入 fail，不中断剩余汇总） =====
@@ -406,6 +407,26 @@ try {
       ok('C9 真实 IndexedDB v3→v4 升级/跨库迁移零丢失/单库单例/同事务 Outbox/abort 双表回滚', r.ok && all.length === 0, all.join(' | '));
     }
     await ictx.close();
+  }
+
+  // ===== C10 · SharePack /s/<token> 深链：nginx 回退到 s.html 后相对资源零 404、无 token 时友好说明卡落定 =====
+  {
+    const sctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const sp = await sctx.newPage();
+    const spErrs = [];
+    const badAssets = [];
+    sp.on('pageerror', (e) => spErrs.push(String(e.message || e)));
+    sp.on('response', (res) => {
+      const u = res.url();
+      if (res.status() >= 400 && (u.includes('/s/assets/') || u.endsWith('.js') || u.endsWith('.css'))) badAssets.push(`${res.status()} ${u}`);
+    });
+    await sp.goto(BASE + '/s/no-such-token-123456', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await sp.waitForFunction(() => window.__sharePackReady === true, null, { timeout: 20000 }).catch(() => {});
+    const txt = await sp.evaluate(() => document.body.innerText || '');
+    ok('C10 /s/<token> 深链回退 s.html 后相对脚本样式零 404、无 token 渲染友好说明卡且无未捕获异常',
+      spErrs.length === 0 && badAssets.length === 0 && txt.includes('分享链接') && txt.length > 40,
+      [...spErrs, ...badAssets].join(' | ') || `文本长度=${txt.length}`);
+    await sctx.close();
   }
 
   // 记录非地图页跳回地图的 MPA 整页重载基线（R3 单壳化的核心对照指标）

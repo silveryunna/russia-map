@@ -49,7 +49,9 @@ async function doLogin(username, password) {
   token = j.token;
   me = j.user;
   saveSession(token, me);
-  initTheme(); // 触发成员偏好云同步懒加载（游客绝不触发）
+  initTheme();
+  // 登录后统一启动 SyncCore 引擎（Trip/Visit/Leg/moment/Prefs/个人分类/轨迹元数据一个引擎同步）
+  import('../client/storage/runtime-sync.js').then((m) => m.getUserSyncEngine()).catch(() => {});
 }
 
 async function doLogout() {
@@ -57,7 +59,8 @@ async function doLogout() {
   token = '';
   me = null;
   clearSession();
-  initTheme(); // 通知偏好同步器停止（内部仅在已加载过分包时停掉）
+  initTheme();
+  import('../client/storage/runtime-sync.js').then((m) => m.stopUserSyncEngine()).catch(() => {});
   users = [];
   tab = 'mine';
   renderLogin();

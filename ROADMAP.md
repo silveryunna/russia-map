@@ -39,7 +39,7 @@
 - 完整备份：`tools/deploy/backup-app-db.sh` 升级为 DB 在线热备 + `media-files/` + `track-files/` + `.immich-crypto-key` + `.media-sign-secret` + `immich-config.json` 打 tar.gz（`/srv/niuma/backups/full/`，保留 14 天），安装时已做真实解压与 `PRAGMA integrity_check` 恢复校验。
 - 清理死文件与文档：`src/pages/notes.css` 删除、失效设计基线键清理、外层旧方案稿归档并写索引、根 `HANDOFF.md` 定为唯一交接文件、`AGENTS.md` 消除自相矛盾句。
 
-### P1 · 本地一库事务 Outbox + 服务端 `SyncCore` + 可见性三态落地
+### P1 · 本地一库事务 Outbox + 服务端 `SyncCore` + 可见性三态落地 ✅（P1.1/P1.2/P1.3 已全部上线，2026-12-29）
 - 本地单一按身份分区 IndexedDB 库（合并现在分散的 `travel-trips*` 与 `travel-tracks*`，跨库迁移写零丢失测试与迁移前自动快照）：业务写与 `outbox` 入队在**同一个 IndexedDB 事务**提交（废除「先写库再靠 BroadcastChannel 异步桥补 Outbox」的崩溃窗口）；导出备份改为全量单库快照（含轨迹、Outbox 未传项、偏好/分类草稿）。
 - 服务端通用变更流水 `sync_ops`（`entity_type` 用应用层注册表校验，去掉 SQL `CHECK` 枚举限制）+ `/api/v1/sync/v2/push|pull`；**一个 Outbox、一个调度器、一个同步胶囊、一个冲突面板**。实体只写 `EntityAdapter`（validate / baseRevision 或 fieldMerge），先迁 Trip/Visit/**Leg（补上 D1 通行先验跨设备同步）**，再迁 Prefs、个人分类覆盖、Track 元数据；Track 二进制块与相册图片共用 `BlobStore`（内容寻址 + 标记清除 GC + 24h 宽限期，替代手写引用计数）。修复 `Discard` 假丢弃与游标超前导致的永久分歧（放弃本地未传修改时拉服务端值覆盖本地）。
 - 可见性三态落地：`posts`/`contracts` 默认值由 `public` 改为 `private`；读权限按 `private` 仅本人、`team` 需登录成员、`public` 所有人；新增统一 `SharePack` 快照表与 `/s/:token` 只读页（内嵌最小点位几何与名称），迁移现有 `track_share_snapshots`（兼容旧 token 跳转），删除 `/trips/shared` 与有撞 id 缺陷的裸 `/trips/:id` 半链接口，仓库旧 `api/` PHP 目录正式删除。
@@ -71,5 +71,5 @@
 ## 五、执行纪律
 
 1. 只在 `D:\KIMI\MAP\russia-map-work` 开发；为预览**禁止开公网隧道**（`localhost.run`/`ngrok` 等）暴露开发服务。
-2. 改源码/数据先 commit 干净 → `npm run publish`（内含 `npm test` 与生产产物全 8 页浏览器行为门）。`data/points.json`、`data/ratings.json` 禁止手改，改源后 `npm run build:data`。
+2. 改源码/数据先 commit 干净 → `npm run publish`（内含 `npm test` 与生产产物全 9 页浏览器行为门）。`data/points.json`、`data/ratings.json` 禁止手改，改源后 `npm run build:data`。
 3. 新测试门只进 `tools/test-manifest.mjs` 单一清单；删文件同步清 `design-lint-baseline.json` 对应键；新增模块依赖不得破坏分层（domain 不依赖上层，shared 不依赖 client/pages，store/repository 基础设施在后续迁移出 `src/pages/`）。

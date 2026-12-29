@@ -13,11 +13,6 @@ export function createTaxonomyApi({ fetchImpl, token } = {}) {
     async putPublicOverrides(overrides, baseRevision) {
       return apiFetch('/api/v1/admin/catalog/taxonomy-overrides', { method: 'PUT', body: { overrides, baseRevision }, timeoutMs: 20000, ...opt });
     },
-    async getPersonalOverrides() {
-      return apiFetch('/api/v1/me/taxonomy-overrides', { timeoutMs: 15000, ...opt });
-    },
-    async putPersonalOverrides(drafts, baseRevision) {
-      return apiFetch('/api/v1/me/taxonomy-overrides', { method: 'PUT', body: { drafts, baseRevision }, timeoutMs: 20000, ...opt });
-    },
+    // 个人分类偏好同步已统一走 SyncCore（/api/v1/sync/v2/push|pull），不再暴露独立个人直写 API 方法。
   };
 }

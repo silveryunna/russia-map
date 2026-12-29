@@ -103,14 +103,19 @@ function makeTrip(id, title = '同步行程', extra = {}) {
     assert.equal(legChange.data.fromPlaceId, 'p001');
     assert.equal(legChange.deletedAt, null);
 
-    // 3) 单流水验证：旧 URL 别名与 v2 URL 共用同一内核、同一 sync_ops，change_seq 完全不再写入
-    const oldUrlPush = await call('POST', '/api/v1/sync/push', {
+    // 3) 路由单轨验证：P1.3 起旧 v1 URL（/api/v1/sync/push|pull）已彻底下线 404，唯一正式路径为 /sync/v2/*；change_seq 零写入
+    assert.equal((await call('POST', '/api/v1/sync/push', {
       token: tokA,
-      body: { clientSchemaVersion: 1, mutations: [{ mutationId: mid('oldurl'), entity: 'trip', id: 't_via_old_url', op: 'upsert', baseRevision: 0, data: makeTrip('t_via_old_url', '经旧URL写入') }] },
+      body: { clientSchemaVersion: 1, mutations: [{ mutationId: mid('oldurl'), entity: 'trip', id: 't_via_old_url', op: 'upsert', baseRevision: 0, data: makeTrip('t_via_old_url', '旧URL写入') }] },
+    })).statusCode, 404, '旧 v1 /sync/push 别名已删除返回 404');
+    assert.equal((await call('GET', '/api/v1/sync/pull', { token: tokA })).statusCode, 404, '旧 v1 /sync/pull 别名已删除返回 404');
+    const v2TripPush = await call('POST', '/api/v1/sync/v2/push', {
+      token: tokA,
+      body: { clientSchemaVersion: 1, mutations: [{ mutationId: mid('v2url'), entity: 'trip', id: 't_via_v2_url', op: 'upsert', baseRevision: 0, data: makeTrip('t_via_v2_url', '经v2URL写入') }] },
     });
-    assert.equal(oldUrlPush.json().results[0].status, 'applied');
+    assert.equal(v2TripPush.json().results[0].status, 'applied');
     const viaV2Pull = await call('GET', '/api/v1/sync/v2/pull?cursor=0&limit=500', { token: tokA });
-    assert.ok(viaV2Pull.json().changes.some((c) => c.entity === 'trip' && c.id === 't_via_old_url'), '旧 URL 写入的行程能被 v2 pull 拉到（单一流水无分歧）');
+    assert.ok(viaV2Pull.json().changes.some((c) => c.entity === 'trip' && c.id === 't_via_v2_url'));
     assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM change_seq').get().c, 0, '旧 change_seq 表彻底停止写入');
 
     // 4) entity_type 应用层注册表校验：未注册类型单条 rejected，同批其它合法实体正常 applied

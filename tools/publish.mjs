@@ -109,9 +109,9 @@ step(5.1, '产物引用与体积');
 run('node', ['tools/check-artifact-refs.mjs'], { stdio: 'inherit' });
 run('node', ['tools/check-asset-budget.mjs'], { stdio: 'inherit' });
 
-// ── 5.2) 生产产物真实浏览器行为门（全 8 页零 pageerror / 零未处理拒绝） ──
+// ── 5.2) 生产产物真实浏览器行为门（全 9 页零 pageerror / 零未处理拒绝） ──
 // 测的是 assemble 刚产出的 site-out/（与即将提交/上线的文件逐字节一致），不过门绝不 commit/push
-step(5.2, '生产产物浏览器行为契约门（全 8 页零异常）');
+step(5.2, '生产产物浏览器行为契约门（全 9 页零异常）');
 if (args.includes('--skip-browser-gate')) {
   console.warn('⚠️ 本次发布显式传了 --skip-browser-gate，跳过了浏览器行为门（仅限紧急运维场景，正常发布严禁使用）');
 } else {

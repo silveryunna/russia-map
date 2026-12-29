@@ -52,6 +52,7 @@ export function createSyncEngine({
   maxAttempts = MAX_OUTBOX_ATTEMPTS,
   chainConcurrency = 4,
   clientSchemaVersion = SYNC_SCHEMA_VERSION,
+  extensions = {}, // P1.3 扩展实体（prefs / taxonomy_personal / track_meta 等）由客户端 EntityHandler 处理本地落库/对账/预推送，共用同一 Outbox 与调度循环
   timerSet = (fn, ms) => setTimeout(fn, ms),
   timerClear = (id) => clearTimeout(id),
   eventTarget = typeof globalThis.window !== 'undefined' ? globalThis.window : null,
@@ -140,6 +141,72 @@ export function createSyncEngine({
     return Number(await store.getMeta(SYNC_CURSOR_META_KEY)) || 0;
   }
 
+  // ── 扩展实体公共上下文与基线（baseline）存取 ──
+  const BASELINE_META_PREFIX = 'sync:ext-baseline:';
+  const stableStringify = (v) => {
+    if (Array.isArray(v)) return `[${v.map(stableStringify).join(',')}]`;
+    if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(v[k])}`).join(',')}}`;
+    return JSON.stringify(v);
+  };
+  const extCtx = {
+    store,
+    outbox,
+    getMeta: (k) => store.getMeta(k),
+    setMeta: (k, v) => store.setMeta(k, v),
+    readBaselines: async (et) => {
+      const v = await store.getMeta(BASELINE_META_PREFIX + et);
+      return v && typeof v === 'object' && !Array.isArray(v) ? { ...v } : {};
+    },
+    writeBaselines: (et, map) => store.setMeta(BASELINE_META_PREFIX + et, map),
+  };
+  const cmpFromRemote = (ext, ch) => (typeof ext.cmpFromRemote === 'function' ? ext.cmpFromRemote(ch) : (ch.deletedAt ? null : ch.data));
+
+  async function applyExtensionChanges(et, ext, list) {
+    if (!list.length) return 0;
+    await ext.applyRemote(list, extCtx);
+    const baselines = await extCtx.readBaselines(et);
+    for (const ch of list) {
+      const cmp = cmpFromRemote(ext, ch);
+      if (cmp === null) delete baselines[ch.id];
+      else baselines[ch.id] = cmp;
+    }
+    await extCtx.writeBaselines(et, baselines);
+    return list.length;
+  }
+
+  // 启动对账（同时供本地编辑防抖触发）：把 localStorage/本地库里的未同步改动写入统一 Outbox（同基线比对、Outbox 已有项不重复入队）
+  async function reconcileExtensions({ schedule = true } = {}) {
+    const obItems = await outbox.list();
+    let enqueued = 0;
+    for (const [et, ext] of Object.entries(extensions)) {
+      if (!ext || typeof ext.localItems !== 'function' || typeof ext.buildReconcileData !== 'function') continue;
+      const localList = await ext.localItems(extCtx);
+      const baselines = await extCtx.readBaselines(et);
+      for (const li of localList || []) {
+        if (!li || !li.id) continue;
+        if (obItems.some((o) => o.entity === et && o.entityId === li.id && ['inflight', 'conflict', 'failed', 'blocked'].includes(o.status))) {
+          continue; // 在飞或冲突/失败未决项不抢跑；pending/retrying 交给 outbox.enqueue 合并为最新快照
+        }
+        const baseCmp = Object.prototype.hasOwnProperty.call(baselines, li.id) ? baselines[li.id] : undefined;
+        if (baseCmp !== undefined && stableStringify(baseCmp) === stableStringify(li.cmpData)) continue; // 与服务端已知状态一致，非脏
+        const data = ext.buildReconcileData(li.cmpData, baseCmp);
+        if (data === null || data === undefined) continue;
+        await outbox.enqueue({ entity: et, entityId: li.id, op: 'upsert', data, baseRevision: li.baseRevision || 0, ...(li.visibility ? { visibility: li.visibility } : {}) });
+        enqueued++;
+      }
+    }
+    if (enqueued) await refreshItemsAndEmit();
+    if (schedule && enqueued) scheduleFlush(0);
+    return { enqueued };
+  }
+
+  async function enqueueEntityNow(input) {
+    const rec = await outbox.enqueue(input);
+    await refreshItemsAndEmit();
+    scheduleFlush(0);
+    return rec;
+  }
+
   async function pull({ reset = false } = {}) {
     let cursor = reset ? 0 : await loadCursor();
     let pages = 0;
@@ -150,9 +217,18 @@ export function createSyncEngine({
       const busyKeys = new Set(obItems.map((i) => i.entityKey));
       const applicable = (page.changes || []).filter((c) => c && !busyKeys.has(entityKeyOf(c.entity, c.id)));
       if (applicable.length) {
-        // 先落库成功（可能抛错中止）：只有落库成功后才推进持久化游标，绝不允许游标超前导致永久丢拉
-        const r = await store.applyRemoteChanges(applicable);
-        totalApplied += r.applied || 0;
+        // 先落库成功（可能抛错中止）：只有所有落库成功后才推进持久化游标，绝不允许游标超前导致永久丢拉
+        const defaultGroup = applicable.filter((c) => !extensions[c.entity]);
+        if (defaultGroup.length) {
+          const r = await store.applyRemoteChanges(defaultGroup);
+          totalApplied += r.applied || 0;
+        }
+        for (const [et, ext] of Object.entries(extensions)) {
+          const group = applicable.filter((c) => c.entity === et);
+          if (group.length && ext && typeof ext.applyRemote === 'function') {
+            totalApplied += await applyExtensionChanges(et, ext, group);
+          }
+        }
       }
       cursor = Number(page.nextCursor) || cursor;
       await store.setMeta(SYNC_CURSOR_META_KEY, cursor);
@@ -174,6 +250,14 @@ export function createSyncEngine({
     };
   }
 
+  // 防并发复活守卫：回写 outbox 前过滤已被移除的行（如请求在飞期间用户已 Discard/已在 applied 分支 remove）
+  async function safePatchMany(recs) {
+    const cur = await outbox.list();
+    const ids = new Set(cur.map((r) => r.id));
+    const valid = (recs || []).filter((r) => r && ids.has(r.id));
+    if (valid.length) await outbox.patchMany(valid);
+  }
+
   async function failItems(items, e, { allowBackoff = true } = {}) {
     const t = now();
     const toWrite = [];
@@ -183,7 +267,7 @@ export function createSyncEngine({
     if (statusCode === 401) {
       authRequired = true;
       for (const it of items) toWrite.push({ ...it, status: 'pending' });
-      await outbox.patchMany(toWrite);
+      await safePatchMany(toWrite);
       lastError = '登录已过期，重新登录后继续同步';
       return;
     }
@@ -193,7 +277,7 @@ export function createSyncEngine({
       for (const it of items) {
         toWrite.push({ ...it, status: 'blocked', lastError: (e && e.message) || '客户端与服务端同步版本不兼容' });
       }
-      await outbox.patchMany(toWrite);
+      await safePatchMany(toWrite);
       lastError = '同步协议版本不兼容：请刷新页面升级后再同步';
       return;
     }
@@ -217,7 +301,7 @@ export function createSyncEngine({
         });
       }
     }
-    await outbox.patchMany(toWrite);
+    await safePatchMany(toWrite);
     lastError = (e && e.message) || '同步失败';
   }
 
@@ -247,27 +331,71 @@ export function createSyncEngine({
       await outbox.patchMany(batch.map((b) => ({ ...b, status: 'inflight' })));
       await refreshItemsAndEmit();
 
-      const syncBatch = batch.filter((b) => b.entity === 'trip' || b.entity === 'visit' || b.entity === 'leg');
+      const syncBatchAll = batch.filter((b) => b.entity !== 'moment'); // 除离线短评外全部走统一 SyncCore /sync/v2/push
       const momentBatch = batch.filter((b) => b.entity === 'moment');
       const tasks = momentBatch.map((m) => processMomentItem(m));
 
-      if (syncBatch.length) {
+      if (syncBatchAll.length) {
         tasks.push((async () => {
+          // 推送前准备（如 track_meta 先传 PTC1 压缩块、指纹认领）：单项失败只影响自身，绝不把整块未就绪的元数据推上去
+          const ready = [];
+          for (const it of syncBatchAll) {
+            const ext = extensions[it.entity];
+            if (ext && typeof ext.preparePush === 'function') {
+              try {
+                const prep = await ext.preparePush(it, extCtx);
+                if (prep && prep.action === 'done') {
+                  await outbox.remove(it.id);
+                  continue;
+                }
+                if (prep && prep.baseRevisionOverride !== undefined && Number.isInteger(prep.baseRevisionOverride)) {
+                  it.baseRevision = prep.baseRevisionOverride;
+                  await outbox.patch(it.id, { baseRevision: prep.baseRevisionOverride });
+                }
+              } catch (e) {
+                await failItems([it], e, { allowBackoff: true });
+                continue;
+              }
+            }
+            ready.push(it);
+          }
+          if (!ready.length) return;
+
+          let res;
           try {
-            const res = await api.pushMutations(syncBatch.map(toWireSync), clientSchemaVersion);
-            const byMid = new Map((res.results || []).map((r) => [r.mutationId, r]));
-            const missing = [];
-            for (const it of syncBatch) {
-              const r = byMid.get(it.mutationId);
-              if (!r) { missing.push(it); continue; }
+            res = await api.pushMutations(ready.map(toWireSync), clientSchemaVersion);
+          } catch (e) {
+            await failItems(ready, e);
+            return;
+          }
+          const byMid = new Map((res.results || []).map((r) => [r.mutationId, r]));
+          const missing = [];
+          for (const it of ready) {
+            const r = byMid.get(it.mutationId);
+            if (!r) { missing.push(it); continue; }
+            try {
               if (r.status === 'applied') {
                 await outbox.remove(it.id);
-                await store.setServerRevision(it.entity, it.entityId, r.revision);
-                // 同实体后续未发送项继承新 serverRevision，避免无谓冲突
-                const rest = await outbox.list();
-                const toRebase = rest.filter((x) => x.entityKey === it.entityKey && (x.status === 'pending' || x.status === 'retrying'));
-                for (const x of toRebase) x.baseRevision = r.revision;
-                if (toRebase.length) await outbox.patchMany(toRebase);
+                const ext = extensions[it.entity];
+                if (ext) {
+                  if (r.serverData !== undefined && typeof ext.applyRemote === 'function') {
+                    // fieldMerge 实体回写服务端合并后的最新快照（如 prefs 合并了另一台设备的字段）
+                    await ext.applyRemote([{ entity: it.entity, id: it.entityId, revision: r.revision, deletedAt: null, data: r.serverData }], extCtx);
+                  }
+                  if (typeof ext.onPushApplied === 'function') await ext.onPushApplied(it, r, extCtx);
+                  const baselines = await extCtx.readBaselines(it.entity);
+                  const cmp = r.serverData !== undefined
+                    ? cmpFromRemote(ext, { data: r.serverData, deletedAt: null })
+                    : (typeof ext.cmpFromLocalData === 'function' ? ext.cmpFromLocalData(it.data) : it.data);
+                  if (cmp === null) delete baselines[it.entityId]; else baselines[it.entityId] = cmp;
+                  await extCtx.writeBaselines(it.entity, baselines);
+                } else {
+                  await store.setServerRevision(it.entity, it.entityId, r.revision);
+                  const rest = await outbox.list();
+                  const toRebase = rest.filter((x) => x.entityKey === it.entityKey && (x.status === 'pending' || x.status === 'retrying'));
+                  for (const x of toRebase) x.baseRevision = r.revision;
+                  if (toRebase.length) await outbox.patchMany(toRebase);
+                }
               } else if (r.status === 'conflict') {
                 await outbox.patch(it.id, {
                   status: 'conflict',
@@ -282,11 +410,12 @@ export function createSyncEngine({
                   lastError: r.error || '服务端拒绝此变更',
                 });
               }
+            } catch (localErr) {
+              // 本地收尾异常只针对仍存在队列项标 failed（绝不把已成功 remove 的行复活）
+              await failItems([it], localErr || { status: 500, message: '本地同步状态落盘异常' });
             }
-            if (missing.length) await failItems(missing, { status: 502, message: '服务端响应缺少对应变更结果' });
-          } catch (e) {
-            await failItems(syncBatch, e);
           }
+          if (missing.length) await failItems(missing, { status: 502, message: '服务端响应缺少对应变更结果' });
         })());
       }
 
@@ -313,6 +442,7 @@ export function createSyncEngine({
     await refreshItemsAndEmit();
     try {
       let pullOk = true;
+      await reconcileExtensions({ schedule: false }).catch(() => {}); // 周期同步前先对账本地扩展实体（含 in-flight 完成后仍未入队的新编辑）
       try {
         await pull({ reset: false });
       } catch (e) {
@@ -393,7 +523,12 @@ export function createSyncEngine({
         throw e; // 网络错误等：绝不删队列、不覆盖本地
       }
     }
-    await store.applyRemoteChanges([change], { force: true });
+    const ext = extensions[item.entity];
+    if (ext && typeof ext.applyRemote === 'function') {
+      await applyExtensionChanges(item.entity, ext, [change]); // 扩展实体强制应用服务端权威快照并同步更新基线
+    } else {
+      await store.applyRemoteChanges([change], { force: true });
+    }
   }
 
   // Discard = 放弃本机未上传修改并用云端最新值覆盖本地（真回滚，非只删队列假丢弃）；离线时不执行破坏性操作
@@ -474,6 +609,7 @@ export function createSyncEngine({
     if (started) return;
     started = true;
     await outbox.recoverInflight();
+    await reconcileExtensions({ schedule: false }).catch(() => {}); // 启动基线对账：兜底「localStorage 已改但未入队即崩溃」窗口
     await refreshItemsAndEmit();
     if (eventTarget && typeof eventTarget.addEventListener === 'function') {
       eventTarget.addEventListener('online', onWindowOnline);
@@ -520,6 +656,8 @@ export function createSyncEngine({
     discardItem,
     resolveConflict,
     enqueueOfflineMoment,
+    reconcileExtensions,
+    enqueueEntityNow,
   };
 }
 

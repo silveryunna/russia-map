@@ -1,35 +1,67 @@
 // SyncCore 服务端同步内核（纯服务层，无 Fastify 依赖；单事务写实体表 + sync_ops + processed_mutations）
 // 核心不变量：
-//  1) 单一写入内核与单一变更流水 sync_ops：/api/v1/sync/v2/* 与过渡期旧 URL 都调同一个 core，绝不写两套流水；
+//  1) 单一写入内核与单一变更流水 sync_ops：所有同步写入（/sync/v2/push、兼容旧 REST PUT 壳）都走同一 applySingle 内核，
+//     绝不写两套流水导致跨版本/跨入口客户端互相漏拉；
 //  2) mutationId 按 (owner_id, mutation_id) 幂等：重放直接回放首次结果，不重复写、不涨 revision、不插 sync_ops；
-//  3) baseRevision 乐观锁：row 存在且 baseRevision !== row.revision → conflict 并携带最新 serverData，绝不静默覆盖；
-//  4) 内容未变快路径：upsert 计算出的最终存储内容与现有完全一致且未软删 → 直接 applied 当前 revision，
-//     不 bump revision、不写 sync_ops（根治多端互相同步回声导致的 revision 无限自增与流水膨胀）；
+//  3) baseRevision 乐观锁（mergeData 型 adapter 默认 fieldMerge 免冲突，兼容旧 REST 壳可传 checkBaseRevisionForMerge:true 保留 409 语义）；
+//  4) 内容未变快路径（stableStringify 键序无关比较）：结果与现有完全一致且未软删 → 直接 applied 当前 revision，不 bump revision 不写流水；
+//     fieldMerge 型 upsert 在 applied 结果里附 serverData（合并后的服务端最新快照），客户端 push 后即可本地收敛；
 //  5) 软删墓碑只写 deleted_at + revision+1 + sync_ops；pull 按单调 seq 推进，同实体页内合并只下发最新快照，
 //     nextCursor 始终取「本页原始流水最后一行的 seq」推进，绝不因去重合并跳过 seq；
 //  6) entity_type 由 EntityAdapter 注册表在应用层校验：未注册类型单条返回 rejected，不影响同批其它合法实体。
 
-import { createBaseRevisionAdapters, createEntityRegistry } from './adapters.js';
+import { createDefaultSyncAdapters, createEntityRegistry } from './adapters.js';
 import { SYNC_SCHEMA_VERSION } from '../../src/domain/contracts/sync-v2.js';
 
 const MAX_PROCESSED_ROWS = 50_000;
 const PROCESSED_RETENTION_MS = 90 * 24 * 3600 * 1000;
 
-export function createSyncCore({ db, tx, adapters = createBaseRevisionAdapters(), now = () => Date.now() }) {
-  const registry = createEntityRegistry(adapters);
+function parseRowJson(row) {
+  try { return JSON.parse(row.data_json) || {}; } catch { return {}; }
+}
 
-  // 为每个 adapter 一次性预编译 SQL（表名/列名全部来自服务端硬编码白名单）
+const stableStringify = (value) => {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+};
+
+export function createSyncCore({ db, tx, adapters = null, now = () => Date.now() }) {
+  const adapterList = adapters || createDefaultSyncAdapters(db);
+  const registry = createEntityRegistry(adapterList);
+
+  // 为每个 adapter 构建统一存储操作接口（默认走预编译通用 SQL；自定义 adapter.storage 可适配结构化表/异构主键表）
   const compiled = new Map();
   for (const a of registry.list()) {
+    if (a.storage && typeof a.storage.select === 'function') {
+      compiled.set(a.entityType, {
+        custom: true,
+        select: (ownerId, id) => a.storage.select(ownerId, id),
+        upsert: (args) => a.storage.upsert(args),
+        softDelete: (args) => a.storage.softDelete(args),
+        rowClean: (row) => a.storage.rowClean(row),
+      });
+      continue;
+    }
     const cols = a.columnNames || [];
     const colSet = cols.length ? `${cols.join(', ')}, ` : '';
     const colPh = cols.length ? `${cols.map(() => '?').join(', ')}, ` : '';
     const colUpdate = cols.length ? `${cols.map((c) => `${c}=?`).join(', ')}, ` : '';
+    const sInsert = db.prepare(`INSERT INTO ${a.table} (owner_id, id, ${colSet}data_json, revision, deleted_at, created_at_ms, updated_at_ms) VALUES (?, ?, ${colPh}?, ?, NULL, ?, ?)`);
+    const sUpdate = db.prepare(`UPDATE ${a.table} SET ${colUpdate}data_json = ?, deleted_at = NULL, revision = ?, updated_at_ms = ? WHERE owner_id = ? AND id = ?`);
+    const sDelete = db.prepare(`UPDATE ${a.table} SET deleted_at = ?, revision = ?, updated_at_ms = ? WHERE owner_id = ? AND id = ?`);
+    const sSelect = db.prepare(`SELECT * FROM ${a.table} WHERE owner_id = ? AND id = ?`);
     compiled.set(a.entityType, {
-      select: db.prepare(`SELECT * FROM ${a.table} WHERE owner_id = ? AND id = ?`),
-      insertUpsert: db.prepare(`INSERT INTO ${a.table} (owner_id, id, ${colSet}data_json, revision, deleted_at, created_at_ms, updated_at_ms) VALUES (?, ?, ${colPh}?, ?, NULL, ?, ?)`),
-      updateUpsert: db.prepare(`UPDATE ${a.table} SET ${colUpdate}data_json = ?, deleted_at = NULL, revision = ?, updated_at_ms = ? WHERE owner_id = ? AND id = ?`),
-      deleteRow: db.prepare(`UPDATE ${a.table} SET deleted_at = ?, revision = ?, updated_at_ms = ? WHERE owner_id = ? AND id = ?`),
+      custom: false,
+      select: (ownerId, id) => sSelect.get(ownerId, id),
+      upsert: ({ row, clean, extraCols, json, rev, createdMs, nowMs, ownerId, id }) => {
+        if (row) sUpdate.run(...extraCols, json, rev, nowMs, ownerId, id);
+        else sInsert.run(ownerId, id, ...extraCols, json, rev, createdMs, nowMs);
+      },
+      softDelete: ({ rev, nowMs, ownerId, id }) => sDelete.run(nowMs, rev, nowMs, ownerId, id),
+      rowClean: (row) => parseRowJson(row),
     });
   }
 
@@ -45,6 +77,76 @@ export function createSyncCore({ db, tx, adapters = createBaseRevisionAdapters()
     return Number(stmt.maxSeq.get(userId)?.m || 0);
   }
 
+  /** 单条变更核心应用（必须在 tx() 同步事务内调用）：写实体存储 + 写 sync_ops，返回单条结果（不写 processed_mutations） */
+  function applySingle(userId, m, { nowMs = now(), checkBaseRevisionForMerge = false } = {}) {
+    const adapter = registry.get(m.entity);
+    if (!adapter) return { mutationId: m.mutationId, entity: m.entity, id: m.id, status: 'rejected', revision: 0, error: `未注册的实体类型：${m.entity}` };
+
+    const c = compiled.get(adapter.entityType);
+    if (adapter.singleton && m.id !== (adapter.singletonId || 'self')) {
+      return { mutationId: m.mutationId, entity: m.entity, id: m.id, status: 'rejected', revision: 0, error: `单例实体 id 必须为 ${adapter.singletonId || 'self'}` };
+    }
+
+    const row = c.select(userId, m.id);
+
+    if (m.op === 'delete') {
+      if (!row) return { mutationId: m.mutationId, entity: m.entity, id: m.id, op: 'delete', status: 'applied', revision: 0 };
+      if (Number(m.baseRevision) !== row.revision) {
+        return {
+          mutationId: m.mutationId, entity: m.entity, id: m.id, op: 'delete', status: 'conflict',
+          revision: row.revision, serverData: adapter.toDto(row),
+        };
+      }
+      if (row.deleted_at) return { mutationId: m.mutationId, entity: m.entity, id: m.id, op: 'delete', status: 'applied', revision: row.revision };
+      const rev = row.revision + 1;
+      c.softDelete({ ownerId: userId, id: m.id, rev, nowMs });
+      stmt.insertOp.run(userId, adapter.entityType, m.id, 'delete', rev, nowMs);
+      return { mutationId: m.mutationId, entity: m.entity, id: m.id, op: 'delete', status: 'applied', revision: rev };
+    }
+
+    // op === 'upsert'
+    const errMsg = adapter.validate(m.data, m.id);
+    if (errMsg) {
+      return { mutationId: m.mutationId, entity: m.entity, id: m.id, status: 'rejected', revision: row ? row.revision : 0, error: errMsg };
+    }
+
+    const isFieldMerge = typeof adapter.mergeData === 'function';
+    const curRev = row ? row.revision : 0;
+    if (!isFieldMerge || checkBaseRevisionForMerge) {
+      const badRev = checkBaseRevisionForMerge ? curRev !== Number(m.baseRevision) : (row && Number(m.baseRevision) !== row.revision);
+      if (badRev) {
+        return {
+          mutationId: m.mutationId, entity: m.entity, id: m.id, status: 'conflict',
+          revision: curRev, serverData: adapter.toDto(row),
+        };
+      }
+    }
+
+    const sourceData = isFieldMerge
+      ? adapter.mergeData(row && !row.deleted_at ? adapter.toDto(row) : null, m.data, nowMs)
+      : m.data;
+    const clean = adapter.cleanData(sourceData, { visibility: m.visibility, existingRow: row });
+    const json = JSON.stringify(clean);
+    const ctx = adapter.resolveContext ? adapter.resolveContext(clean, { visibility: m.visibility, existingRow: row }) : {};
+    const extraCols = adapter.columnValues ? adapter.columnValues(clean, ctx) : [];
+    const visUnchanged = !('visibility' in clean) || !row || row.visibility === clean.visibility || adapter.ignoreVisibilityInRow;
+    const unchanged = row && !row.deleted_at && visUnchanged && stableStringify(c.rowClean(row)) === stableStringify(clean);
+
+    if (unchanged) {
+      const base = { mutationId: m.mutationId, entity: m.entity, id: m.id, op: 'upsert', status: 'applied', revision: row.revision, unchanged: true };
+      if (isFieldMerge) base.serverData = adapter.toDto(row);
+      return base;
+    }
+
+    const rev = row ? row.revision + 1 : 1;
+    const createdMs = row ? row.created_at_ms : nowMs;
+    c.upsert({ row, clean, raw: sourceData, extraCols, json, rev, createdMs, nowMs, ownerId: userId, id: m.id });
+    stmt.insertOp.run(userId, adapter.entityType, m.id, 'upsert', rev, nowMs);
+    const out = { mutationId: m.mutationId, entity: m.entity, id: m.id, op: 'upsert', status: 'applied', revision: rev };
+    if (isFieldMerge) out.serverData = adapter.toDto(c.select(userId, m.id));
+    return out;
+  }
+
   function push(userId, body) {
     const nowMs = now();
     return tx(() => {
@@ -54,95 +156,14 @@ export function createSyncCore({ db, tx, adapters = createBaseRevisionAdapters()
       }
 
       const out = [];
-      const recordResult = (m, result) => {
-        const cleanResult = { ...result };
-        // 结果幂等缓存：applied/conflict/rejected 均按首次结果回放，重放绝不产生第二次副作用
-        stmt.putProcessed.run(userId, m.mutationId, JSON.stringify(cleanResult), nowMs);
-        out.push(cleanResult);
-      };
-
       for (const m of body.mutations) {
         const prev = stmt.findProcessed.get(userId, m.mutationId);
         if (prev) {
           try { out.push(JSON.parse(prev.result_json)); continue; } catch { /* 损坏则按新事务重算 */ }
         }
-
-        const adapter = registry.get(m.entity);
-        if (!adapter) {
-          recordResult(m, { mutationId: m.mutationId, entity: m.entity, id: m.id, status: 'rejected', revision: 0, error: `未注册的实体类型：${m.entity}` });
-          continue;
-        }
-
-        const c = compiled.get(adapter.entityType);
-        if (adapter.singleton && m.id !== (adapter.singletonId || 'self')) {
-          recordResult(m, { mutationId: m.mutationId, entity: m.entity, id: m.id, status: 'rejected', revision: 0, error: `单例实体 id 必须为 ${adapter.singletonId || 'self'}` });
-          continue;
-        }
-
-        const row = c.select.get(userId, m.id);
-
-        if (m.op === 'delete') {
-          if (!row) {
-            recordResult(m, { mutationId: m.mutationId, entity: m.entity, id: m.id, op: 'delete', status: 'applied', revision: 0 });
-            continue;
-          }
-          if (Number(m.baseRevision) !== row.revision) {
-            recordResult(m, {
-              mutationId: m.mutationId, entity: m.entity, id: m.id, op: 'delete', status: 'conflict',
-              revision: row.revision, serverData: adapter.toDto(row),
-            });
-            continue;
-          }
-          if (row.deleted_at) {
-            recordResult(m, { mutationId: m.mutationId, entity: m.entity, id: m.id, op: 'delete', status: 'applied', revision: row.revision });
-            continue;
-          }
-          const rev = row.revision + 1;
-          c.deleteRow.run(nowMs, rev, nowMs, userId, m.id);
-          stmt.insertOp.run(userId, adapter.entityType, m.id, 'delete', rev, nowMs);
-          recordResult(m, { mutationId: m.mutationId, entity: m.entity, id: m.id, op: 'delete', status: 'applied', revision: rev });
-          continue;
-        }
-
-        // op === 'upsert'
-        const errMsg = adapter.validate(m.data, m.id);
-        if (errMsg) {
-          recordResult(m, { mutationId: m.mutationId, entity: m.entity, id: m.id, status: 'rejected', revision: row ? row.revision : 0, error: errMsg });
-          continue;
-        }
-
-        const isFieldMerge = typeof adapter.mergeData === 'function';
-        if (!isFieldMerge && row && Number(m.baseRevision) !== row.revision) {
-          recordResult(m, {
-            mutationId: m.mutationId, entity: m.entity, id: m.id, status: 'conflict',
-            revision: row.revision, serverData: adapter.toDto(row),
-          });
-          continue;
-        }
-
-        const sourceData = isFieldMerge
-          ? adapter.mergeData(row && !row.deleted_at ? adapter.toDto(row) : null, m.data, nowMs)
-          : m.data;
-        const clean = adapter.cleanData(sourceData, { visibility: m.visibility, existingRow: row });
-        const json = JSON.stringify(clean);
-        const extraCols = adapter.columnValues(clean, adapter.resolveContext ? adapter.resolveContext(clean, { visibility: m.visibility, existingRow: row }) : {});
-        const visUnchanged = !('visibility' in clean) || !row || row.visibility === clean.visibility;
-
-        // 内容未变快路径：同 revision 直接成功，不制造新 revision / 新流水 / 更新 updated_at_ms（防多端回声自激）
-        if (row && !row.deleted_at && row.data_json === json && visUnchanged) {
-          recordResult(m, { mutationId: m.mutationId, entity: m.entity, id: m.id, op: 'upsert', status: 'applied', revision: row.revision, unchanged: true });
-          continue;
-        }
-
-        const rev = row ? row.revision + 1 : 1;
-        const createdMs = row ? row.created_at_ms : nowMs;
-        if (row) {
-          c.updateUpsert.run(...extraCols, json, rev, nowMs, userId, m.id);
-        } else {
-          c.insertUpsert.run(userId, m.id, ...extraCols, json, rev, createdMs, nowMs);
-        }
-        stmt.insertOp.run(userId, adapter.entityType, m.id, 'upsert', rev, nowMs);
-        recordResult(m, { mutationId: m.mutationId, entity: m.entity, id: m.id, op: 'upsert', status: 'applied', revision: rev });
+        const result = applySingle(userId, m, { nowMs });
+        stmt.putProcessed.run(userId, m.mutationId, JSON.stringify(result), nowMs);
+        out.push(result);
       }
 
       return {
@@ -162,7 +183,6 @@ export function createSyncCore({ db, tx, adapters = createBaseRevisionAdapters()
       const raw = stmt.pullPage.all(userId, cur, lim + 1);
       const hasMore = raw.length > lim;
       const page = raw.slice(0, lim);
-      // 游标取本页原始流水最后一行 seq：即使后面按实体去重合并，也绝不会跨过未下发的流水序号
       const nextCursor = page.length ? page[page.length - 1].seq : cur;
 
       const byEntity = new Map();
@@ -172,9 +192,9 @@ export function createSyncCore({ db, tx, adapters = createBaseRevisionAdapters()
       const changes = [];
       for (const it of latestOps) {
         const adapter = registry.get(it.entity_type);
-        if (!adapter) continue; // 注册表已下线某历史类型时安全跳过（游标仍推进）
+        if (!adapter) continue;
         const c = compiled.get(adapter.entityType);
-        const row = c.select.get(userId, it.entity_id);
+        const row = c.select(userId, it.entity_id);
         if (!row) {
           changes.push({ seq: it.seq, entity: it.entity_type, id: it.entity_id, op: 'delete', revision: 0, deletedAt: now(), data: null });
           continue;
@@ -205,7 +225,7 @@ export function createSyncCore({ db, tx, adapters = createBaseRevisionAdapters()
     const adapter = registry.get(entityType);
     if (!adapter || !entityId) return null;
     const c = compiled.get(adapter.entityType);
-    const row = c.select.get(userId, String(entityId));
+    const row = c.select(userId, String(entityId));
     if (!row) return null;
     return {
       entity: adapter.entityType,
@@ -217,5 +237,5 @@ export function createSyncCore({ db, tx, adapters = createBaseRevisionAdapters()
     };
   }
 
-  return { push, pull, getEntity, registry };
+  return { push, pull, getEntity, applySingle, registry };
 }

@@ -1,6 +1,6 @@
 // 本地运行时组合根：按登录身份隔离个人草稿 localStorage 键，并提供公共覆盖层的本地离线缓存
 // - 游客 userId=null → travel-taxonomy-drafts-v1:guest（永不联网上传）
-// - 登录成员 → travel-taxonomy-drafts-v1:u-<userId>（本机缓存，云端同步由 sync-personal.js 负责）
+// - 登录成员 → travel-taxonomy-drafts-v1:u-<userId>（本机缓存，云端同步由统一 SyncCore 引擎（entity-extensions.js 的 taxonomy_personal 扩展）负责）
 import { createTaxonomyIndex } from './index-store.js';
 import { validateTaxonomyDraft } from '../../domain/taxonomy/model.js';
 

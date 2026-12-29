@@ -12,6 +12,7 @@ import { loadRegions, visiblePoints, regionOf, regionStats } from '../shared/reg
 import { categoryBadgeForPoint, filterChipsHtml } from '../shared/category-badge.js';
 import { matchCategoryAndFacets } from '../domain/taxonomy/facets.js';
 import { bootstrapTaxonomySync } from '../shared/taxonomy/cloud-bootstrap.js';
+import { createTaxonomyPersonalSyncController } from '../client/storage/entity-extensions.js';
 
 /* 设计门 L1 · 例外 · Leaflet 的 color/fillColor 会写进 SVG 属性，CSS 变量不解析 · 与 --city-other 同值，改令牌要同步这里 */
 const CITY_FALLBACK = '#546570';
@@ -274,7 +275,13 @@ async function main() {
   ]);
   // 关闭板块（enabled=false）的点位不进列表、不计入统计；数据本身保留
   points = visiblePoints(points, regionIndex);
-    taxRuntime = bootstrapTaxonomySync({ points }).index;
+    taxRuntime = bootstrapTaxonomySync({
+      points,
+      personalSyncFactory: ({ index }) => createTaxonomyPersonalSyncController({
+        index,
+        engineProvider: () => import('../client/storage/runtime-sync.js').then((m) => m.getUserSyncEngine()).then((r) => (r && r.engine) || null),
+      }),
+    }).index;
   taxRuntime.onChange(() => render());
   state.checked = new Set(Object.keys(visitRepo.getCheckins()));
   if (visitRepo.degraded) showDegradedBanner('IndexedDB 不可用，打卡改动只会留在内存、刷新即丢；请关闭隐私模式或检查浏览器存储权限');

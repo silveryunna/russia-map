@@ -161,3 +161,11 @@ npm run publish
 - `capacitor.config.json` 保持**不配 `server.url`**（原因见 `AGENTS.md`：避免 `WebViewLocalServer` 代理 HTML 压缩流）。
 - 改 `android-shell/` 后必须重跑 `npm run build:android` 并重发 APK（壳页在 APK assets 里）；只改 `src/` 网页代码只需 `npm run publish`（远程页即时生效，用户不用重装 APK）。
 - 若以后后端改了 `/api/v1/health` 的 `nativeApi`/`minNativeApi` 区间，记得同步 `android-shell/shell-logic.js` 的 `CLIENT_NATIVE_API` 并重发 APK。
+
+
+## SharePack 只读分享短链与同步运维（P1 完成后）
+- **唯一同步协议**：`/api/v1/sync/v2/push|pull|entity`（写 `sync_ops`）；旧 `/api/v1/sync/push|pull` 已 404 退役。偏好、个人分类、轨迹元数据的旧 PUT 兼容路由仍开放给旧缓存页面过渡期调用，但服务端内部统一走 `syncCore.applySingle` 写同一 `sync_ops`（不产生第二套流水）。
+- **SharePack**：存 `share_packs` 表（含 `trip`/`track`/`note` 三类），公开读取 `GET /api/v1/public/share-packs/:token`（`Cache-Control: no-store`）。撤销立即物理删行；过期快照返回 404。
+- **nginx `/s/` 配置**：vhost `/www/server/panel/vhost/nginx/julyyunna.art.conf` 必须含 `location ^~ /s/ { try_files $uri /s.html; }`（改配置先 `cp -a` 备份到 `/root/niuma-ops-backup-nginx-<时间戳>.conf`，再 `nginx -t && nginx -s reload`）。`s.html` 内带 `<base href="/">`，资源按站点根加载。天地图 Key 所在的 `location ^~ /tdt/` 与 ACME 续期段 `/.well-known/acme-challenge/` 严禁改动。
+- **旧 PHP 状态**：`/www/wwwroot/julyyunna.art/api/` 已移出 webroot 至 `/root/niuma-php-retired-backup/`（归档留底，不再被 PHP-FPM 执行）；`location ^~ /api/` 对非 `/api/v1/` 请求直接 `return 404` JSON。切勿把 PHP 文件放回 webroot 或恢复 PHP-FPM location。
+- **磁盘文件备份**：`track-files/`（轨迹 `.gz`）与 `media-files/`（相册 JPEG）均在 `/srv/niuma/data/` 下、webroot 之外，已由每日完整备份脚本 `tools/deploy/backup-app-db.sh` 打包；物理删除统一经 `blob_gc` 24h 宽限期由后端 sweep 执行。

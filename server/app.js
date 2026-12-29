@@ -22,12 +22,15 @@ import { registerAiRoutes } from './modules/ai.js';
 import { registerSyncRoutes } from './modules/sync.js';
 import { registerTaxonomyRoutes } from './modules/taxonomy.js';
 import { registerPreferenceRoutes } from './modules/preferences.js';
-import { registerTrackRoutes } from './modules/tracks.js';
+import { registerTrackRoutes, purgeExpiredTrackTombstones, TRACK_LIMITS } from './modules/tracks.js';
 import { registerTrackShareRoutes } from './modules/track-shares.js';
 import { createMediaSigner, resolveMediaSignSecret } from './modules/media-sign.js';
 import { createImmichContext, registerImmichRoutes } from './modules/immich.js';
 import { registerAlbumRoutes } from './modules/albums.js';
 import { registerAdminToolRoutes } from './modules/admin-tools.js';
+import { createSyncCore } from './sync/core.js';
+import { createShareStore } from './share/share-store.js';
+import { registerSharePackRoutes } from './modules/share-packs.js';
 
 export function ensureBootstrapAdmin(db, config, log = () => {}) {
   const activeAdmins = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND disabled = 0").get().c;
@@ -104,6 +107,8 @@ export function createApp(opts = {}) {
   // 定期 GC：每 10 分钟扫一次到期 blob_gc 与超宽限期磁盘孤儿；unref + onClose 清理保证测试进程可正常退出
   const blobGcTimer = setInterval(() => {
     try {
+      // 服务端按保留期（14 天）自动清理到期轨迹软删墓碑（不再依赖用户访问列表接口触发），候选块进 blob_gc
+      purgeExpiredTrackTombstones({ db, tx, trackDir: config.trackDir, blobStore, limit: TRACK_LIMITS.purgeBatchLimit });
       blobStore.sweep();
       blobStore.sweepOrphanDiskFiles();
     } catch (e) {
@@ -165,11 +170,14 @@ export function createApp(opts = {}) {
   registerUserRoutes(app, { db, auth, tx, blobStore });
   registerPostRoutes(app, { db });
   registerAiRoutes(app, { db, config, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
-  registerSyncRoutes(app, { db, tx });
-  registerTaxonomyRoutes(app, { db, tx });
-  registerPreferenceRoutes(app, { db, tx });
-  registerTrackRoutes(app, { db, tx, trackDir: config.trackDir, blobStore });
-  registerTrackShareRoutes(app, { db });
+  const syncCore = createSyncCore({ db, tx }); // 全站唯一 SyncCore 实例（同步路由与旧 REST 兼容壳共用，同一 sync_ops 流水）
+  registerSyncRoutes(app, { db, tx, syncCore });
+  registerTaxonomyRoutes(app, { db, tx, syncCore });
+  registerPreferenceRoutes(app, { db, tx, syncCore });
+  registerTrackRoutes(app, { db, tx, trackDir: config.trackDir, blobStore, syncCore });
+  const shareStore = createShareStore({ db, pointsMap: opts.pointsMap || null }); // 全站唯一 SharePack 存储服务实例（统一 share_packs 表）
+  registerTrackShareRoutes(app, { db, shareStore });
+  registerSharePackRoutes(app, { db, shareStore });
   registerAlbumRoutes(app, { db, tx, mediaDir: config.mediaDir, signer: mediaSigner, immichCtx, blobStore });
   registerImmichRoutes(app, { ctx: immichCtx });
   registerAdminToolRoutes(app, { db, config, mediaDir: config.mediaDir, blobStore });

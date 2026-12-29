@@ -32,6 +32,7 @@ const SHELL_ASSETS = [
   './plan.html',
   './today.html',
   './account.html',
+  './s.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',

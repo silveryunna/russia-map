@@ -95,6 +95,7 @@ export default defineConfig({
         account: resolve(ROOT, 'src/account.html'),
         plan: resolve(ROOT, 'src/plan.html'),
         today: resolve(ROOT, 'src/today.html'),
+        sharePack: resolve(ROOT, 'src/s.html'),
       },
       output: {
         // P0 架构红线：Rolldown 运行时帮助模块（__exportAll/__commonJSMin 等）绝不允许并入任何 HTML 入口 chunk，

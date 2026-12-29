@@ -1,25 +1,34 @@
 #!/usr/bin/env node
-// 偏好云同步协调器 + 原生镜像 + 纯合并模型回归测试（全部注入假依赖，零真实网络）
+// Prefs 偏好统一经 SyncCore 同步的回归测试（P1.3 取代旧 prefs/cloud-sync.js 多轨协调器测试）：
+// 保留纯模型白名单/LWW 与原生 Preferences 本机镜像用例；同步链路全部在真实 Fastify /api/v1/sync/v2 上实证：
+//  - 本地编辑对账进统一 Outbox、只请求 /sync/v2 绝不发 /me/preferences、device 字段服务端剥离；
+//  - 跨设备拉取收敛且零回声入队、fieldMerge 跨设备不同字段合并并通过 push serverData 即时回写本机；
+//  - 「localStorage 已改但未来得及入队即崩溃」由下次引擎 start() 基线对账自动补入 Outbox；
+//  - Discard 扩展实体用服务端权威快照恢复本地未推修改且更新基线（不立即反弹重传）；静态守卫旧轨零残留。
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
+import { createApp } from '../server/app.js';
 import {
   accountCloudPayload, mergeAccountPayloads, sanitizeCloudPayload, prefsFromLegacy, defaultPreferences,
 } from '../src/domain/prefs/model.js';
-import { createPrefsCloudSync } from '../src/shared/prefs/cloud-sync.js';
-import { readNativePrefsDoc, writeNativePrefsDoc } from '../src/shared/prefs/native-device.js';
+import { openTripStore, createMemoryDriver } from '../src/client/storage/trip-store.js';
+import { createSyncEngine } from '../src/client/storage/sync-engine.js';
+import { createSyncApi } from '../src/client/api/modules/sync.js';
+import { createEntityExtensions } from '../src/client/storage/entity-extensions.js';
+import { writeNativePrefsDoc, readNativePrefsDoc } from '../src/shared/prefs/native-device.js';
 
 const T0 = 1700000000000;
 const mkAppearance = (preset = 'lemon', warmth = 0) => ({ preset, params: { yellowWarmth: warmth, paperTone: 50, gridStrength: 50, cardTopBand: true } });
+function ok(msg) { console.log('✅ ' + msg); }
 
 // 1) 云端白名单绝不包含设备字段
 const doc = defaultPreferences(T0);
 doc.device.miniCardsEnabled = true;
 const cp = accountCloudPayload(doc, T0);
-const cpStr = JSON.stringify(cp);
-assert.ok(!cpStr.includes('device') && !cpStr.includes('miniCardsEnabled') && !cpStr.includes('savedAtMs'));
-ok('云端投影白名单严格剥离设备开关与本地时间戳');
+assert.ok(!JSON.stringify(cp).includes('device') && !JSON.stringify(cp).includes('miniCardsEnabled') && !JSON.stringify(cp).includes('savedAtMs'));
+ok('1) 云端投影白名单严格剥离设备开关与本地时间戳');
 
-// 2) 按字段时钟 LWW：两台设备改不同字段互不覆盖；相同时钟服务端优先
+// 2) 按字段时钟 LWW（保留原纯模型用例）
 const local = { ...cp, appearance: mkAppearance('lemon', 0), sublineMode: 'tags', clocks: { appearance: T0 - 5000, sublineMode: T0, clusterSummary: 0 } };
 const remote = { ...cp, appearance: mkAppearance('pure', 100), sublineMode: 'smart', clocks: { appearance: T0 - 1000, sublineMode: T0 - 5000, clusterSummary: 0 } };
 const m = mergeAccountPayloads(local, remote, T0);
@@ -27,7 +36,6 @@ assert.equal(m.merged.appearance.preset, 'pure');
 assert.equal(m.merged.sublineMode, 'tags');
 assert.equal(m.changedLocal, true);
 assert.equal(m.needPush, true);
-
 const tieLocal = { ...local, sublineMode: 'tags', clocks: { ...local.clocks, sublineMode: T0 } };
 const tieRemote = { ...remote, sublineMode: 'score', clocks: { ...remote.clocks, sublineMode: T0 } };
 assert.equal(mergeAccountPayloads(tieLocal, tieRemote, T0).merged.sublineMode, 'score');
@@ -36,119 +44,129 @@ assert.equal(poison.clocks.appearance, T0 + 5 * 60 * 1000);
 const legacy = prefsFromLegacy(JSON.stringify({ preset: 'pure', params: { yellowWarmth: 100 }, sublineMode: 'tags' }), '1', T0);
 assert.equal(legacy.device.miniCardsEnabled, true);
 assert.equal(legacy.appearance.preset, 'pure');
-ok('字段级时钟合并、平手服务端优先、防时钟毒化与旧键迁移全部正确');
+ok('2) 字段级时钟合并、平手服务端优先、防时钟毒化与旧键迁移全部正确');
 
-function makeStoreHarness(initialDoc) {
-  let cur = sanitizePrefsDoc(initialDoc);
-  let cb = null;
+// 隔离模拟每台设备各自独立的内存 PrefsService（带 applyMergedAccount 无回声特性 + 可控本地时钟 edit）
+function makePrefsHarness(initial) {
+  let cur = JSON.parse(JSON.stringify(initial || defaultPreferences(T0)));
   const applied = [];
   return {
+    applied,
     store: {
       getLocalDoc: () => JSON.parse(JSON.stringify(cur)),
       applyMergedAccount: (payload) => {
         applied.push(payload);
+        if (!payload || !payload.appearance) return;
         cur = { ...cur, appearance: payload.appearance, sublineMode: payload.sublineMode, clusterSummary: payload.clusterSummary, clocks: { ...payload.clocks } };
       },
-      onAccountPrefsChanged: (fn) => { cb = fn; return () => { cb = null; }; },
     },
-    applied,
-    editAppearance(preset, clock) {
-      cur = { ...cur, appearance: mkAppearance(preset, preset === 'pure' ? 100 : 0) };
-      cur.clocks.appearance = clock;
-      if (cb) cb('appearance');
+    edit(field, value, clock) {
+      cur = { ...cur, [field]: value, clocks: { ...cur.clocks, [field]: clock } };
     },
   };
 }
-function sanitizePrefsDoc(d) { return JSON.parse(JSON.stringify(d)); }
-function ok(msg) { console.log('✅ ' + msg); }
 
-// 3) 游客全程零请求（start + 本地改动 + flush 都不触发 request）
-{
-  const calls = [];
-  const h = makeStoreHarness(defaultPreferences(T0));
-  const sync = createPrefsCloudSync({
-    request: async (...args) => { calls.push(args); return { revision: 1, preferences: null }; },
-    getToken: () => '', getUser: () => null, store: h.store, now: () => T0, debounceMs: 100000,
-  });
-  sync.start();
-  h.editAppearance('pure', T0);
-  await sync.flush();
-  assert.equal(calls.length, 0, '游客偏好同步不得发出任何网络请求');
-  sync.stop();
+const app = createApp({ dbPath: ':memory:', env: { NODE_ENV: 'test' }, configOverrides: { adminInitialPassword: 'AdminSecret!2026' } });
+async function makeUserDeps(username, pw) {
+  const adminTok = (await app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { username: 'admin', password: 'AdminSecret!2026' } })).json().token;
+  await app.inject({ method: 'POST', url: '/api/v1/users', headers: { authorization: `Bearer ${adminTok}` }, payload: { username, password: pw } });
+  const j = (await app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { username, password: pw } })).json();
+  const urls = [];
+  const fetchImpl = async (url, init = {}) => {
+    urls.push((init.method || 'GET') + ' ' + String(url).split('?')[0]);
+    const u = new URL(url, 'http://local.test');
+    const r = await app.inject({
+      method: init.method || 'GET', url: u.pathname + u.search,
+      headers: { ...(init.headers || {}), authorization: `Bearer ${j.token}` },
+      ...(init.body !== undefined ? { payload: init.body } : {}),
+    });
+    return { ok: r.statusCode >= 200 && r.statusCode < 300, status: r.statusCode, json: async () => r.json() };
+  };
+  return { userId: j.user.id, token: j.token, fetchImpl, urls };
 }
-ok('游客 start/edit/flush 全路径 0 网络调用');
 
-// 4) 成员合并不同字段 -> 本地落地远端配色、保留本地副行并推回合并结果
-{
-  const calls = [];
-  let serverPrefs = remote;
-  let serverRev = 3;
-  const h = makeStoreHarness({ ...defaultPreferences(T0), appearance: local.appearance, sublineMode: 'tags', clocks: local.clocks });
-  const sync = createPrefsCloudSync({
-    request: async (method, url, { body } = {}) => {
-      calls.push({ method, body });
-      if (method === 'GET') return { revision: serverRev, updatedAtMs: T0, preferences: serverPrefs };
-      serverPrefs = body.preferences; serverRev += 1;
-      return { revision: serverRev, updatedAtMs: T0, preferences: serverPrefs };
-    },
-    getToken: () => 'tokA', getUser: () => ({ id: 'uA' }), store: h.store, now: () => T0, debounceMs: 100000,
-  });
-  sync.start();
-  await sync.flush();
-  assert.equal(h.applied.length, 1);
-  assert.equal(h.applied[0].appearance.preset, 'pure');
-  assert.equal(h.applied[0].sublineMode, 'tags');
-  const puts = calls.filter((c) => c.method === 'PUT');
-  assert.equal(puts.length, 1);
-  assert.equal(puts[0].body.baseRevision, 3);
-  assert.equal(serverPrefs.sublineMode, 'tags');
-  sync.stop();
+let drvSeq = 0;
+function freshStore() {
+  const d = createMemoryDriver();
+  d.lockName = 'pref-sync-t-' + (++drvSeq);
+  return openTripStore({ driver: d, syncOutbox: true });
 }
-ok('成员首次拉取：远端新配色与本地新副行双保留，合并结果按 baseRevision 回写');
-
-// 5) 409 冲突自动 GET 重合并并重试一次
-{
-  let serverRev = 5;
-  let serverPrefs = { ...remote, revision: undefined };
-  let putAttempts = 0;
-  const h = makeStoreHarness({ ...defaultPreferences(T0), sublineMode: 'tags', clocks: { ...defaultPreferences(T0).clocks, sublineMode: T0 + 1000 } });
-  const sync = createPrefsCloudSync({
-    request: async (method, url, { body } = {}) => {
-      if (method === 'GET') return { revision: serverRev, preferences: serverPrefs };
-      putAttempts++;
-      if (putAttempts === 1) throw Object.assign(new Error('conflict'), { status: 409 });
-      serverRev += 1; serverPrefs = body.preferences;
-      return { revision: serverRev, preferences: serverPrefs };
-    },
-    getToken: () => 'tokA', getUser: () => ({ id: 'uA' }), store: h.store, now: () => T0, debounceMs: 100000,
+function makeEngine(store, userId, fetchImpl, prefsStore, { autoFlush = false, autoPullOnStart = false } = {}) {
+  const ext = createEntityExtensions({ store, prefsStore }).extensions;
+  return createSyncEngine({
+    store, userId, api: createSyncApi({ fetchImpl }), extensions: ext,
+    autoFlush, autoPullOnStart,
+    timerSet: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; },
   });
-  h.editAppearance('pure', T0 + 2000); // 在未 start 前不会进定时器（cb 尚未绑定），随后 flush 直接合并
-  await sync.flush();
-  assert.ok(putAttempts >= 2, '409 后必须重新拉取并再次 PUT');
-  assert.equal(serverPrefs.appearance.preset, 'pure');
-  assert.equal(sync.debugState().dirty, false);
-  sync.stop();
 }
-ok('409 revision-conflict 自动拉新、按字段再合并并重试成功');
 
-// 6) token 在请求途中被切换（退出或换号）：迟到响应直接丢弃，不污染新身份
-{
-  let token = 'tokOld';
-  const h = makeStoreHarness(defaultPreferences(T0));
-  const sync = createPrefsCloudSync({
-    request: async (method) => {
-      if (method === 'GET') { token = 'tokNew'; return { revision: 9, preferences: remote }; }
-      throw new Error('不应发起 PUT');
-    },
-    getToken: () => token, getUser: () => ({ id: 'u' }), store: h.store, now: () => T0, debounceMs: 100000,
-  });
-  await sync.flush();
-  assert.equal(h.applied.length, 0, '旧 token 的迟到响应绝不能写回新会话');
-  sync.stop();
+try {
+  const ua = await makeUserDeps('synprefa', 'PrefA!123456');
+
+  // 3) 本地编辑对账 → 统一 Outbox → 只走 /sync/v2 → 写统一流水且剥离 device
+  const hA = makePrefsHarness();
+  hA.edit('sublineMode', 'tags', T0 + 1000);
+  const sA = await freshStore();
+  const eA = makeEngine(sA, ua.userId, ua.fetchImpl, hA.store);
+  await eA.reconcileExtensions({ schedule: false });
+  assert.ok((await sA.listOutbox()).some((i) => i.entity === 'prefs' && i.entityId === 'self'), '对账后 prefs 变更进入统一 Outbox 表');
+  await eA.syncNow();
+  assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM user_preferences').get().c, 1);
+  assert.ok(app.niuma.db.prepare("SELECT COUNT(*) AS c FROM sync_ops WHERE entity_type = 'prefs'").get().c >= 1, 'prefs 写入统一 sync_ops 流水');
+  const prefsRowJson = app.niuma.db.prepare('SELECT data_json FROM user_preferences').get().data_json;
+  assert.ok(!prefsRowJson.includes('device') && !prefsRowJson.includes('miniCardsEnabled'), '服务端落库剥离 device 开关');
+  assert.ok(ua.urls.length > 0 && ua.urls.every((u) => u.includes('/api/v1/sync/v2/')), '同步请求全部且只走 /api/v1/sync/v2：' + ua.urls.join(', '));
+  ok('3) 本地偏好经对账入统一 Outbox、只走 /sync/v2、写统一流水');
+
+  // 4) 跨设备 pull 收敛零回声 + fieldMerge 并发不同字段合并并回写本机
+  const hB = makePrefsHarness();
+  const sB = await freshStore();
+  const eB = makeEngine(sB, ua.userId, ua.fetchImpl, hB.store);
+  await eB.pull();
+  assert.equal(hB.store.getLocalDoc().sublineMode, 'tags', '设备 B pull 到 A 的偏好');
+  assert.equal((await sB.listOutbox()).filter((i) => i.entity === 'prefs').length, 0, 'pull 应用远端偏好零回声入队');
+
+  hA.edit('appearance', mkAppearance('lemon', 88), T0 + 5000);
+  hB.edit('clusterSummary', false, T0 + 6000);
+  await eA.reconcileExtensions({ schedule: false });
+  await eA.flush(); // A 先推 appearance=lemon
+  await eB.reconcileExtensions({ schedule: false });
+  await eB.flush(); // B 未 pull 直接推（fieldMerge 免 409 自动合并 A 的 appearance，serverData 回写 B 本地）
+  assert.equal(hB.store.getLocalDoc().appearance.preset, 'lemon', 'B push 后通过 serverData 合并快照即时拿到 A 的 appearance 字段');
+  assert.equal(hB.store.getLocalDoc().clusterSummary, false, 'B 自身的 clusterSummary 修改保留');
+  assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM user_preferences').get().c, 1, '全账号仍只有一行 prefs');
+  ok('4) 跨设备并发改不同字段 fieldMerge 无冲突合并、serverData 回写本机、pull 零回声');
+
+  // 5) localStorage 已改但未入 Outbox 即崩溃 → 重启新 engine start() 基线对账自动补传
+  hA.edit('sublineMode', 'score', T0 + 9000);
+  assert.equal((await sA.listOutbox()).filter((i) => i.entity === 'prefs').length, 0, '模拟崩溃窗口：改动尚未进 Outbox');
+  // 同一本地库 store、全新 engine 实例模拟进程重启（内存 store 单库实例保持一致，重跑 start 流程）
+  await eA.stop();
+  const eARe = makeEngine(sA, ua.userId, ua.fetchImpl, hA.store, { autoFlush: true, autoPullOnStart: true });
+  await eARe.start();
+  await eARe.syncNow();
+  assert.equal(app.niuma.db.prepare("SELECT json_extract(data_json, '$.sublineMode') AS sm FROM user_preferences").get().sm, 'score', '重启对账自动补传了崩溃前未入队的本地修改');
+  assert.equal((await sA.listOutbox()).filter((i) => i.entity === 'prefs').length, 0, '补传后队列清空');
+  await eARe.stop();
+  ok('5) localStorage→Outbox 跨存储崩溃窗口由启动基线对账兜底补传');
+
+  // 6) Discard 扩展实体：本地未推的脏修改恢复为服务端权威值，且更新基线不立即重传
+  hA.edit('sublineMode', 'tags', T0 + 12000); // 本地未推改成 tags（服务端是 score）
+  await eA.reconcileExtensions({ schedule: false });
+  const pend = (await sA.listOutbox()).find((i) => i.entity === 'prefs');
+  assert.ok(pend, '未推修改已入 Outbox');
+  const rDisc = await eA.discardItem(pend.id);
+  assert.equal(rDisc.ok, true, JSON.stringify(rDisc));
+  assert.equal(hA.store.getLocalDoc().sublineMode, 'score', 'Discard 后本地脏值被服务端最新值 score 覆盖');
+  assert.equal((await sA.listOutbox()).length, 0, 'Discard 后队列清空');
+  await eA.reconcileExtensions({ schedule: false });
+  assert.equal((await sA.listOutbox()).length, 0, 'Discard 后基线已对齐服务端，reconcile 不会把旧值重新入队');
+  ok('6) Discard 扩展实体恢复服务端权威值且基线同步更新不弹回');
+} finally {
+  await app.close();
 }
-ok('token 中途切换时丢弃迟到云端响应，防止串号覆盖');
 
-// 7) 原生 Preferences 镜像读写（模拟 App 换 origin 后 localStorage 为空）
+// 7) 原生 Preferences 镜像读写（保留）
 {
   const mem = new Map();
   const root = { Capacitor: { Plugins: { Preferences: {
@@ -160,13 +178,21 @@ ok('token 中途切换时丢弃迟到云端响应，防止串号覆盖');
   assert.equal(got.device.miniCardsEnabled, true);
   assert.equal(await readNativePrefsDoc({}), null, '普通浏览器无原生桥时优雅返回 null');
 }
-ok('原生 Preferences 本机镜像读写闭环与无桥降级正常');
+ok('7) 原生 Preferences 本机镜像读写闭环与无桥降级正常');
 
-// 8) 静态架构守护：不走静态 @capacitor import、不耦合旧 Outbox/runtime-sync
-const nd = readFileSync(new URL('../src/shared/prefs/native-device.js', import.meta.url), 'utf8')
-  .split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
-assert.ok(!/import\s+[^'"\n]*['"]@capacitor/.test(nd), '原生桥适配严禁静态 import @capacitor');
-const cs = readFileSync(new URL('../src/shared/prefs/cloud-sync.js', import.meta.url), 'utf8')
-  .split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
-assert.ok(!cs.includes('runtime-sync') && !cs.includes('sync-engine') && !cs.includes('outbox'), '偏好同步不得耦合旧 Outbox 状态机');
-ok('静态边界守护通过：无静态 @capacitor 引用、与旧同步引擎完全解耦');
+// 8) 静态架构守护：旧独立协调器已删除、PrefsService 不直连网络、不引用旧 cloud-sync
+{
+  const root = new URL('../', import.meta.url);
+  assert.ok(!existsSync(new URL('src/shared/prefs/cloud-sync.js', root)), '旧 src/shared/prefs/cloud-sync.js 必须已删除');
+  const serviceSrc = readFileSync(new URL('src/shared/prefs/service.js', root), 'utf8')
+    .split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+  assert.ok(!serviceSrc.includes('cloud-sync') && !serviceSrc.includes('/api/v1/me/preferences') && !serviceSrc.includes('startAccountPrefsSync'), 'PrefsService 不得再内嵌独立云请求协调器');
+  const extSrc = readFileSync(new URL('src/client/storage/entity-extensions.js', root), 'utf8');
+  assert.ok(!extSrc.includes('/api/v1/me/preferences'), 'prefs EntityHandler 只经 SyncCore push/pull，不直连旧偏好 PUT 接口');
+  const nd = readFileSync(new URL('src/shared/prefs/native-device.js', root), 'utf8')
+    .split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+  assert.ok(!/import\s+[^'"\n]*['"]@capacitor/.test(nd), '原生桥适配严禁静态 import @capacitor');
+}
+ok('8) 静态守卫通过：旧协调器文件已删、无独立偏好写接口请求、原生桥纯运行时探测');
+
+console.log('\nPrefs 统一 SyncCore 同步与原生镜像回归测试全部通过');

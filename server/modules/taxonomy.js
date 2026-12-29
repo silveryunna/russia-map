@@ -2,8 +2,10 @@
 //  - 公共目录修正层：GET 公开只读（游客可读公共数据）；PUT 仅管理员，整表乐观锁 baseRevision，原子替换。
 //  - 成员个人偏好层：GET/PUT 强制登录且严格 owner_id = req.user.id，整表乐观锁 baseRevision。
 // 校验复用纯领域 validateDraftsMap（与前端 index-store 同一口径），不触碰行程/打卡 Outbox 状态机。
+import { randomUUID } from 'node:crypto';
 import { requireUser, requireAdmin } from '../plugins/auth.js';
 import { validateDraftsMap } from '../../src/domain/taxonomy/model.js';
+import { createSyncCore } from '../sync/core.js';
 
 const MAX_DRAFTS_BYTES = 256 * 1024;
 
@@ -11,7 +13,8 @@ function isBaseRevision(v) {
   return Number.isInteger(v) && v >= 0;
 }
 
-export function registerTaxonomyRoutes(app, { db, tx }) {
+export function registerTaxonomyRoutes(app, { db, tx, syncCore = null }) {
+  const core = syncCore || createSyncCore({ db, tx });
   const readPublicState = () => db.prepare('SELECT revision, updated_at_ms FROM catalog_taxonomy_state WHERE id = 1').get();
   const readPublicMap = () => {
     const out = {};
@@ -73,6 +76,7 @@ export function registerTaxonomyRoutes(app, { db, tx }) {
     };
   });
 
+  // P1.3：写入统一委托 SyncCore applySingle（与 v2 push 同一内核同一 sync_ops 流水），用 deletedKeys 精确表达整表替换语义
   app.put('/api/v1/me/taxonomy-overrides', async (req, reply) => {
     if (!requireUser(req, reply)) return;
     const body = req.body || {};
@@ -82,22 +86,23 @@ export function registerTaxonomyRoutes(app, { db, tx }) {
     if (JSON.stringify(v.value).length > MAX_DRAFTS_BYTES) return reply.code(413).send({ error: '个人分类覆盖数据过大' });
 
     const ownerId = req.user.id;
+    const now = Date.now();
     const res = tx(() => {
-      const row = selectMember(ownerId);
-      const curRev = row ? row.revision : 0;
-      if (curRev !== body.baseRevision) return { conflict: true, revision: curRev, drafts: parseMemberDrafts(row) };
-      const now = Date.now();
-      const clean = v.value;
-      const nextRev = curRev + 1;
-      db.prepare(`INSERT INTO member_taxonomy_overrides(owner_id, data_json, revision, updated_at_ms) VALUES(?, ?, ?, ?)
-        ON CONFLICT(owner_id) DO UPDATE SET data_json = excluded.data_json, revision = excluded.revision, updated_at_ms = excluded.updated_at_ms`)
-        .run(ownerId, JSON.stringify(clean), nextRev, now);
-      return { conflict: false, revision: nextRev, drafts: clean, updatedAtMs: now };
+      const cur = parseMemberDrafts(selectMember(ownerId));
+      const deletedKeys = Object.keys(cur).filter((k) => !(k in v.value)); // 旧键 − 新键：与整表替换数学恒等
+      return core.applySingle(ownerId, {
+        mutationId: 'rest-tax-' + randomUUID(),
+        entity: 'taxonomy_personal', id: 'self', op: 'upsert', baseRevision: body.baseRevision,
+        data: { drafts: v.value, deletedKeys },
+      }, { checkBaseRevisionForMerge: true, nowMs: now });
     });
 
-    if (res.conflict) {
-      return reply.code(409).send({ error: '个人分类偏好已在其它设备更新', code: 'revision-conflict', revision: res.revision, drafts: res.drafts });
+    if (res.status === 'conflict') {
+      return reply.code(409).send({ error: '个人分类偏好已在其它设备更新', code: 'revision-conflict', revision: res.revision, drafts: res.serverData?.drafts || {} });
     }
-    return { version: 1, drafts: res.drafts, revision: res.revision, updatedAtMs: res.updatedAtMs };
+    if (res.status === 'rejected') return reply.code(400).send({ error: res.error || '个人分类覆盖校验失败' });
+
+    const row = selectMember(ownerId);
+    return { version: 1, drafts: parseMemberDrafts(row), revision: row.revision, updatedAtMs: row.updated_at_ms };
   });
 }

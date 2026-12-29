@@ -6,6 +6,17 @@
 //  - P1.1 先注册 trip / visit / leg（Leg 补上 D1 通行先验跨设备同步），后续实体按同接口注册进同一注册表，严禁另开同步通道。
 
 import { validateTrip, validateVisit, validateTransitLeg, TRIP_VISIBILITIES } from '../../src/domain/trip/schema.js';
+import { createPrefsAdapter, createTaxonomyPersonalAdapter, createTrackMetaAdapter } from './extra-adapters.js';
+
+/** SyncCore 默认完整实体注册表（P1.3 共 6 类：trip/visit/leg + prefs/taxonomy_personal/track_meta；唯一注册表入口） */
+export function createDefaultSyncAdapters(db) {
+  return [
+    ...createBaseRevisionAdapters(),
+    createPrefsAdapter(db),
+    createTaxonomyPersonalAdapter(db),
+    createTrackMetaAdapter(db),
+  ];
+}
 
 function parseRowJson(row) {
   try { return JSON.parse(row.data_json) || {}; } catch { return {}; }
@@ -120,7 +131,7 @@ export function createBaseRevisionAdapters() {
 export function createEntityRegistry(adapters) {
   const map = new Map();
   for (const a of adapters || []) {
-    if (!a || !a.entityType || !a.table) throw new Error('非法 EntityAdapter 定义');
+    if (!a || !a.entityType || (!a.table && !a.storage)) throw new Error('非法 EntityAdapter 定义');
     if (map.has(a.entityType)) throw new Error(`EntityAdapter 重复注册：${a.entityType}`);
     map.set(a.entityType, a);
   }

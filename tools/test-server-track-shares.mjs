@@ -34,7 +34,7 @@ try {
   const tokB = await mkUser('shareuserb', 'SharePassB!123');
   const userAId = app.niuma.db.prepare('SELECT id FROM users WHERE username = ?').get('shareusera').id;
 
-  assert.ok(app.niuma.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='track_share_snapshots'").get());
+  assert.ok(app.niuma.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='share_packs'").get(), 'P1.3 起统一快照表 share_packs 已建');
 
   // 1) 未登录一律 401；随机不存在 token 公开读 404
   assert.equal((await call('POST', '/api/v1/me/track-shares', { body: {} })).statusCode, 401);
@@ -91,7 +91,7 @@ try {
   assert.equal(created.statusCode, 201);
   const token = created.json().share.token;
   assert.match(token, /^[A-Za-z0-9_-]{20,32}$/);
-  const storedPayload = app.niuma.db.prepare('SELECT payload_json FROM track_share_snapshots WHERE token = ?').get(token).payload_json;
+  const storedPayload = app.niuma.db.prepare('SELECT payload_json FROM share_packs WHERE token = ?').get(token).payload_json;
   assert.ok(!storedPayload.includes('customSecretField') && !storedPayload.includes('secretLabel') && !storedPayload.includes('waypoints') && !storedPayload.includes('acc') && !storedPayload.includes('flags'), '落盘 payload_json 只剩白名单字段');
   const storedPointKeys = Object.keys(JSON.parse(storedPayload).segments[0].points[0]).sort();
   assert.deepEqual(storedPointKeys, ['ele', 'lat', 'lon', 'timeMs']);
@@ -140,7 +140,7 @@ try {
   assert.equal(cShare.statusCode, 201);
   const cToken = cShare.json().share.token;
   assert.equal((await call('DELETE', `/api/v1/users/${uidC}`, { token: adminTok })).statusCode, 200);
-  assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM track_share_snapshots WHERE token = ?').get(cToken).c, 0, '删号级联清掉快照表记录');
+  assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM share_packs WHERE token = ?').get(cToken).c, 0, '删号级联清掉快照表记录');
   assert.equal((await call('GET', `/api/v1/public/track-shares/${cToken}`)).statusCode, 404);
 
   console.log('轨迹只读脱敏分享快照服务端与领域草稿测试全部通过');

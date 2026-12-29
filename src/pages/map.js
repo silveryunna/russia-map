@@ -31,6 +31,7 @@ import { beaconPinHtml, beaconClusterHtml } from './map/beacon-html.js';
 import { categoryBadgeForPoint, filterChipsHtml } from '../shared/category-badge.js';
 import { matchCategoryAndFacets } from '../domain/taxonomy/facets.js';
 import { bootstrapTaxonomySync } from '../shared/taxonomy/cloud-bootstrap.js';
+import { createTaxonomyPersonalSyncController } from '../client/storage/entity-extensions.js';
 import { taxonomyEditorMountHtml, mountTaxonomyEditor } from '../shared/taxonomy/editor-view.js';
 import { installGpxToolboxEntry } from './map/track/entry-control.js';
 import { installTrackCalendarEntry } from './map/track/calendar-entry.js';
@@ -1419,7 +1420,13 @@ async function main() {
   window.__ratings__ = ratingsData;
   // 关闭板块（enabled=false）的点位不进地图、不计入统计；数据文件本身保留（当前全部板块含中国 cn 均已启用）
   points = filterVisiblePoints(points, regionIndex);
-  taxCloud = bootstrapTaxonomySync({ points }); taxRuntime = taxCloud.index;
+  taxCloud = bootstrapTaxonomySync({
+    points,
+    personalSyncFactory: ({ index }) => createTaxonomyPersonalSyncController({
+      index,
+      engineProvider: () => import('../client/storage/runtime-sync.js').then((m) => m.getUserSyncEngine()).then((r) => (r && r.engine) || null),
+    }),
+  }); taxRuntime = taxCloud.index;
   if (meta && Array.isArray(meta.cities)) meta.cities = meta.cities.filter(c => points.some(p => p.city === c));
   state.checked = new Set(Object.keys(visitRepo.getCheckins()));
   if (visitRepo.degraded) showDegradedBanner('IndexedDB 不可用，打卡改动只会留在内存、刷新即丢；请关闭隐私模式或检查浏览器存储权限');

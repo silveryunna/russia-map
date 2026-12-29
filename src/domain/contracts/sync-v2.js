@@ -2,7 +2,7 @@
 // 与旧 v1 的关键差异：
 // - entity 在传输层是合法字符串标识（^[a-z][a-z0-9_]*$），由服务端 EntityAdapter 注册表在应用层校验是否已注册；
 //   未注册实体只把该条变更标 rejected，不让 z.enum 把整批 400 拒掉；
-// - 同一套协议既服务 /api/v1/sync/v2/push|pull，也在过渡期兼容旧 URL /api/v1/sync/push|pull（同一 handler 与同一 sync_ops 流水，绝不双流水）。
+// - 唯一同步 HTTP 路径为 /api/v1/sync/v2/push|pull（P1.3 起旧 /api/v1/sync/push|pull 别名已删除 404，彻底单轨）。
 import { z } from 'zod';
 import { VisibilitySchema } from './api.js';
 import { SYNC_SCHEMA_VERSION } from '../sync-constants.js';

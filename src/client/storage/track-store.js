@@ -54,7 +54,13 @@ export async function openLocalTrackStore({ userId = null, idb = globalThis.inde
   return {
     mode: 'indexeddb', degraded: !!store.degraded, userId, dbName, mainStore: store,
     async put(session, fingerprint) {
-      await store.putTrackRecord({ id: session.id, fingerprint, session });
+      const prev = await store.getTrackRecord(session.id);
+      // 本地覆盖保存轨迹内容时必须保留云端乐观锁版本 serverRevision，避免后续推送退化成 baseRevision=0 假冲突；
+      // 指纹已变说明内容已修改，清除旧的云端去重关联标记。
+      const rec = { id: session.id, fingerprint, session };
+      if (prev && Number.isInteger(prev.serverRevision)) rec.serverRevision = prev.serverRevision;
+      if (prev && prev.cloudDedupOf && prev.fingerprint === fingerprint) rec.cloudDedupOf = prev.cloudDedupOf;
+      await store.putTrackRecord(rec);
       return { ok: true };
     },
     async getSession(id) {

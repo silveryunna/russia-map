@@ -9,9 +9,9 @@ import { michelinDimsForPoint, summarizeMemberRatings } from '../src/domain/rati
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // 1) 8 个 HTML 精确集合 + Vite input 同步
-const EXPECTED = ['account.html', 'album.html', 'index.html', 'list.html', 'map.html', 'notes.html', 'plan.html', 'today.html'];
+const EXPECTED = ['account.html', 'album.html', 'index.html', 'list.html', 'map.html', 'notes.html', 'plan.html', 's.html', 'today.html'];
 const srcHtml = readdirSync(resolve(root, 'src')).filter((f) => f.endsWith('.html')).sort();
-assert.deepEqual(srcHtml, EXPECTED, `src/*.html 必须恰好是 8 个保留页：${srcHtml}`);
+assert.deepEqual(srcHtml, EXPECTED, `src/*.html 必须恰好是 9 个保留页：${srcHtml}`);
 
 const viteSrc = readFileSync(resolve(root, 'vite.config.js'), 'utf8');
 assert(!viteSrc.includes('admin.html') && !viteSrc.includes('friend.html'), 'vite.config.js 不得再引用 admin/friend 入口');
@@ -21,7 +21,8 @@ for (const gone of [
   'src/admin.html', 'src/pages/admin.js', 'src/pages/admin.css', 'src/friend.html', 'src/pages/friend.js',
   'src/pages/notes2.js', 'content/notes/index.json', 'content/notes/example.md', 'data/field.json', 'photos/index.json',
   'tools/publish-content.mjs', 'tools/api-smoke.mjs',
-  'api/index.php', 'server/modules/trips.js',
+  'api/index.php', 'server/modules/trips.js', 'src/domain/contracts/sync.js',
+  'src/client/storage/track-sync-coordinator.js', 'src/shared/prefs/cloud-sync.js', 'src/shared/taxonomy/sync-personal.js',
 ]) {
   assert(!existsSync(resolve(root, gone)), `退役文件仍存在：${gone}`);
 }
