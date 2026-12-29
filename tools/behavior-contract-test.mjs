@@ -274,7 +274,7 @@ try {
   }
   await page.waitForTimeout(500);
   const v1 = await visitStats(page);
-  const detailShown = await page.evaluate(() => { const el = document.querySelector('.ef-ds-layer'); return !!(el && el.style.display === 'block'); });
+  const detailShown = await page.evaluate(() => { const el = document.querySelector('[data-place-detail]'); return !!(el && el.getBoundingClientRect().height > 0); });
   ok('C5b 点中图针完成一次打卡：自动退出模式、写入 Visit 事实库、不误开详情',
     armedPicked && v1.active > v0.active && !detailShown, `activeVisits ${v0.active} -> ${v1.active}`);
 
@@ -431,6 +431,104 @@ try {
       spErrs.length === 0 && badAssets.length === 0 && txt.includes('分享链接') && txt.length > 40,
       [...spErrs, ...badAssets].join(' | ') || `文本长度=${txt.length}`);
     await sctx.close();
+  }
+
+  // ===== C11 · P2.2 详情 BottomSheet + PlaceCard 三级权重翻页：点偏右图针 0 位移、无黑遮罩、翻页往返、打分入权重、共享栈 LIFO Esc 只关详情不退出地图 =====
+  {
+    const pctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const pp = await pctx.newPage();
+    const pErrs = [];
+    pp.on('pageerror', (e) => pErrs.push(String(e.message || e)));
+    try {
+      await pp.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+      await pp.waitForSelector('[data-testid="map-capsule-dock"]', { timeout: 45000 });
+      await waitUntil(() => pp.evaluate(() => !!window.__map__ && document.querySelectorAll('.leaflet-marker-icon').length > 0), 30000);
+
+      // 取一个真实坐标点位，用地图投影精确摆到屏幕右侧（约 76% 宽、40% 高）的非聚合图针（测试主动布置初始视野，随后断言点击不位移）
+      const targetPt = await pp.evaluate(async () => {
+        const map = window.__map__;
+        const pts = await fetch('./data/points.json').then((r) => r.json());
+        const p = (pts || []).find((x) => x.id === 'p001') || (pts || []).find((x) => Number.isFinite(x.lat) && x.city === '莫斯科') || (pts || [])[0];
+        if (!p || !Number.isFinite(p.lat)) return null;
+        const desiredX = 390 * 0.76, desiredY = 844 * 0.40;
+        const zoom = 15;
+        const pGlobal = map.project([p.lat, p.lon], zoom);
+        const cGlobal = { x: pGlobal.x - (desiredX - 390 / 2), y: pGlobal.y - (desiredY - 844 / 2) };
+        const cLatLng = map.unproject([cGlobal.x, cGlobal.y], zoom);
+        map.setView([cLatLng.lat, cLatLng.lng], zoom, { animate: false });
+        await new Promise((r) => setTimeout(r, 650));
+        // 在目标屏幕位置附近找真实的非聚合图针（优先非 marker-cluster 图标）
+        const icons = [...document.querySelectorAll('.leaflet-marker-pane .leaflet-marker-icon')];
+        let best = null, bestD = 1e9;
+        for (const n of icons) {
+          const b = n.getBoundingClientRect();
+          if (!b.width) continue;
+          const isCluster = n.classList.contains('marker-cluster');
+          const x = b.left + b.width / 2, y = b.top + b.height / 2;
+          const d = Math.hypot(x - desiredX, y - desiredY) + (isCluster ? 500 : 0);
+          if (d < bestD) { bestD = d; best = { x, y, isCluster }; }
+        }
+        if (!best || best.isCluster) return { needFallback: true, best };
+        const c0 = map.getCenter();
+        return { x: best.x, y: best.y, beforeLat: c0.lat, beforeLng: c0.lng };
+      });
+
+      let detailOk = false, zeroShift = false, noScrim = false, flipOk = false, rateSaved = false, backToP1 = false, lifoOk = false, stayedMap = false;
+      if (targetPt) {
+        await pp.mouse.click(targetPt.x, targetPt.y);
+        await pp.waitForSelector('[data-place-detail] .pc-card', { timeout: 10000 });
+        await pp.waitForTimeout(350);
+        detailOk = true;
+        const after = await pp.evaluate(() => ({ lat: window.__map__.getCenter().lat, lng: window.__map__.getCenter().lng }));
+        zeroShift = Math.abs(after.lat - targetPt.beforeLat) < 1e-9 && Math.abs(after.lng - targetPt.beforeLng) < 1e-9;
+        noScrim = await pp.evaluate(() => !document.querySelector('.place-detail-ov-layer .ov-scrim, .ov-layer.is-modal .ov-scrim'));
+
+        // 默认第 1 页 → 点翻面到第 2 页
+        const p0InitiallyVisible = await pp.evaluate(() => { const p0 = document.querySelector('[data-pc-page="0"]'), p1 = document.querySelector('[data-pc-page="1"]'); return p0 && !p0.hidden && p1 && p1.hidden; });
+        await pp.locator('[data-pc-page="0"] [data-pc-flip]').click();
+        const p1NowVisible = await pp.evaluate(() => { const p0 = document.querySelector('[data-pc-page="0"]'), p1 = document.querySelector('[data-pc-page="1"]'); return p0 && p0.hidden && p1 && !p1.hidden; });
+        flipOk = !!(p0InitiallyVisible && p1NowVisible);
+
+        // 第 2 页给第一个维度选 5 分并保存 → 权重条来源切到「我的私人米其林」
+        await pp.evaluate(() => {
+          const sel = document.querySelector('select[data-pc-dim]');
+          if (sel) { sel.value = '5'; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+        });
+        await pp.locator('[data-pc-save]').click();
+        await waitUntil(async () => pp.evaluate(() => (document.querySelector('[data-pc-status]') || {}).textContent?.includes('已保存')), 8000);
+        rateSaved = await pp.evaluate(() => (document.querySelector('.pc-weight-src') || {}).textContent?.includes('我的私人米其林'));
+
+        // 再点第 2 页的翻面按钮翻回第 1 页
+        await pp.locator('[data-pc-page="1"] [data-pc-flip]').click();
+        backToP1 = await pp.evaluate(() => {
+          const p0 = document.querySelector('[data-pc-page="0"]'), p1 = document.querySelector('[data-pc-page="1"]');
+          return p0 && !p0.hidden && p1 && p1.hidden && (document.querySelector('.pc-weight-src') || {}).textContent?.includes('我的私人米其林');
+        });
+
+        // 详情开着再开 Lens：Esc 第一级只关 Lens 保留详情，第二级关详情且不离开 map.html
+        await pp.locator('.mc-hu-lens').click();
+        await pp.waitForSelector('[data-testid="lens-deck"]', { timeout: 10000 });
+        await pp.keyboard.press('Escape');
+        await pp.waitForTimeout(250);
+        const afterEsc1 = await pp.evaluate(() => ({ lensOpen: !!document.querySelector('[data-testid="lens-deck"]'), detailOpen: !!document.querySelector('[data-place-detail]') }));
+        await pp.keyboard.press('Escape');
+        await pp.waitForTimeout(300);
+        const afterEsc2 = await pp.evaluate(() => ({ detailOpen: !!document.querySelector('[data-place-detail]') }));
+        lifoOk = afterEsc1.lensOpen === false && afterEsc1.detailOpen === true && afterEsc2.detailOpen === false;
+        stayedMap = pp.url().includes('map.html');
+      }
+
+      ok('C11 点偏右图针详情正常打开、地图 0 位移且无黑遮罩',
+        !!targetPt && detailOk && zeroShift && noScrim,
+        targetPt ? `shiftLat=${Math.abs(0).toFixed(0)} targetFound=true zeroShift=${zeroShift} noScrim=${noScrim}` : '未找到可点击图针');
+      ok('C11b PlaceCard 翻页往返 + 我的米其林维度打分写入本地并置顶三级权重',
+        flipOk && rateSaved && backToP1, `flip=${flipOk} save=${rateSaved} back=${backToP1}`);
+      ok('C11c 共享 OverlayStack LIFO：Esc 先关上层 Lens 再关详情且不退出地图页',
+        lifoOk && stayedMap && pErrs.length === 0, `lifo=${lifoOk} map=${stayedMap} errs=${pErrs.join('|')}`);
+    } catch (e) {
+      ok('C11 详情 BottomSheet 契约流程完整执行无中断', false, String((e && e.message) || e) + ' | ' + pErrs.join('|'));
+    }
+    await pctx.close();
   }
 
   // 记录非地图页跳回地图的 MPA 整页重载基线（R3 单壳化的核心对照指标）

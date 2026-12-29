@@ -491,8 +491,10 @@ export function mountMapMobileShell(opts) {
   }
 
   function buildAndMount() {
-    stack = createOverlayStack();
-    disposeBack = stack.installBackHandlers({
+    const externalStack = opts.overlayStack || null;
+    stack = externalStack || createOverlayStack();
+    // 外部注入共享 OverlayStack 时：backButton/Esc 处理器由宿主统一安装一次，本组件绝不重复注册（防一次按键触发多个栈监听器）
+    disposeBack = externalStack ? null : stack.installBackHandlers({
       onBeforeClose: () => {
         if (stack.count() > 0) return false; // 交给 closeTop 走标准 LIFO
         if (opts.isCheckinArmed && opts.isCheckinArmed()) { opts.onDisarmCheckin && opts.onDisarmCheckin('back'); return true; }
@@ -566,8 +568,11 @@ export function mountMapMobileShell(opts) {
     if (!active) return;
     if (fanHandle) fanHandle.close('teardown');
     if (focusTimer) { win.clearInterval(focusTimer); focusTimer = null; }
-    stack.closeAll('teardown');
-    if (disposeBack) disposeBack();
+    // 只关闭本组件自有的浮层（共享栈里可能有详情卡等非本组件浮层，严禁 closeAll 误伤）
+    for (const id of ['mc-lens', 'mc-lens-more', 'mc-tools', 'mc-gpx-actions', 'mc-catalog']) {
+      if (stack.isOpen(id)) stack.close(id, 'teardown');
+    }
+    if (disposeBack) { disposeBack(); disposeBack = null; }
     if (disposeMiniSub) disposeMiniSub();
     if (catalogObserver) catalogObserver.disconnect();
     if (root) root.remove();

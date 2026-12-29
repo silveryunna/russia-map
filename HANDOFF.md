@@ -40,6 +40,7 @@
     - **nginx 必须包含 `/s/` 回退**：`location ^~ /s/ { try_files $uri /s.html; }`（配置于 `/www/server/panel/vhost/nginx/julyyunna.art.conf`，备份在 `/root/` 下 `niuma-ops-backup-nginx-*`）。行为门新增 C10 `/s/<token>` 深链测试（相对脚本/样式零 404、说明卡正常）。
 - **数据单源**：公共点位与公共分类改 `data/points.base.json` / `data/category-overrides.json` / `data/facts/*.json` 后 `npm run build:data`（用户已拍板 Git 单源，P2 将撤掉公共分类在线直写 DB 的双写）。
 - **服务端目录与持久数据（release 之外）**：
+  - **P2.1 / P2.2 已完成上线**：P2.1（sha `bc935a6`）`place_ratings` 一人一点位一行表入 SyncCore 第 7 类实体 `place_rating`、本地主库 DB v5 `placeRatings` 同事务 Outbox、`Post`/`Visit` 剥离 `rating` 并经迁移 `013` 与 `migrateVisitRatingsIntoPlaceRatings` 迁移存量、`michelin-manual` 从平台 `ratings.json` 剥离改作站长 `place_ratings` 种子、只读聚合 `/api/v1/places/:id/ratings` 与 `/api/v1/place-ratings/summary`。P2.2 详情统一为**无全屏黑遮罩悬浮 BottomSheet + `PlaceCard`**（三级权重：我的米其林 > 朋友去重均分 > 平台分；页 1 平台与朋友/页 2 我的维度卡可编辑，点击翻页按钮往返）；入地图唯一共享 `mapOverlayStack`（详情+Lens+工具栈 LIFO，Esc/安卓返回只关栈顶详情不退出地图）；关闭 `L.Marker` 默认 `autoPanOnFocus` 根治点圆针聚焦平移（`autoPan:false` 管不到的 `_panOnFocus`），行为门新增 **C11/C11b/C11c**（偏右图针点击 0 位移、无遮罩、翻页打分往返、Esc LIFO）实证。
   - DB `/srv/niuma/data/app.db`（迁移 `server/db/migrations/001`–`013` 启动自动执行；`012_backfill_sync_ops.sql` 补齐存量 trip/visit/leg 到 `sync_ops`；`013_place_ratings.sql` 建第一方评分表 `place_ratings` 并由 `server/db/place-ratings-migrate.js` 幂等迁移存量 `posts.rating_json`/`visits.data_json.rating` 与 `michelin-manual` 种子）；
   - 磁盘资产 `/srv/niuma/data/media-files/`、`track-files/`、密钥文件 `.immich-crypto-key`、`.media-sign-secret`、`immich-config.json`；
   - 环境变量 `/etc/niuma-api.env`（`root:niuma 640`）；
@@ -55,6 +56,6 @@
 
 ## 6. 当前路线与未闭环欠账（速查，详见 `ROADMAP.md`）
 
-- 路线：**P0（已完成上线）** → **P1（已完成上线：P1.1 SyncCore/三态默认私有/BlobStore/删旧行程接口与 PHP，P1.2 客户端一库 v4/同事务 Outbox/Leg/Discard 修复，P1.3 Prefs/个人分类/Track元数据统一收口 + SharePack `/s/:token` + 删 v1 同步别名）** → **P2（Rating 独立唯一表 + 三级翻页评分卡进详情 + PlaceDirectory + 公共分类 Git 单源收口）** → **P3（MapEngine 增量图针/图层 datum 投影 + 唯一 BottomSheet/BackManager + 视图 mount/dispose 与窄屏 KeepAlive）** → **P4（Map Studio 私有建点建线走 SyncCore）**。
+- 路线：**P0（已完成上线）** → **P1（已完成上线：P1.1 SyncCore/三态默认私有/BlobStore/删旧行程接口与 PHP，P1.2 客户端一库 v4/同事务 Outbox/Leg/Discard 修复，P1.3 Prefs/个人分类/Track元数据统一收口 + SharePack `/s/:token` + 删 v1 同步别名）** → **P2（P2.1 评分独立表 `place_ratings` 三分离与同步、P2.2 三级权重翻页 PlaceCard + 无黑遮罩 BottomSheet 入共享 OverlayStack 已完成上线；待做 P2.3 PlaceDirectory + 公共分类 Git 单源收口）** → **P3（MapEngine 增量图针/图层 datum 投影 + 唯一 BottomSheet/BackManager + 视图 mount/dispose 与窄屏 KeepAlive）** → **P4（Map Studio 私有建点建线走 SyncCore）**。
 - 远期储备：打包 APK 过渡（需架构提前留 `HttpClient.baseUrl` 与 `PlaceDirectory` 可注入数据源，秒开任意页）、`list` 的 5×2 圆盘矩阵与频道 Tab（用户拍板留远期）。
 - 真机欠账：v1.0.4（含 TrackRecorder 原生轨迹）真机续航/保活/精度、通知、分享、飞行模式离线尚未做全项签核；11 条莫斯科过期事实待官网复核；NAS Immich 联调等用户后续同步（`nas.julyyunna.art` 当前外网探针 HTTP 404）。

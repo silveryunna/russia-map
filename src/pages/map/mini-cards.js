@@ -232,6 +232,7 @@ export function installMiniCards({
 
   const api = {
     refresh: computeScene,
+    registerZone: (name, provider) => arbiter.registerZone(name, provider),
     setModalOpen: (open) => { modalOpen = !!open; computeScene(); },
     destroy() {
       if (rafId) window.cancelAnimationFrame(rafId);

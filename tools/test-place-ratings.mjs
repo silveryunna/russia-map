@@ -231,4 +231,28 @@ import {
   console.log('✅ 4) 客户端 placeRatings 同事务 Outbox、本地迁移、备份恢复与 Discard 覆盖通过');
 }
 
-console.log('P2.1 评分三分离全链路专项测试全部通过');
+// ── 5) PlaceCard 视图模型（P2.2 详情卡纯模型） ──
+{
+  const { buildPlaceCardViewModel, filterValidPlatformRatings } = await import('../src/domain/map/place-card-model.js');
+  const entry = { ratings: [
+    { src: '携程', score: 4.6, count: 30, url: 'https://ctrip.com/x' },
+    { src: '站长', overall: 5, dims: { 口味: 5 } }, // 第一方混入必须被平台过滤拦截
+    { src: '大众点评', score: 4.9, count: 2 }, // 点评数不足 5 剔除
+    { src: '小红书', verdict: '避雷', url: 'javascript:alert(1)' }, // 非 http(s) 链接剥离
+  ] };
+  const plats = filterValidPlatformRatings(entry);
+  assert.equal(plats.length, 2, '平台过滤保留携程与小红书 verdict，剔除 dims 与低样本分');
+  assert.equal(plats.find((p) => p.src === '小红书').url, '', '非 http(s) URL 剥离');
+
+  const point = { id: 'p001', name: '测试店', type: '餐厅', city: '莫斯科' };
+  // 有我的评分时置顶 mine；没有时游客回退 publicSummary；有 teamSummary 优先 teamSummary
+  const vm1 = buildPlaceCardViewModel({ point, platformEntry: entry, localMine: { overall: 3, dims: {}, visibility: 'private' }, ratingData: { teamSummary: { count: 3, overall: 4.8 }, publicSummary: { count: 3, overall: 4.8 }, friends: [{ author: '小明', overall: 5, note: '棒' }] }, loggedIn: true });
+  assert.equal(vm1.weighted.source, 'mine');
+  assert.equal(vm1.dimsSpec.length, 4);
+  const vm2 = buildPlaceCardViewModel({ point, platformEntry: entry, localMine: null, ratingData: null, loggedIn: false });
+  assert.equal(vm2.weighted.source, 'platform');
+  assert.ok(vm2.platformScore > 0);
+  console.log('✅ 5) PlaceCard 视图模型平台过滤与三级权重传导通过');
+}
+
+console.log('P2.1 评分三分离与 PlaceCard 模型全链路专项测试全部通过');

@@ -25,7 +25,7 @@ import { createDetailPresenter } from './map/detail-presenter.js';
 import { mountMapMobileShell } from './map/lens/mobile-shell.js';
 import { createLensPredicate, loadLensFilter, reduceLensFilter } from '../domain/map/lens-filter.js';
 import { readToken } from '../shared/auth-session.js';
-import { getShellProfile } from '../shared/shell-profile.js';
+import { createOverlayStack } from '../shared/ui/overlay-stack.js';
 import { buildPinStyle } from '../domain/taxonomy/pin-style.js';
 import { beaconPinHtml, beaconClusterHtml } from './map/beacon-html.js';
 import { categoryBadgeForPoint, filterChipsHtml } from '../shared/category-badge.js';
@@ -346,7 +346,7 @@ let meta = { cities: [], cityColors: {} };
 let pointByName = new Map();   // 动线 steps 的 point 名称快照索引（pointId 缺失时兜底）
 let pointById = new Map();
 
-let map, routesGroup, miniCards = null, detailPresenter = null;
+let map, routesGroup, miniCards = null, detailPresenter = null, mapOverlayStack = null;
 let mapMobileShell = null;
 let checkinArm = null, checkinArmView = null;
 let mapLensState = loadLensFilter(null);
@@ -799,6 +799,7 @@ function syncRegionVisibility() {
 
 // 切换后若选中点位仍在可见板块，直接重开它的弹窗（不再 zoomToShowLayer，避免把刚 flyTo 的视野拉回点位）
 function reopenSelectedPopup() {
+  if (detailPresenter && detailPresenter.isOpen()) return; // 悬浮 BottomSheet 详情打开期间绝不重开旧 Leaflet popup 干扰表单
   if (!state.selected) return;
   const m = markerById.get(state.selected);
   if (!m || !map.hasLayer(m) || m.isPopupOpen()) return;
@@ -858,7 +859,7 @@ function refreshMarkers() {
     const pts = [];
     for (const { p, n } of routePoints(route)) {
       const makeIcon = (sel) => numberIcon(color, n, sel);
-      const m = L.marker(xy(p.lat, p.lon), { icon: makeIcon(state.selected === p.id) });
+      const m = L.marker(xy(p.lat, p.lon), { icon: makeIcon(state.selected === p.id), autoPanOnFocus: false });
       m.bindPopup(popupHtml(p), { closeButton: true, autoPan: false });
       iconMakerById.set(p.id, makeIcon);
       m.on('click', () => selectMarkerOnMap(p.id, m));
@@ -877,7 +878,7 @@ function refreshMarkers() {
         categoryId: taxRuntime.categoryIdOfPoint(p), visited: state.checked.has(p.id), selected: sel,
         highlighted: isHighlighted(p), coatingMode: pinCoatingMode, cityColor: color,
       })));
-      const m = L.marker(xy(p.lat, p.lon), { icon: makeIcon(state.selected === p.id) });
+      const m = L.marker(xy(p.lat, p.lon), { icon: makeIcon(state.selected === p.id), autoPanOnFocus: false });
       m.bindPopup(popupHtml(p), { closeButton: true, autoPan: false });
       iconMakerById.set(p.id, makeIcon);
       m.on('click', () => selectMarkerOnMap(p.id, m));
@@ -1385,6 +1386,7 @@ function bindEvents() {
 
 // ===== 启动 =====
 async function main() {
+  L.Marker.mergeOptions({ autoPanOnFocus: false }); // 关闭 Leaflet 默认聚焦平移（否则点击图针先触发 _panOnFocus -> panInside 移地图）
   if (typeof window === 'undefined' || !document.getElementById('map')) {
     throw new Error('当前页面不存在 #map 容器，拒绝启动地图模块');
   }
@@ -1480,44 +1482,48 @@ async function main() {
   if (shareTokenFromUrl) import('./map/track/share-viewer.js').then((m) => m.mountTrackShareViewer({ map, LRef: L, token: shareTokenFromUrl })).catch(() => {});
 
   initPlayer({ map, state, markerById, routePoints, currentRoute, renderSidebar });
-  let allowLegacyPopup = false; // 仅「完整档案」显式请求时放行旧弹窗；其余点针/搜索/飞行统一进 DetailPresenter
+  let allowLegacyPopup = false; // 仅「完整档案」显式请求时放行旧弹窗（autoPan:false 也不移地图）；其余统一进悬浮 BottomSheet
+  // 地图页唯一共享 OverlayStack：详情、Lens、工具栈全部进同一栈，Esc 与安卓返回由这一处 installBackHandlers 统一按 LIFO 消费
+  mapOverlayStack = createOverlayStack({ doc: document });
+  mapOverlayStack.installBackHandlers({
+    onBeforeClose: (reason) => {
+      if (mapOverlayStack.count() > 0) return false; // 有浮层在栈内时优先关栈顶浮层（closeTop）
+      if (checkinArm && checkinArm.isArmed()) { checkinArm.disarm(reason === 'escape' ? 'escape' : 'back'); return true; }
+      return false;
+    },
+  });
   detailPresenter = createDetailPresenter({
     map,
-    getMode: () => getShellProfile().get().cardDetailMode,
+    overlayStack: mapOverlayStack,
     getNavTarget: (p) => navHref(p, navLinks(p)),
     onOpenLegacyPopup: (p) => {
       const m = markerById.get(p.id);
       if (!m || !map.hasLayer(m)) return;
-      detailPresenter && detailPresenter.close();
+      if (detailPresenter) detailPresenter.close();
       allowLegacyPopup = true;
       const pop = m.getPopup && m.getPopup();
-      const prevAuto = pop ? pop.options.autoPan : null;
-      if (pop) pop.options.autoPan = true; // 完整档案弹窗较高，允许 Leaflet 仅在越界时把弹窗平移回视口
-      try { selectMarkerOnMap(p.id, m); m.openPopup(); } finally {
-        if (pop) pop.options.autoPan = prevAuto;
-        allowLegacyPopup = false;
-      }
+      if (pop) pop.options.autoPan = false; // 铁律：打开任何详情/弹窗都不自动平移地图
+      try { selectMarkerOnMap(p.id, m); m.openPopup(); } finally { allowLegacyPopup = false; }
     },
     onModalChange: (open) => { if (miniCards) miniCards.setModalOpen(open); },
     onLayoutChange: () => { if (miniCards) miniCards.refresh(); },
     isVisited: (p) => state.checked.has(p.id),
     onToggleVisit: (id) => toggleVisitById(id),
-    getDistanceText: (p) => { const d = myDist(p); return d != null ? fmtDist(d) : ''; },
-    getSublineText: (p) => {
-      const entry = (window.__ratings__ && window.__ratings__.items) ? window.__ratings__.items[p.id] : null;
-      const cat = getCategoryNode(categoryIdForPoint(p));
-      return resolveSubline(p, loadTheme().sublineMode, { rating: scoreFromRatings(entry), distanceMeters: myDist(p), categoryLabel: cat ? cat.label : p.type });
+    getStore: () => (visitRepo ? visitRepo.store : null),
+    getPlatformEntry: (p) => ((window.__ratings__ && window.__ratings__.items) ? window.__ratings__.items[p.id] : null),
+    getLoggedIn: () => !!readToken(),
+    onAfterSave: async () => {
+      const b = await import('../client/storage/runtime-sync.js').then((m) => m.getUserSyncEngine()).catch(() => null);
+      if (b && b.engine && typeof b.engine.syncNow === 'function') await b.engine.syncNow().catch(() => {});
+    },
+    onDetailClosed: () => {
+      if (selectionStore && typeof selectionStore.getSelectedId === 'function' && selectionStore.getSelectedId()) selectionStore.select(null);
     },
   });
-  // 一次选点打卡模式：纯状态机 + 底部悬浮提示；Esc 捕获阶段优先消费，返回键经 OverlayStack 钩子退出
+  // 一次选点打卡模式：纯状态机 + 底部悬浮提示；Esc 与返回键统一由上方共享 OverlayStack 的 onBeforeClose 处理
   checkinArm = createCheckinArmMachine();
   checkinArmView = createCheckinArmView({ map, mapWrap: document.querySelector('.map-wrap'), onCancel: () => checkinArm.disarm('cancel-btn') });
   checkinArm.subscribe((armed) => checkinArmView.sync(armed));
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && checkinArm && checkinArm.isArmed()) {
-      e.preventDefault(); e.stopPropagation(); checkinArm.disarm('escape');
-    }
-  }, true);
 
   map.on('popupopen', (e) => {
     if (checkinArm && checkinArm.isArmed()) {
@@ -1530,14 +1536,12 @@ async function main() {
     }
     if (!detailPresenter) return;
     if (allowLegacyPopup) { detailPresenter.close(); return; }
-    const mode = getShellProfile().get().cardDetailMode;
-    if (mode !== 'sheet' && mode !== 'inspector') return;
     const src = e.popup && e.popup._source;
     let pid = null;
     for (const [id, mk] of markerById) { if (mk === src) { pid = id; break; } }
     const p = pid && pointById.get(pid);
-    if (!p) return;
-    if (src && src.closePopup) src.closePopup();
+    if (!p) { if (map) map.closePopup(e.popup); return; }
+    if (map) map.closePopup(e.popup); // 立即关掉旧 popup，只展示悬浮 BottomSheet（旧 popup autoPan:false 从未平移地图）
     selectionStore.select(pid);
     detailPresenter.open(p);
   });
@@ -1558,8 +1562,18 @@ async function main() {
     },
     getClusterGroups: () => Array.from(regionGroups.values()),
   });
+  // 详情 BottomSheet 挂在外部 OverlayStack host 下（不在 mapWrap 内），通过 LayoutArbiter registerZone 注册保留区让小卡避让
+  if (miniCards && typeof miniCards.registerZone === 'function') {
+    miniCards.registerZone('place-detail-sheet', () => {
+      const el = document.querySelector('[data-place-detail]');
+      if (!el || !el.isConnected) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? r : null;
+    });
+  }
   rebuildLensPred();
   mapMobileShell = mountMapMobileShell({
+    overlayStack: mapOverlayStack,
     map,
     mapWrap: document.querySelector('.map-wrap'),
     points,

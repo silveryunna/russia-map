@@ -126,7 +126,8 @@ assert.ok(read('src/pages/map/layout-arbiter.js').includes('.mc-top-root'), 'Lay
   assert.ok((mapJs.match(/visitRepo\.toggle\(/g) || []).length === 1, 'map.js 内 visitRepo.toggle 只能由统一函数调用一次');
   assert.ok(!/setItem\(['"]travel-checkin-v2/.test(mapJs), '禁止直写旧打卡键');
   const dp = read('src/pages/map/detail-presenter.js');
-  assert.ok(dp.includes('data-visit-toggle') && dp.includes('onToggleVisit'), '详情面板必须提供真实打卡按钮');
+  const pc = read('src/client/ui/place-card.js');
+  assert.ok(dp.includes('onToggleVisit') && pc.includes('data-pc-visit') && pc.includes('onToggleVisit(statePoint.id)'), '详情面板（PlaceCard）必须提供真实打卡按钮并走注入的统一 onToggleVisit');
 }
 console.log('✅ test-map-lens-overlay 选点打卡模式守护通过');
 
