@@ -1,0 +1,1 @@
+function e(e={}){let t=`${String(e.type||``)} ${Array.isArray(e.tags)?e.tags.join(` `):String(e.tags||``)}`;return/餐|咖啡|茶|酒吧|美食|食品|夜宵|烘焙|甜|饭|面|火锅|烤/.test(t)?[`口味`,`性价比`,`等位`,`环境`]:/酒店|旅馆|住宿|民宿|客栈|青旅|宾馆/.test(t)?[`位置`,`景观`,`服务`,`性价比`]:[`出片`,`清净`,`可达`,`票价`]}export{e as t};
