@@ -69,6 +69,13 @@ jobs:
           python3 -m http.server 8080 >/dev/null 2>&1 &
           sleep 2
           node tools/smoke-test.mjs
+      - name: 行为契约门与性能基线比对（真实浏览器测发布产物）
+        env:
+          SMOKE_DEPS: /tmp/smoke
+        run: |
+          python3 -m http.server 8080 >/dev/null 2>&1 &
+          sleep 2
+          node tools/behavior-contract-test.mjs
       - name: 设计门（渲染层：对比度 / 热区 / 遮挡，真实浏览器）
         continue-on-error: true
         env:

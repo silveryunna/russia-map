@@ -2,7 +2,7 @@
 // 地图弹窗与 CSP 内联事件回归门（2026-12-28 手机实测 bug 修复守护）
 // 历史 bug：marker click 调 refreshMarkers() 销毁 marker，且循环里 map.hasLayer(g) 恒为 false，
 // 导致点位变成选中样式但弹窗永远打不开。另弹窗复制按钮内联 onclick 被 CSP script-src 'self' 拦截。
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };
@@ -10,12 +10,16 @@ const ok = (m) => console.log('✅ ' + m);
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 const mapJs = read('src/pages/map.js');
+// R0：图针绑定未来可迁入 src/map-core/ 增量图层模块，静态契约扫描合并读取候选实现文件，不再锁死单文件与 lambda 字面量
+const coreDir = new URL('../src/map-core/', import.meta.url);
+const coreSrc = existsSync(coreDir) ? readdirSync(coreDir).filter((f) => f.endsWith('.js')).map((f) => read('src/map-core/' + f)).join('\n') : '';
+const markerImplSrc = mapJs + '\n' + coreSrc;
 const listJs = read('src/pages/list.js');
 
-if (!/m\.on\('click', \(\) => selectMarkerOnMap\(p\.id, m\)\);/.test(mapJs)) fail('地图点位 click 未走 selectMarkerOnMap');
+if (!/\.on\(['"]click['"],[\s\S]{0,160}selectMarkerOnMap\(p\.id,\s*m\)/.test(markerImplSrc)) fail('地图点位 click 未接入 selectMarkerOnMap（允许包装函数或迁入 map-core 模块，真实点击行为由 behavior-contract-test 守护）');
 else ok('地图点位 click 统一走 selectMarkerOnMap');
 
-const fnMatch = mapJs.match(/function selectMarkerOnMap\([\s\S]*?\n\}/);
+const fnMatch = markerImplSrc.match(/(?:async )?function selectMarkerOnMap\([\s\S]*?\n\}/);
 if (!fnMatch) fail('缺少 selectMarkerOnMap 函数');
 else {
   const body = fnMatch[0];

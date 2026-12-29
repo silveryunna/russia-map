@@ -38,37 +38,65 @@
 4. **`map.js` 组装根过重且投影未收口**：`src/pages/map.js` 约 1600 行（侧栏树、搜索、聚合图层、播放器、弹窗混杂）；`xy()` GCJ 补偿仍由各业务调用点手动执行，未收敛到统一渲染投影出口。
 5. **可编辑只到分类归属、未支持建点建线**：成员只能改分类归属覆盖（个人/公共双层），**不能新建或编辑私有自定义点位、不能画私有路线**；公共点位增改仍须改 `points.base.json` 走 `build:data` 发布链。总方案里的 Map Studio 工作台尚未实现。
 
-## 四、待办与远期目标（按依赖顺序分组；A/B 为近期优先候选）
+## 四、重构施工路线 R0–R6（裁决原则：架构优雅与性能第一，允许推翻旧骨架）
 
-### A 组 · 真机验收与数据/文档欠账（短平快兜底）
-1. **安卓与原生定位真机验收**：确认手机装的是含定位插件的 `v1.0.4`（build 5）→ 完成登录、飞行模式已缓存页面与打包瓦片、杀后台无白屏、本地通知、GPX 导出调起系统分享发微信/保存的验收单；**原生 `TrackRecorder` 锁屏 2 小时续航、国产 ROM 后台保活与 GPS 精度实测**。未实测前不宣称物理设备验收完成。
-2. **11 个过期事实字段复核（内容侧，不伪造日期）**：莫斯科 `p004/p010/p014/p022/p368` 门票、`p077/p078/p079` 开放时间与门票（原 `reviewAfter` 2026-11-30 / 12-01）。重查官方页面确认后更新 `collectedAt` 与新 `reviewAfter`，再跑 `npm run build:data`。
-3. **动线契约缺口棘轮**：当前基线 **255 条**字段缺口（只准降不准升），结合资料补全逐步收紧（补齐后跑 `check-route-contract.mjs --tighten`）。
+> 用户裁决（2026-12-29 20:48）：**不再受最小改动原则约束，不贴合旧链条妥协**。允许重构数据流、地图渲染层、浮层栈与页面形态。
+> 技术选型三不做：**不引 React/Vue 全家桶重写**（保留纯函数 `src/domain/` 与高帧率原生 transform 交互，用轻量原生 ESM Store/Router）；**暂不更换 MapLibre/3D 底座**（615 点瓶颈在全量重建而非 Leaflet，图层与渲染器插件化隔离 Leaflet）；**不搞 TS Monorepo 大搬家**（维持 Vite + Node 测试门，靠 schema 校验与迁移测试守数据边界）。
 
-### B 组 · 界面与容器彻底收口（纯 Web 热更即可交付）
-1. **点位库内页按方案 A 换骨**：`list.html` 对齐已定稿原型的频道 Tab / 分类圆盘矩阵 / 卡片与树表切换（保留现有真实打卡与筛选数据链，不另造状态）；行程/今日执行与「我的」内部视觉分层同步收口，桌面端维持宽屏分栏。
-2. **唯一二级 BottomSheet 壳 + 全量 OverlayStack 化**：详情 Sheet、日历、GPX/分享预览统一容器托管，移除 `detail-presenter` 私有 Esc 监听，确保 Esc/安卓返回严格「只关最上层」。
-3. **`map.js` 瘦身与投影出口统一**：拆侧栏/图层/搜索子模块；建立统一 `project(lat, lon)` 渲染边界，图层插件只交 WGS84 坐标。
+### 目标骨架与核心机制
+- **单向数据流**：自研轻量 `core/store.js`（reducer + selector 订阅 + microtask/rAF 批处理合并通知）与 `core/disposable.js`（统一解绑生命周期）。Slices：`session` / `prefs` / `visitProjection`（直接由 Visit repository 订阅派生，UI 不再另存 `state.checked` 镜像）/ `selection` / `mapFilter`（本机 Lens）/ `directoryFilter`（点位库筛选，独立于地图）/ `syncStatus`。废除「手动连调 `refreshMarkers(); renderSidebar(); renderChrome();`」（当前 `map.js` 1613 行、`state.` 引用 157 处、`refreshMarkers` 调用 18 处）。
+- **增量图针内核**：`map-core` 下 `MapCore`（唯一持有 Leaflet 实例）/ `Projector`（唯一坐标投影出口，业务永不直调 `xy()`，消除当前 21 处手调隐患）/ `LayerManager` 与标准 `MapLayerPlugin` 契约；`MarkerLayer` 按 id diff + `styleSignature` 比较，未变图针 **0 次 setIcon、0 次 DOM 重建**；点选只经 `SelectionStore` 驱动前后两针变化。
+- **渲染器可插拔**：Pin SVG 渲染与 `CalloutRenderer` 接口分离（默认 DOM 小卡；当密集 DOM 成为实测瓶颈时直接换 Canvas/SVG 后端，复用 `CalloutSceneEngine` 的 scene + `hitTestSceneNode`，业务零改动）。
+- **AppShell 单壳 SPA + MapView KeepAlive**：常驻外壳只挂一次底部导航、`[+]` 与 `OverlayStack`；地图切后台仅隐藏不销毁（保留 Leaflet 实例、聚合状态与相机中心），切回只 `invalidateSize` + 排小卡。旧 8 个 `.html` 保留兼容入口映射进单壳路由，避免外链失效。
+- **唯一 BackManager 与 BottomSheet**：OverlayStack 与 `history.pushState` 浮层虚拟条目打通，安卓返回/popstate 自然 LIFO（浮层→路由→退 App）；删除 `detail-presenter` 私有 Esc 监听；唯一 `BottomSheet`（紧凑/半屏/近全屏 + 下拉关闭）承载详情、GPX、日历、分享、筛选。
+- **统一服务门面**：`SearchService`（本地点位加权检索 + 可插拔在线地理编码 Provider 适配器，消灭 `matchPoints`/`.sb-search`/`leaflet-geosearch` 三搜索链并存与 CSS 隐藏补丁）；`native-gateway.js`（原生桥唯一门面，统一能力探测缓存与降级）。
 
-### C 组 · 点位/路线/图标大型归一与 Map Studio（中期核心工程，严格按 ①→④ 依赖推进）
-- **① 模型四分与三种线分治（纯领域）**：`Place` 拆分主分类 `categoryId` / 空间归属 / Facets 体验标签（`tags` 确定性映射归并）/ 事实与状态；`openCalendar` 归一结构；明确 `CuratedRoute`（主题步骤）/ `RouteGeometry`（真实地理几何线）/ `TrackSession`（带时间戳实测轨迹）边界，收编 `overlays.json`（`constructivism-day` 核实后并入对应动线步骤或标 `schematic`）。
-- **② MapFeature 图层插件契约 + LayerManager**：图层插件只声明数据与 WGS84 几何，投影变换统一在渲染出口完成；信标、几何线、轨迹共用统一可见性与样式注册表。
-- **③ 私有自定义点与私有路线（沿用只读分享红线）**：成员可建私有自定义点/私有路线，默认 `private` 云同步（复用乐观锁/软删/用户分区纪律）；游客仅本机 IndexedDB 与 GeoJSON/GPX 导出；对外分享走只读脱敏快照，**不做多人协同编辑**。
-- **④ Map Studio 可编辑工作台**：类型/分类/图标注册表实时预览；「成员个人偏好」与「管理员公共目录修正」双轨编辑（沿用 `taxonomy` 双层契约）；导入支持 GeoJSON 映射预览与 GPX `<rte>`（转路线草稿）/`<trk>`（参考线或轨迹，绝不伪造实测统计）区分，CSV 未匹配分类显式人工指派。
+### R0 · 测试护栏行为化与性能基线（已完成，2026-12-29）
+- 放宽 `test-map-popup.mjs` 锁死 lambda 字面量的正则，允许绑定迁入 `src/map-core/`，保留函数纯度/CSP/autoPan 守护。
+- 新增 `tools/behavior-contract-test.mjs`（Playwright 直接测**构建产物**，自带静态服务器；规避 CSP `unsafe-eval` 用 Node 侧 `page.evaluate` 轮询）：已入 `check.yml` smoke job 与 `check-ci-parity.mjs` 的 `CI_ONLY`（不在仓库内装 Playwright）。
+- 行为契约覆盖：移动/桌面壳隔离、Lens 非模态与 `map.filter.v1` 零侵 Prefs、切国家重置城市、OverlayStack LIFO 两级 Esc 逆序、选点打卡 Esc 零写入/点针写 IndexedDB `visits` 事实库且不误开详情、游客全流程 0 非 GET `/api/` 请求、0 未捕获 JS 异常。
+- 首份性能基线已入 `tools/fixtures/perf-baseline.json`（生产静态产物实测：地图启动到可用约 460ms、Lens 打开约 61–73ms、切国家同步提交约 237–239ms、可见图针 DOM churn 17 节点、跨页 MPA 跳回约 366–742ms）；CI 比对时序 3 倍防爆红线 + churn ≤ 基线 1.3 倍结构红线。
 
-### D 组 · 每日 GPX 与足迹进阶（在现有轨迹底座上增量）
-- 周/月维度汇总与运动类型标签（跑步/徒步/骑行）、配速与爬升统计曲线（沿用 `metrics.js` 秒/公里口径与 `daily.js` 时区归属规则）。
-- 轨迹与计划/动线联动：轨迹转参考线（不伪造 `TrackSession` 统计）、“今日足迹 vs 计划动线”对比回放、脱敏轨迹卡分享。
-- 远期弱网离线底图：仅评估合规瓦片源离线区域包（严禁批量抓 `tile.openstreetmap.org`，优先同源天地图或合规源），不阻塞其他模块。
+### R1 · 响应式 Store 与增量地图渲染内核（先换发动机，不改可见外观）
+- 落地 `core/store.js`/`disposable.js` 与上述 slice；拆 `map.js` 为 `<300` 行薄组装根 + 侧栏/搜索/播放控制器；`Projector` 收口 `xy()`。
+- `MarkerLayer` 增量 Diff 替换 `refreshMarkers` 全量 `clearLayers` 重建；删除手动 18 处刷新编排与 `reopenSelectedPopup` 隐式回拉。
+- **验收红线**：未变图针 0 `setIcon`/0 DOM 重建（加入行为契约硬断言）；同帧变更合并为 1 次批处理；切底图 WGS/GCJ 全图层零偏移；`npm test` 与行为契约门全过。
 
-### E 组 · 按需立项 / 明确暂缓（用户未拍板前不动工）
-- **真实 NAS Immich 联调**：用户明确等后续同步时再配参数（代码与 SSRF 白名单、断 NAS 缓存已就绪）。
-- **GitHub 镜像补推**：留后再推（唯一事实源是 VPS `origin/main`；本机代理开启后手动 `git push github main`）。
-- **小团体轻互动**：笔记/相册/行程点赞可按需立项；**评论首版裁决不做**（除非用户改裁决）。
-- **跨设备密钥归档加密包**：用户决定暂不管。
-- **更多城市官方事实覆盖**：持续扩展非核心城市官方来源占比（现有 7 城账本、231 条事实、官方来源 88 个，以 `data/facts` 实际账本与 `check-facts` 校验为准）。
+### R2 · 唯一 BottomSheet 与 BackManager（浮层只认一个栈）
+- 实现三档高度 + 下拉手势关闭的 `BottomSheet` 壳；GPX 工具箱、跑步日历、分享预览、更多筛选统一经 OverlayStack 托管；`DetailPresenter` 退化为纯模板，删自有 Esc 监听。
+- `BackManager` 把模态虚拟 `pushState` 与浏览器/安卓 `backButton` 合并为唯一返回链。
+- **验收红线**：叠开「波轮 → 更多筛选 → 详情 → 完整档案」后连按返回严格 LIFO 逐层关闭，无越级退出页面；Overlay 空栈时宿主 DOM 为 0。
 
-## 五、执行纪律
+### R3 · AppShell 单壳化与核心内页重构（消灭 MPA 整跳割裂）
+- 落地 `AppShell` + History Router 与旧 8 `.html` 深链兼容映射（同步升级 `test-p2b-contracts` 等 8 页静态断言为路由行为契约）；`MapView` KeepAlive 常驻，底部导航与 `[+]` 全局单例。
+- 点位库 `list` 按方案 A 原型重写为独立模块视图（频道 Tab + 5×2 分类圆盘 + 树表/插画双列卡切换，消费 `visitProjection` 与分类注册表）；`today`/`account` 换骨对齐方案 A（桌面保留宽屏分栏）；`plan.js`（1228 行）先经隔离适配器挂载保全功能再拆。
+- 上线 `SearchService` 并删除三搜索并存与隐藏 geosearch 的 CSS 补丁。
+- **验收红线**：切离地图再切回 Leaflet 实例仍 1 个、瓦片缓存内 0 重请求、恢复 <50ms；连续切 Tab 20 次无监听器/定时器泄漏；静态 JS 总加载体积不高于当前预算且公共内核不重复执行。
+
+### R4 · 要素模型归一与分类/图标注册表
+- `Place` 四分（身份与 `categoryId` / 空间归属 / 受控 Facets 体验标签 / 事实引用）；`visited` 等用户态绝不混入 Place 对象；`tags` 确定性映射到 Facet 词表；`openCalendar` 统一结构；迁移脚本写源层 `points.base.json` 后跑 `build:data`，账本交叉校验不漂移。
+- `CategoryRegistry` + `IconRegistry` 合并 `CATEGORY_NODES`/`category-badge`/`buildPinStyle` 三处映射，支持外部/成员自定义图标包插槽。
+- 三种线分治 `CuratedRoute`（步骤动线）/ `RouteGeometry`（真实地理线）/ `TrackSession`（实测轨迹），收编 `overlays.json` 5 条线（`constructivism-day` 核实后并入动线或标 `schematic`）。
+- **验收红线**：`check-data`/`check-facts`/`check-route-contract` 全过且缺口只减不增；分类样式改动只改注册表一处。
+
+### R5 · 私有建点建线与 Map Studio（兑现可编辑终局）
+- 服务端新增迁移表与 `/api/v1` 模块（成员私有自定义点/路线：`owner_id` 强隔离、乐观锁 `revision`、软删墓碑；独立同步通道，不污染 Trip Outbox）；只读分享快照支持合入自定义要素并保持脱敏（不做协同编辑）。
+- 成员私有自定义点/路线 CRUD 云同步；游客仅本机 IndexedDB + GeoJSON/GPX 导出。
+- Map Studio 独立懒加载工作台：分类/图标/涂装实时矩阵预览；「成员个人偏好」与「管理员公共目录修正」双轨编辑；GeoJSON 字段映射导入预览、GPX 严格区分 `<rte>`（转 `CuratedRoute` 草稿）与 `<trk>`（转 `TrackSession` 或显式参考线，不伪造实测）、CSV 未匹配分类人工指派。
+
+### R6 · 度量驱动的渲染极限优化与轨迹进阶
+- 仅当实测密集小卡 DOM 布局超预算时启用 `CalloutRenderer` 的 Canvas/SVG 后端（复用 SceneEngine）。
+- 原生壳弱网冷启动本地骨架屏/缓存优先策略（若涉及原生改动再发一次 APK，并同步提升 `nativeApi` 兼容检查）。
+- 每日轨迹进阶：周/月汇总与运动类型标签、配速/爬升曲线（`metrics.js` 秒/公里口径）、“今日足迹 vs 计划动线”对比回放、轨迹转参考线。
+
+## 五、贯穿性真机/数据欠账与暂缓边界（不随 R0–R6 延期而遗忘）
+
+1. **安卓与原生定位真机验收（建议 R1 期间并行真机做）**：确认手机为含定位插件的 `v1.0.4`（build 5）→ 登录、飞行模式缓存页与打包瓦片、杀后台无白屏、本地通知、GPX 导出系统分享验收单；`TrackRecorder` **锁屏 2 小时续航、国产 ROM 后台保活与精度实测**。未实测前不宣称物理设备验收完成。
+2. **11 个过期事实字段复核（不伪造日期）**：莫斯科 `p004/p010/p014/p022/p368` 门票、`p077/p078/p079` 开放时间与门票；查官方页后更新 `collectedAt`/`reviewAfter` 并跑 `npm run build:data`。
+3. **动线契约缺口**：基线 **255 条**字段缺口只准降不准升，随资料补全跑 `--tighten` 收紧。
+4. **用户明确暂缓/未拍板项（未拍板前不动工）**：真实 NAS Immich 联调（等后续同步再配）；GitHub 镜像补推（本机代理开启后手动 `git push github main`）；跨设备密钥归档加密包（暂不管）；笔记/相册点赞（按需立项）与**评论（首版裁决不做，除非改口）**。
+
+## 六、执行纪律
 
 1. 唯一开发工作区：`D:\KIMI\MAP\russia-map-work`（或约定协作者克隆仓），禁止把 OneDrive 目录当源码工作区；两台电脑同一时刻只一边改数据，改完 commit + 部署再换边。
 2. 改源码/数据统一 `npm run publish`（源码须先 commit 干净）；`data/points.json` 与 `data/ratings.json` 是生成产物，改源文件后 `npm run build:data`（publish 也会自动跑）。

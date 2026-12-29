@@ -20,6 +20,7 @@ const CI_ONLY = new Set([
   'tools/check-build-sync.mjs', // 需要 npm ci + vite build
   'tools/smoke-test.mjs',       // 需要 Playwright 与静态服务器（smoke job）
   'tools/design-audit.mjs',     // 需要 Playwright（smoke job）
+  'tools/behavior-contract-test.mjs', // R0 浏览器行为契约与性能基线（Playwright，smoke job）
 ]);
 
 let bad = 0;

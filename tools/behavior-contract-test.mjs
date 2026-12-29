@@ -1,0 +1,242 @@
+// R0 · 真实浏览器行为契约门 + 性能基线采集（Playwright，不锁内部函数名/DOM 文件归属，专锁用户可观测行为与架构红线）
+// 运行方式：
+//   本地（已构建产物在仓库根）：SMOKE_DEPS=D:/KIMI/MAP/.smoke-deps node tools/behavior-contract-test.mjs
+//   更新基线：同上追加 --baseline（写入 tools/fixtures/perf-baseline.json）
+//   CI：SMOKE_DEPS=/tmp/smoke SMOKE_BASE=http://127.0.0.1:8080 node tools/behavior-contract-test.mjs
+// 默认不传 SMOKE_BASE 时内置临时静态服务器伺服仓库根（测的是发布产物，非 Vite dev 内存源码），退出自动关闭。
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { resolve, extname, join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const BASELINE_FILE = resolve(root, 'tools/fixtures/perf-baseline.json');
+const writeBaseline = process.argv.includes('--baseline');
+
+const req = createRequire((process.env.SMOKE_DEPS || '.') + '/x.js');
+const { chromium } = req('playwright');
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
+
+function startStaticServer() {
+  return new Promise((res) => {
+    const srv = createServer((rq, rs) => {
+      try {
+        const urlPath = decodeURIComponent(new URL(rq.url, 'http://127.0.0.1').pathname);
+        let p = resolve(root, '.' + (urlPath === '/' ? '/map.html' : urlPath));
+        if (!p.startsWith(root)) { rs.writeHead(403); rs.end(); return; }
+        if (!existsSync(p) || statSync(p).isDirectory()) { rs.writeHead(404); rs.end(); return; }
+        rs.writeHead(200, { 'Content-Type': MIME[extname(p)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+        rs.end(readFileSync(p));
+      } catch { rs.writeHead(500); rs.end(); }
+    });
+    srv.listen(0, '127.0.0.1', () => res({ srv, base: `http://127.0.0.1:${srv.address().port}` }));
+  });
+}
+
+async function waitUntil(fn, timeout = 30000, step = 60) {
+  const t0 = Date.now();
+  let last;
+  while (Date.now() - t0 < timeout) {
+    try { last = await fn(); if (last) return last; } catch { /* 执行上下文切换重试 */ }
+    await new Promise((r) => setTimeout(r, step));
+  }
+  return last;
+}
+
+let fail = 0;
+const ok = (name, cond, extra = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (extra ? ' | ' + extra : '')); if (!cond) fail++; };
+
+const serverInfo = process.env.SMOKE_BASE ? { srv: null, base: process.env.SMOKE_BASE } : await startStaticServer();
+const BASE = serverInfo.base;
+const browser = await chromium.launch();
+const pageErrors = [];
+const anonymousMutations = [];
+
+// 读取 IndexedDB travel-trips.visits（打卡唯一事实源；不读 localStorage 废弃镜像）
+async function visitStats(page) {
+  return page.evaluate(() => new Promise((res) => {
+    const reqOpen = indexedDB.open('travel-trips');
+    reqOpen.onerror = () => res({ total: 0, active: 0 });
+    reqOpen.onsuccess = () => {
+      const db = reqOpen.result;
+      if (!db.objectStoreNames.contains('visits')) { db.close(); return res({ total: 0, active: 0 }); }
+      const tx = db.transaction('visits', 'readonly');
+      const r = tx.objectStore('visits').getAll();
+      r.onsuccess = () => {
+        const rows = r.result || [];
+        db.close();
+        res({ total: rows.length, active: rows.filter((v) => !v.deletedAt).length });
+      };
+      r.onerror = () => { db.close(); res({ total: 0, active: 0 }); };
+    };
+  }));
+}
+
+async function pickClickableMarkerPoint(page) {
+  return page.evaluate(() => {
+    const all = [...document.querySelectorAll('.leaflet-marker-icon')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || r.bottom < 210 || r.top > 660 || r.left < 20 || r.right > 370) return false;
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return hit && !!hit.closest('.leaflet-marker-icon');
+    });
+    all.sort((a, b) => {
+      const ac = a.classList.contains('marker-cluster') ? 1 : 0;
+      const bc = b.classList.contains('marker-cluster') ? 1 : 0;
+      return ac - bc; // 优先非聚合单针，找不到时再点聚合逐层展开
+    });
+    if (!all[0]) return null;
+    const r = all[0].getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, cluster: all[0].classList.contains('marker-cluster') };
+  });
+}
+
+let metrics = {};
+try {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  page.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/api/')) anonymousMutations.push(r.method() + ' ' + r.url()); });
+
+  const tBoot0 = Date.now();
+  await page.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await page.waitForSelector('[data-testid="map-capsule-dock"]', { timeout: 45000 });
+  await waitUntil(async () => (await page.evaluate(() => Number((document.querySelector('[data-hud-count]') || {}).textContent?.replace(/\D/g, '') || 0))) > 0, 30000);
+  metrics.mapBootMs = Date.now() - tBoot0;
+
+  const capText = await page.locator('.mc-cap-dock').innerText();
+  ok('C1 移动地图壳挂载紧凑纯图标胶囊（无采集文字）', capText.length > 0 && !capText.includes('采集'));
+  ok('C1b 旧 .ef-dock 不再出现', (await page.locator('.ef-dock').count()) === 0);
+
+  // 打开波轮薄轨：非模态 + 双鼓可见
+  const tLens0 = Date.now();
+  await page.locator('.mc-hu-lens').click();
+  await page.waitForSelector('[data-testid="lens-deck"]', { timeout: 10000 });
+  metrics.lensOpenMs = Date.now() - tLens0;
+  const nonModal = await page.evaluate(() => !document.querySelector('.ov-scrim'));
+  ok('C2 地图 Lens 薄轨非模态打开且零遮罩', nonModal);
+
+  // 切换国家：本机 map.filter.v1 写入、Prefs 零污染、城市自动重置
+  const beforeScope = await page.locator('[data-hud-scope]').innerText();
+  const countryCell = page.locator('.mc-drum.country .mc-cell[data-off="1"]');
+  // 真实指针输入 + 前置探针：HUD 变更发生在 refreshMarkers 同步完成之后，因此耗时含完整提交与重绘工作
+  await page.evaluate(() => {
+    window.__fProbeMs = null;
+    const hud = document.querySelector('[data-hud-scope]');
+    const t0 = performance.now();
+    const obs = new MutationObserver(() => { window.__fProbeMs = Math.round((performance.now() - t0) * 10) / 10; obs.disconnect(); });
+    obs.observe(hud, { childList: true, characterData: true, subtree: true });
+    window.__churnCount = 0;
+    const pane = document.querySelector('.leaflet-marker-pane');
+    const cObs = new MutationObserver((list) => {
+      for (const m of list) {
+        for (const n of [...m.addedNodes, ...m.removedNodes]) {
+          if (n.nodeType === 1) window.__churnCount += (n.matches && n.matches('.leaflet-marker-icon') ? 1 : 0) + (n.querySelectorAll ? n.querySelectorAll('.leaflet-marker-icon').length : 0);
+        }
+      }
+    });
+    if (pane) cObs.observe(pane, { childList: true, subtree: true });
+    setTimeout(() => { cObs.disconnect(); obs.disconnect(); }, 1500);
+  });
+  await countryCell.click({ force: true });
+  await waitUntil(async () => (await page.evaluate(() => window.__fProbeMs !== null)) === true, 3000, 30);
+  await page.waitForTimeout(800);
+  const fPerf = await page.evaluate(() => window.__fProbeMs);
+  const churn = await page.evaluate(() => window.__churnCount);
+  const lensRaw = await page.evaluate(() => JSON.parse(localStorage.getItem('map.filter.v1') || 'null'));
+  const prefsRaw = await page.evaluate(() => localStorage.getItem('map.preferences.v1') || '');
+  ok('C3 地图筛选只写本机 map.filter.v1 且零侵入 Prefs', !!lensRaw && lensRaw.country !== '全部' && !prefsRaw.includes('map.filter.v1'), `country=${lensRaw && lensRaw.country}`);
+  ok('C3b 切国家后城市自动重置为全部城市', lensRaw && lensRaw.city === '全部城市', `原 HUD=${beforeScope}`);
+  metrics.filterCommitMs = fPerf;
+  metrics.markerNodesChurnOnFilter = churn;
+
+  // LIFO：波轮开着 → 打开更多筛选 → Esc 只关上层（波轮还在） → 再 Esc 关波轮
+  await page.locator('[data-mc-more]').click();
+  await page.waitForSelector('[data-testid="lens-more-sheet"]');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  ok('C4 OverlayStack LIFO 第一级：Esc 只关「更多筛选」而保留底层波轮',
+    (await page.locator('[data-testid="lens-more-sheet"]').count()) === 0 && (await page.locator('[data-testid="lens-deck"]').count()) === 1);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  ok('C4b OverlayStack LIFO 第二级：再 Esc 关闭波轮薄轨', (await page.locator('[data-testid="lens-deck"]').count()) === 0);
+
+  // 一次选点打卡：Esc 取消不写库；点中图针写 Visit 库并自动退出、不误开详情
+  const v0 = await visitStats(page);
+  await page.locator('[data-shell-fan]').click();
+  await page.locator('.mc-fan-pill[data-fan-id="checkin"]').click();
+  await page.waitForSelector('[data-testid="checkin-arm-banner"]');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  const vEsc = await visitStats(page);
+  ok('C5 选点打卡模式 Esc 取消且零写入', !(await page.locator('[data-testid="checkin-arm-banner"]').isVisible()) && vEsc.active === v0.active);
+
+  await page.locator('[data-shell-fan]').click();
+  await page.locator('.mc-fan-pill[data-fan-id="checkin"]').click();
+  let armedPicked = false;
+  for (let i = 0; i < 14; i++) {
+    if (!(await page.locator('[data-testid="checkin-arm-banner"]').isVisible())) { armedPicked = true; break; }
+    const pt = await pickClickableMarkerPoint(page);
+    if (pt) { await page.mouse.click(pt.x, pt.y); await page.waitForTimeout(750); }
+    else { await page.mouse.click(240, 420); await page.waitForTimeout(600); }
+  }
+  await page.waitForTimeout(500);
+  const v1 = await visitStats(page);
+  const detailShown = await page.evaluate(() => { const el = document.querySelector('.ef-ds-layer'); return !!(el && el.style.display === 'block'); });
+  ok('C5b 点中图针完成一次打卡：自动退出模式、写入 Visit 事实库、不误开详情',
+    armedPicked && v1.active > v0.active && !detailShown, `activeVisits ${v0.active} -> ${v1.active}`);
+
+  ok('C6 游客全流程零匿名上传/写接口请求', anonymousMutations.length === 0, anonymousMutations.join(' | '));
+  ok('C7 全程零未捕获 JS 异常', pageErrors.length === 0, pageErrors.join(' | '));
+  await ctx.close();
+
+  // 桌面端隔离契约
+  const dctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  const dpage = await dctx.newPage();
+  await dpage.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await dpage.waitForTimeout(2000);
+  ok('C8 桌面端不渲染移动胶囊与移动顶头', (await dpage.locator('.mc-cap-dock, .mc-top-root').count()) === 0);
+  await dctx.close();
+
+  // 记录非地图页跳回地图的 MPA 整页重载基线（R3 单壳化的核心对照指标）
+  metrics.mpaTabReloadMs = await (async () => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const p = await c.newPage();
+    await p.goto(BASE + '/list.html', { waitUntil: 'domcontentloaded' });
+    await p.waitForSelector('.mc-shell-dock', { timeout: 20000 });
+    const t0 = Date.now();
+    await p.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded' });
+    await p.waitForSelector('[data-testid="map-capsule-dock"]', { timeout: 30000 });
+    const ms = Date.now() - t0;
+    await c.close();
+    return ms;
+  })();
+} finally {
+  await browser.close();
+  if (serverInfo.srv) serverInfo.srv.close();
+}
+
+if (writeBaseline) {
+  const out = { updatedAt: new Date().toISOString().slice(0, 10), note: 'R0 性能基线（构建产物静态伺服实测）；churn 上限只准收紧，时序阈值给 CI 抖动留 3 倍余量', metrics };
+  writeFileSync(BASELINE_FILE, JSON.stringify(out, null, 2) + '\n', 'utf8');
+  console.log('✅ 性能基线已写入 tools/fixtures/perf-baseline.json', JSON.stringify(metrics));
+} else if (existsSync(BASELINE_FILE)) {
+  const base = JSON.parse(readFileSync(BASELINE_FILE, 'utf8')).metrics || {};
+  // 时序指标防 CI 机器慢误报，只做 3 倍防爆退化红线；DOM churn 属确定性结构指标，收紧到基线 1.3 倍以内
+  for (const k of ['mapBootMs', 'lensOpenMs', 'mpaTabReloadMs']) {
+    if (base[k] > 0 && metrics[k] > base[k] * 3 + 1500) { ok(`性能防退化 ${k}`, false, `当前 ${metrics[k]}ms 超基线 ${base[k]}ms 3 倍`); }
+  }
+  if (typeof base.markerNodesChurnOnFilter === 'number' && base.markerNodesChurnOnFilter >= 0) {
+    const cap = Math.round(base.markerNodesChurnOnFilter * 1.3) + 20;
+    ok('性能防退化 单次切国家图针 DOM 增删节点数不超基线 1.3 倍', metrics.markerNodesChurnOnFilter <= cap, `当前 churn=${metrics.markerNodesChurnOnFilter} 上限=${cap}（基线 ${base.markerNodesChurnOnFilter}）`);
+  }
+  console.log('ℹ️ 当前性能指标：' + JSON.stringify(metrics));
+} else {
+  console.log('⚠️ 未找到性能基线文件，已跳过基线比对（先跑 --baseline 生成）');
+}
+
+if (fail) { console.error(`\n行为契约门失败 ${fail} 项`); process.exit(1); }
+console.log('\n行为契约门与性能基线比对通过');

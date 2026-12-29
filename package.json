@@ -9,6 +9,7 @@
     "check-data": "node tools/check-data.mjs ./data",
     "build:data": "node tools/build-points.mjs && node tools/build-ratings.mjs",
     "test": "node tools/run-tests.mjs",
+    "test:behavior": "node tools/behavior-contract-test.mjs",
     "publish": "node tools/publish.mjs",
     "report": "node tools/run-tests.mjs --kind report",
     "build:android": "node tools/build-android.mjs"
