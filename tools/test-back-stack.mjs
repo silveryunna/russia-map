@@ -108,7 +108,7 @@ function makeFakeDoc() {
   const allowed = new Set([
     resolve('src/shared/ui/overlay-stack.js'), // 唯一返回栈 Escape LIFO
     resolve('src/shared/shortcuts.js'), // 全局键盘快捷键分发（已无 Escape 分支）
-    resolve('src/pages/map/lens/mobile-shell.js'), // 搜索 input 内局部按键（Enter 选中/Esc 收下拉 blur）
+    resolve('src/pages/map/lens/lens-search.js'), // 搜索 input 内局部按键（Enter 选中/Esc 收下拉 blur）
   ]);
   const bad = [];
   for (const f of walk('src')) {

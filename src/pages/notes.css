@@ -1,4 +1,4 @@
-/* 旅行笔记 v2 样式：卡片式仪表盘 + 清单 + 笔记 */
+/* 笔记与心得页样式（原 notes2.css 归位合并） */
 #notes-app { max-width: 720px; margin: 0 auto; padding: 14px 14px 40px; display: flex; flex-direction: column; gap: 14px; font-family: system-ui, -apple-system, sans-serif; }
 
 .card { background: #fff; border: 1px solid #E8E2D5; border-radius: 14px; padding: 16px; box-shadow: 0 1px 4px rgba(60, 50, 30, .05); }

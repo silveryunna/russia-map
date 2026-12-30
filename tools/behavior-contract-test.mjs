@@ -473,7 +473,7 @@ try {
         return { x: best.x, y: best.y, beforeLat: c0.lat, beforeLng: c0.lng };
       });
 
-      let detailOk = false, zeroShift = false, noScrim = false, flipOk = false, rateSaved = false, backToP1 = false, lifoOk = false, stayedMap = false;
+      let detailOk = false, zeroShift = false, noScrim = false, flipOk = false, rateSaved = false, backToP1 = false, lifoOk = false, stayedMap = false, visitToggleOk = false;
       if (targetPt) {
         await pp.mouse.click(targetPt.x, targetPt.y);
         await pp.waitForSelector('[data-place-detail] .pc-card', { timeout: 10000 });
@@ -505,6 +505,13 @@ try {
           return p0 && !p0.hidden && p1 && p1.hidden && (document.querySelector('.pc-weight-src') || {}).textContent?.includes('我的私人米其林');
         });
 
+        // PlaceCard 打卡按钮真实点击 → 走注入 onToggleVisit 切换文案与完成态
+        const vTxt0 = (await pp.locator('[data-pc-visit]').textContent()) || '';
+        await pp.locator('[data-pc-visit]').click();
+        await pp.waitForTimeout(500);
+        const vTxt1 = (await pp.locator('[data-pc-visit]').textContent()) || '';
+        visitToggleOk = vTxt0.trim() !== vTxt1.trim() && (vTxt0.includes('标记打卡') || vTxt1.includes('已打卡'));
+
         // 详情开着再开 Lens：Esc 第一级只关 Lens 保留详情，第二级关详情且不离开 map.html
         await pp.locator('.mc-hu-lens').click();
         await pp.waitForSelector('[data-testid="lens-deck"]', { timeout: 10000 });
@@ -525,6 +532,7 @@ try {
         flipOk && rateSaved && backToP1, `flip=${flipOk} save=${rateSaved} back=${backToP1}`);
       ok('C11c 共享 OverlayStack LIFO：Esc 先关上层 Lens 再关详情且不退出地图页',
         lifoOk && stayedMap && pErrs.length === 0, `lifo=${lifoOk} map=${stayedMap} errs=${pErrs.join('|')}`);
+      ok('C11d PlaceCard 打卡按钮真实点击走注入 onToggleVisit 切换打卡状态', visitToggleOk, `visitToggleOk=${visitToggleOk}`);
     } catch (e) {
       ok('C11 详情 BottomSheet 契约流程完整执行无中断', false, String((e && e.message) || e) + ' | ' + pErrs.join('|'));
     }
@@ -1028,6 +1036,111 @@ try {
       ok('C17b 相册多选批量挂点流程完整执行', false, String((e && e.message) || e) + ' | ' + bErrs2.join('|'));
     }
     await bctx2.close();
+  }
+
+  // ===== C18 板块层真实行为契约（替代 check-sample-data 对 CSS 类名源码字符串的正向锁） =====
+  {
+    const lctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    const lp2 = await lctx.newPage();
+    const lErrs = [];
+    lp2.on('pageerror', (e) => lErrs.push(String((e && e.message) || e)));
+    try {
+      await lp2.goto(BASE + '/list.html', { waitUntil: 'domcontentloaded' });
+      await lp2.waitForSelector('[data-lm-filter-open]', { timeout: 20000 });
+      await lp2.locator('[data-lm-filter-open]').first().click();
+      await lp2.waitForSelector('.l-region-stats [data-lm-f-region]', { timeout: 8000 });
+      const pick = await lp2.evaluate(() => {
+        const btns = [...document.querySelectorAll('.l-region-stats [data-lm-f-region]')];
+        return btns.length ? btns[Math.min(1, btns.length - 1)].dataset.lmFRegion : '';
+      });
+      await lp2.locator(`.l-region-stats [data-lm-f-region="${pick}"]`).click();
+      await lp2.waitForTimeout(200);
+      const after1 = await lp2.evaluate(() => ({
+        onBtn: document.querySelector('.l-region-stats .lm-region-btn.is-on')?.dataset.lmFRegion || '',
+        savedRegion: (JSON.parse(localStorage.getItem('list.filter.v1') || '{}').region || ''),
+        statTextOk: (document.querySelector('.l-region-stats')?.textContent || '').includes('已打卡'),
+        count: document.querySelectorAll('.l-region-stats [data-lm-f-region]').length,
+      }));
+      await lp2.locator(`.l-region-stats [data-lm-f-region="${pick}"]`).click();
+      await lp2.waitForTimeout(200);
+      const after2 = await lp2.evaluate(() => (JSON.parse(localStorage.getItem('list.filter.v1') || '{}').region || ''));
+      ok('C18a 点位库筛选面板板块统计真实渲染且点击驱动 list.filter.v1 筛选与回切',
+        !!pick && after1.onBtn === pick && after1.savedRegion === pick && after1.statTextOk && after1.count > 0 && after2 === '' && lErrs.length === 0,
+        JSON.stringify({ pick, after1, after2, lErrs }));
+    } catch (e) {
+      ok('C18a 点位库板块筛选流程完整执行', false, String((e && e.message) || e) + ' | ' + lErrs.join('|'));
+    }
+    await lctx.close();
+  }
+
+  {
+    const mctx2 = await browser.newContext({ viewport: { width: 1366, height: 820 }, serviceWorkers: 'block' });
+    const mp2 = await mctx2.newPage();
+    const mErrs2 = [];
+    mp2.on('pageerror', (e) => mErrs2.push(String((e && e.message) || e)));
+    const sig = () => mp2.evaluate(() => {
+      const icons = [...document.querySelectorAll('.leaflet-marker-pane .leaflet-marker-icon')].slice(0, 12)
+        .map((el) => { const r = el.getBoundingClientRect(); return Math.round(r.left) + ':' + Math.round(r.top); }).join('|');
+      const ov = (document.querySelector('.leaflet-overlay-pane')?.innerHTML || '').length;
+      return icons + '#' + ov;
+    });
+    try {
+      await mp2.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded' });
+      await mp2.waitForSelector('[data-focus-region]', { timeout: 25000 });
+      await mp2.waitForTimeout(1500);
+      const counts = await mp2.evaluate(() => ({
+        heads: document.querySelectorAll('.region-head').length,
+        focusBtns: document.querySelectorAll('[data-focus-region]').length,
+      }));
+      const beforeSig = await sig();
+      await mp2.evaluate(() => {
+        const btns = [...document.querySelectorAll('[data-focus-region]')];
+        btns[btns.length - 1].click();
+      });
+      await mp2.waitForTimeout(2000);
+      const afterSig = await sig();
+      ok('C18b 桌面地图侧栏板块定位按钮真实点击经事件委托驱动地图 flyTo 与边界图层更新',
+        counts.heads > 0 && counts.focusBtns > 0 && beforeSig !== afterSig && mErrs2.length === 0,
+        JSON.stringify({ counts, changed: beforeSig !== afterSig, mErrs2 }));
+    } catch (e) {
+      ok('C18b 桌面地图板块定位流程完整执行', false, String((e && e.message) || e) + ' | ' + mErrs2.join('|'));
+    }
+    await mctx2.close();
+  }
+
+  {
+    const nctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const npg = await nctx.newPage();
+    const nErrs = [];
+    npg.on('pageerror', (e) => nErrs.push(String((e && e.message) || e)));
+    try {
+      await npg.goto(BASE + '/notes.html', { waitUntil: 'domcontentloaded' });
+      await npg.waitForSelector('[data-main-tab="footprint"]', { timeout: 20000 });
+      const s0 = await npg.evaluate(() => ({
+        postsOn: document.querySelector('[data-main-tab="posts"]')?.classList.contains('is-on'),
+        footHidden: document.getElementById('notes-foot-pane')?.style.display === 'none',
+        frTabs: document.querySelectorAll('#notes-app .fr-tab').length,
+      }));
+      await npg.locator('[data-main-tab="footprint"]').click();
+      await npg.waitForTimeout(150);
+      const s1 = await npg.evaluate(() => ({
+        footOn: document.querySelector('[data-main-tab="footprint"]')?.classList.contains('is-on'),
+        footShown: document.getElementById('notes-foot-pane')?.style.display !== 'none',
+        postsHidden: document.getElementById('notes-posts-pane')?.style.display === 'none',
+      }));
+      await npg.locator('[data-main-tab="posts"]').click();
+      await npg.waitForTimeout(150);
+      const s2 = await npg.evaluate(() => ({
+        postsOn: document.querySelector('[data-main-tab="posts"]')?.classList.contains('is-on'),
+        postsShown: document.getElementById('notes-posts-pane')?.style.display !== 'none',
+      }));
+      ok('C18c 笔记页主 Tab 已去胶囊改文字下划线且点击切换双面板正常',
+        !!(s0.postsOn && s0.footHidden && s0.frTabs === 0 && s1.footOn && s1.footShown && s1.postsHidden && s2.postsOn && s2.postsShown && nErrs.length === 0),
+        JSON.stringify({ s0, s1, s2, nErrs }));
+    } catch (e) {
+      ok('C18c 笔记页文字 Tab 流程完整执行', false, String((e && e.message) || e) + ' | ' + nErrs.join('|'));
+    }
+    await nctx.close();
   }
 
 } finally {

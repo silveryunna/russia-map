@@ -1,11 +1,12 @@
 import '../shared/base.css';
-import './notes2.css';
+import './notes.css';
+import '../shared/ui/text-tabs.css';
 import './plan.css';
-import './friend.css';
+import './form-common.css';
 import { hasCheckin, totalVisits } from '../domain/trip/visit-projection.js';
 import { michelinDimsForPoint } from '../domain/rating-summary.js';
 import { dateInZone } from '../domain/local-date.js';
-import { openVisitRepository } from './visits/repository.js';
+import { openVisitRepository } from '../client/storage/visit-repository.js';
 import { createPostsSection } from '../client/ui/posts-section.js';
 import { unwrapSyncEngine, loadUserSyncEngine } from '../client/ui/sync-engine-ref.js';
 import { createPostsApi } from '../client/api/modules/posts.js';
@@ -281,14 +282,14 @@ export function mountNotesPage(el = null, ctx = {}) {
     const postPane = document.getElementById('notes-posts-pane');
     if (foot) foot.style.display = mainTab === 'footprint' ? '' : 'none';
     if (postPane) postPane.style.display = mainTab === 'posts' ? '' : 'none';
-    $app.querySelectorAll('[data-main-tab]').forEach((b) => b.classList.toggle('on', b.dataset.mainTab === mainTab));
+    $app.querySelectorAll('[data-main-tab]').forEach((b) => { b.classList.toggle('is-on', b.dataset.mainTab === mainTab); b.setAttribute('aria-pressed', String(b.dataset.mainTab === mainTab)); });
   }
 
   function renderShell() {
     $app.innerHTML = `
-      <div class="fr-tabs" style="margin-bottom:12px">
-        <button type="button" class="fr-tab ${mainTab === 'posts' ? 'on' : ''}" data-main-tab="posts">笔记与心得</button>
-        <button type="button" class="fr-tab ${mainTab === 'footprint' ? 'on' : ''}" data-main-tab="footprint">打卡足迹与私人米其林</button>
+      <div class="text-tabs" role="group" aria-label="笔记页主视图" style="margin-bottom:var(--sp-3)">
+        <button type="button" class="text-tab${mainTab === 'posts' ? ' is-on' : ''}" data-main-tab="posts" aria-pressed="${mainTab === 'posts'}">笔记与心得</button>
+        <button type="button" class="text-tab${mainTab === 'footprint' ? ' is-on' : ''}" data-main-tab="footprint" aria-pressed="${mainTab === 'footprint'}">打卡足迹与私人米其林</button>
       </div>
       <div id="notes-posts-pane"></div>
       <div id="notes-foot-pane"></div>`;

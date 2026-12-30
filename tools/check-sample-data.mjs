@@ -180,11 +180,8 @@ console.log(`   票价/预约已知 ${ticketKnown}/${scope.length}（${pct(ticke
     if (stats.length && stats[0].checked !== 1) err('板块统计已打卡数未按回调计算');
     if (stats.length && stats[0].coverage !== Math.round(100 / stats[0].total)) err('板块覆盖率换算错误');
 
-    // 信息架构：首页/列表共用 regionStats，地图与列表有板块层，地图板块切换能带动视野
+    // 信息架构数据口径：首页/列表共用 regionStats；具体 DOM 板块按钮存在与点击带动筛选/地图视野由行为门 C18a/C18b 真实点击实证（不锁 CSS 类名源码字符串）
     if (!/regionStats/.test(srcOf('pages/home.js')) || !/regionStats/.test(srcOf('pages/list.js'))) err('首页/列表未共用 regionStats 口径');
-    if (!/l-region-stats/.test(srcOf('pages/list.js'))) err('列表页缺少板块统计/筛选层');
-    if (!/region-head/.test(srcOf('pages/map.js')) || !/data-focus-region/.test(srcOf('pages/map.js'))) err('地图侧栏缺少板块层或板块定位');
-    if (!/flyTo/.test(srcOf('pages/map.js'))) err('地图板块切换未带动中心/缩放');
 
     // P1-2：板块视野校准（center/defaultZoom 与 points 包围盒自洽）
     const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));

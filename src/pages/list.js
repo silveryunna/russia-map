@@ -2,7 +2,7 @@ import '../shared/base.css';
 import './list.css';
 import '../shared/layout-wide.css';
 import '../shared/ui/place-tile.css';
-import { openVisitRepository } from './visits/repository.js';
+import { openVisitRepository } from '../client/storage/visit-repository.js';
 import { showDegradedBanner } from '../shared/degraded-banner.js';
 import { initDataSafety } from '../shared/data-safety.js';
 import { showUndoToast } from '../shared/undo-toast.js';
@@ -23,7 +23,7 @@ import {
   LIST_FILTER_STORAGE_KEY, WHEEL_CAT_DEFS, LIST_PRESETS,
   loadListFilter, saveListFilter, reduceListFilter, activePresetId, countActiveListFilters, filterListPoints,
 } from '../domain/list/list-filter.js';
-import { createSharedPlaceDetailOpener } from './visits/place-detail-opener.js';
+import { createSharedPlaceDetailOpener } from '../client/ui/place-detail-opener.js';
 
 const MATRIX_OPEN_KEY = 'list.matrixOpen.v1';
 const VIEW_MODE_KEY = 'list.viewMode.v1';

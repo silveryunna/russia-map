@@ -5,6 +5,7 @@
 import { apiFetch } from '../../shared/http.js';
 import { readToken, saveSession, clearSession } from '../../shared/auth-session.js';
 import { renderMarkdown } from '../../domain/markdown.js';
+import '../../shared/ui/text-tabs.css';
 import { createPostsApi } from '../api/modules/posts.js';
 import { unwrapSyncEngine, loadUserSyncEngine } from './sync-engine-ref.js';
 import { openLocalDatabase } from '../storage/local-db.js';
@@ -150,9 +151,9 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
         <button class="pl-btn primary big" id="ps-pub">发布</button>
       </div>` : ''}
 
-      <div class="fr-tabs" style="flex-wrap:wrap">
+      <div class="text-tabs" role="group" aria-label="心得列表筛选">
         ${[['all', '全部'], ['moment', '实况心得'], ['note', '笔记'], ...(me ? [['mine', '只看我的']] : [])]
-          .map(([k, n]) => `<button class="fr-tab ${filter === k ? 'on' : ''}" data-f="${k}">${n}</button>`).join('')}
+          .map(([k, n]) => `<button type="button" class="text-tab${filter === k ? ' is-on' : ''}" data-f="${k}" aria-pressed="${filter === k}">${n}</button>`).join('')}
       </div>
       ${pointFilter ? `<div style="margin:8px 0"><button class="pl-btn small" id="ps-clear-pt">点位筛选：${esc(pointFilterObj ? pointFilterObj.name : pointFilter)} ✕ 取消</button></div>` : ''}
       <div id="ps-pending-strip"></div>

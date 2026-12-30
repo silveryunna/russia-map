@@ -23,7 +23,7 @@ export function createSharedPlaceDetailOpener({ visitRepo, isVisited, onToggleVi
 
   const ensurePresenter = () => {
     if (!presenterPromise) {
-      presenterPromise = import('../../client/ui/detail-presenter.js').then((m) => {
+      presenterPromise = import('./detail-presenter.js').then((m) => {
         const p = m.createDetailPresenter({
           map: null, // 非地图页无 Leaflet map 实例；绝不平移任何地图
           overlayStack: getAppOverlayStack(),

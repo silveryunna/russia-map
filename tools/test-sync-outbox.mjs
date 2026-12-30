@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createApp } from '../server/app.js';
 import { openTripStore, createMemoryDriver, dbNameForUser } from '../src/client/storage/trip-store.js';
-import { createVisitRepository } from '../src/pages/visits/repository.js';
+import { createVisitRepository } from '../src/client/storage/visit-repository.js';
 import { createDay, createItem, createTrip } from '../src/domain/trip/schema.js';
 import { createOutboxQueue, pickNextBatch, nextBackoffMs } from '../src/client/storage/outbox.js';
 import { createSyncEngine } from '../src/client/storage/sync-engine.js';

@@ -1,5 +1,5 @@
-// 轨迹脱敏分享清洗（纯领域函数，前后端共用）：只保留 lat/lon/ele/timeMs 与 kind/synthetic，丢弃航点/隐私区/flags/扩展字段
-import { isValidLatLon } from './geo.js';
+// 轨迹脱敏分享清洗（服务端分享快照清洗纯函数，仅 server/share 消费）：只保留 lat/lon/ele/timeMs 与 kind/synthetic，丢弃航点/隐私区/flags/扩展字段
+import { isValidLatLon } from '../../src/domain/track/geo.js';
 
 export const TRACK_SHARE_LIMITS = Object.freeze({
   maxSegments: 500,

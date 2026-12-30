@@ -8,10 +8,9 @@
    "L1": 1,
    "L2": 1
   },
-  "src/pages/friend.css": {
-   "L7": 34,
-   "L1": 40,
-   "L2": 2,
+  "src/pages/form-common.css": {
+   "L7": 32,
+   "L1": 38,
    "L6": 2
   },
   "src/pages/home.css": {
@@ -26,7 +25,7 @@
    "L2": 22,
    "L6": 13
   },
-  "src/pages/notes2.css": {
+  "src/pages/notes.css": {
    "L7": 27,
    "L1": 43,
    "L2": 4,

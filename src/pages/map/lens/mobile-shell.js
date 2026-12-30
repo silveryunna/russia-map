@@ -1,4 +1,5 @@
-// 地图移动端仪表组装根：一体顶头 + EdgeLatch + 非模态双 3D 机械鼓面 + 紧凑纯图标胶囊 Dock
+// 地图移动端仪表组装根：一体顶头 + EdgeLatch + 非模态 Lens 开关 + 紧凑纯图标胶囊 Dock
+// 鼓面渲染/手势在 drum-view.js，四个模态 Sheet（更多筛选/动线/GPX/工具舱）在 lens-sheets.js。
 // 架构纪律：
 // - 所有浮层生命周期与 Esc/原生返回统一交 OverlayStack；筛选薄轨为非模态 inPlace（零遮罩、不挡地图手势）。
 // - 筛选只持久化本机 map.filter.v1（lens-filter.js 纯模型），绝不进入 Prefs 云同步，也不污染 list.html 筛选。
@@ -8,30 +9,24 @@ import '../../../shared/ui/mc-shell.css';
 import { createOverlayStack } from '../../../shared/ui/overlay-stack.js';
 import { openExpandDock } from '../../../shared/ui/expand-dock.js';
 import { createMapCapsuleDock } from '../../../shared/ui/shell-nav.js';
-import { MAP_TOOLS, MAP_TOOL_GROUPS, MAP_DRAWER_FOOT_ACTIONS, RECENT_POINTS_STORAGE_KEY, sanitizeRecentIds, pushRecentId } from '../../../domain/map/tools-registry.js';
-import { iconSvg } from '../../../shared/ui/ui-icons.js';
-import { createMapToolRunner } from '../map-tools-runner.js';
 import {
   ALL_COUNTRY, ALL_CITY, LENS_STORAGE_KEY,
   reduceLensFilter, lensActiveCount, lensDetailCount,
   loadLensFilter, saveLensFilter, countriesFromPoints, citiesFromPoints,
 } from '../../../domain/map/lens-filter.js';
-import {
-  DRUM_STEP_PX, DRUM_CELL_WIDTH, computeDrumCell, computeSnapDelta, wrapIndex, formatDrumLabel, drumOffsetsForCount,
-} from '../../../domain/map/drum-math.js';
 import { CATEGORY_GROUPS } from '../../../domain/taxonomy/registry.js';
 import {
   getMiniCardsEnabled, setMiniCardsEnabled, subscribeMiniCards, setDialFinish,
 } from '../../../shared/prefs/service.js';
+import { createDrumView } from './drum-view.js';
+import { createLensSheets } from './lens-sheets.js';
+import { createLensSearch } from './lens-search.js';
 
 const FUNNEL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg>';
 const MENU_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="16" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>';
 const CARD_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="5" width="16" height="14" rx="2"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="13" y2="14"/></svg>';
 const CHEV_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 5 16 12 9 19"/></svg>';
 
-function esc(s) {
-  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 function safeStorage(win) {
   try { return win.localStorage; } catch { return null; }
 }
@@ -49,21 +44,12 @@ export function mountMapMobileShell(opts) {
   let stack = null, disposeBack = null, disposeMiniSub = null;
   let dock = null;
   let collapsed = false, lensOpen = false, fanOpen = false, fanHandle = null;
-  let snapLock = { country: false, city: false };
-  let cellCache = { country: [], city: [] };
+  let focusTimer = null, focusDeadline = 0;
 
   const isMember = typeof opts.isMember === 'function' ? opts.isMember() : !!opts.isMember;
   const groupList = CATEGORY_GROUPS.filter((g) => g.id !== 'meta');
   const countryItems = () => countriesFromPoints(opts.points || []);
   const cityItems = () => [ALL_CITY, ...citiesFromPoints(opts.points || [], lensState.country)];
-
-  function commitLens(next, { save = true, fit = false } = {}) {
-    lensState = save ? saveLensFilter(storage, next) : next;
-    if (opts.onFilterApplied) opts.onFilterApplied(lensState, { fitView: fit });
-    renderHud();
-    renderLensBadge();
-    if (lensOpen) renderDrums();
-  }
 
   function renderHud() {
     if (!stackEl) return;
@@ -84,105 +70,63 @@ export function mountMapMobileShell(opts) {
     if (moreBtn) { const dn = lensDetailCount(lensState); moreBtn.textContent = dn ? `更多筛选 (${dn})` : '更多筛选'; }
   }
 
-  // ===== 鼓面渲染（只在状态变化时重建格 DOM；拖动中只改 transform 与 class） =====
-  function renderDrum(kind, list, selected) {
-    const winEl = stackEl && stackEl.querySelector(`[data-dm-win="${kind}"]`);
-    if (!winEl) return;
-    winEl.querySelectorAll('.mc-cell').forEach((c) => c.remove());
-    const n = list.length || 1;
-    const idx = Math.max(0, list.indexOf(selected));
-    const w = DRUM_CELL_WIDTH[kind] || DRUM_CELL_WIDTH.city;
-    cellCache[kind] = [];
-    for (const off of drumOffsetsForCount(n)) {
-      const div = doc.createElement('div');
-      div.className = 'mc-cell';
-      div.dataset.off = String(off);
-      div.textContent = formatDrumLabel(list[wrapIndex(idx + off, n)], kind);
-      div.style.width = `${w}px`;
-      div.style.marginLeft = `${-w / 2}px`;
-      winEl.appendChild(div);
-      cellCache[kind].push({ el: div, off });
-    }
-    const valEl = winEl.closest('.mc-drum')?.querySelector('[data-dm-val]');
-    if (valEl) valEl.textContent = formatDrumLabel(selected, kind);
-    updateDrumShift(kind, 0);
-  }
-  function renderDrums() {
-    renderDrum('country', countryItems(), lensState.country);
-    renderDrum('city', cityItems(), lensState.city);
-  }
-  function updateDrumShift(kind, shift) {
-    for (const c of cellCache[kind] || []) {
-      const pos = c.off + shift;
-      const p = computeDrumCell(kind, pos);
-      c.el.classList.toggle('is-center', p.isCenter);
-      c.el.style.transform = `translate3d(${p.x.toFixed(2)}px,0,${p.z.toFixed(2)}px) rotateY(${p.rotate.toFixed(2)}deg)`;
-      c.el.style.opacity = p.opacity.toFixed(3);
-      c.el.style.zIndex = String(Math.round(20 - Math.abs(pos) * 2));
-    }
-  }
-  function playCityMorph() {
-    if (!lensWrap) return;
-    const cityDrum = lensWrap.querySelector('.mc-drum.city');
-    if (!cityDrum) return;
-    cityDrum.classList.remove('morphing');
-    void cityDrum.offsetWidth;
-    cityDrum.classList.add('morphing');
+  function commitLens(next, { save = true, fit = false } = {}) {
+    lensState = save ? saveLensFilter(storage, next) : next;
+    if (opts.onFilterApplied) opts.onFilterApplied(lensState, { fitView: fit });
+    renderHud();
+    renderLensBadge();
+    if (lensOpen) drums.renderDrums();
   }
 
-  function bindDrumGesture(winEl, kind) {
-    let drag = null;
-    winEl.addEventListener('pointerdown', (e) => {
-      if (snapLock[kind] || (e.button !== undefined && e.button !== 0)) return;
-      drag = { id: e.pointerId, startX: e.clientX, dx: 0, moved: false, tick: 0 };
-      winEl.closest('.mc-drum').classList.add('dragging');
-      try { winEl.setPointerCapture(e.pointerId); } catch { /* 合成事件无捕获 */ }
+  const drums = createDrumView({
+    doc, win,
+    getLensWrap: () => lensWrap,
+    getLensState: () => lensState,
+    countryItems, cityItems,
+    onCommit: (next, o) => commitLens(next, o),
+  });
+
+  const sheets = createLensSheets({
+    doc, win,
+    getStack: () => stack,
+    groupList,
+    getLensState: () => lensState,
+    commitLens,
+    getVisibleCount: () => (opts.getVisibleCount ? opts.getVisibleCount() : ''),
+    getRoutes: opts.getRoutes,
+    onSelectRoute: opts.onSelectRoute,
+    onPlayRoute: opts.onPlayRoute,
+    onOpenGpx: (o) => openGpx(o),
+    onOpenCalendar: () => openCalendar(),
+    onOpenLens: () => openLens(),
+    onSetCollapsed: (v) => setCollapsed(v),
+    onOpenTheme: opts.onOpenTheme,
+  });
+
+  function openLens() {
+    if (lensOpen || collapsed) return;
+    buildLensWrap();
+    stackEl.appendChild(lensWrap);
+    lensOpen = true;
+    stackEl.classList.add('lens-open');
+    stack.open({
+      id: 'mc-lens', modal: false, inPlace: true, el: lensWrap,
+      onClose: () => {
+        lensOpen = false;
+        if (stackEl) stackEl.classList.remove('lens-open');
+        syncLensBtn();
+      },
     });
-    winEl.addEventListener('pointermove', (e) => {
-      if (!drag || drag.id !== e.pointerId) return;
-      drag.dx = e.clientX - drag.startX;
-      if (Math.abs(drag.dx) > 3) drag.moved = true;
-      const shift = drag.dx / (DRUM_STEP_PX[kind] || 40);
-      const tick = Math.round(shift);
-      if (tick !== drag.tick) {
-        drag.tick = tick;
-        if (navigator.vibrate) { try { navigator.vibrate(4); } catch { /* ignore */ } }
-      }
-      updateDrumShift(kind, shift);
-    });
-    const finish = (e, cancelled) => {
-      if (!drag || (e.pointerId !== undefined && drag.id !== e.pointerId)) return;
-      const d = drag; drag = null;
-      winEl.closest('.mc-drum').classList.remove('dragging');
-      try { winEl.releasePointerCapture(d.id); } catch { /* ignore */ }
-      if (cancelled) { updateDrumShift(kind, 0); return; }
-      let delta = computeSnapDelta(d.dx, kind);
-      if (!d.moved) {
-        const hit = doc.elementFromPoint(e.clientX, e.clientY);
-        const cell = hit && hit.closest ? hit.closest('.mc-cell') : null;
-        delta = cell && winEl.contains(cell) ? Number(cell.dataset.off) || 0 : 0;
-      }
-      if (delta === 0) { updateDrumShift(kind, 0); return; }
-      snapLock[kind] = true;
-      updateDrumShift(kind, -delta); // 弹簧过档动画（CSS transition 生效）
-      win.setTimeout(() => {
-        const list = kind === 'country' ? countryItems() : cityItems();
-        const cur = kind === 'country' ? lensState.country : lensState.city;
-        const nextVal = list[wrapIndex(Math.max(0, list.indexOf(cur)) + delta, list.length)];
-        const next = kind === 'country'
-          ? reduceLensFilter(lensState, { type: 'set-country', country: nextVal })
-          : reduceLensFilter(lensState, { type: 'set-city', city: nextVal });
-        const prevCountry = lensState.country;
-        commitLens(next, { fit: true });
-        snapLock[kind] = false;
-        if (next.country !== prevCountry) playCityMorph();
-      }, 210);
-    };
-    winEl.addEventListener('pointerup', (e) => finish(e, false));
-    winEl.addEventListener('pointercancel', (e) => finish(e, true));
+    drums.renderDrums();
+    renderLensBadge();
+    syncLensBtn();
+  }
+  function closeLens(reason = 'close') { if (stack.isOpen('mc-lens')) stack.close('mc-lens', reason); }
+  function syncLensBtn() {
+    const b = stackEl && stackEl.querySelector('.mc-hu-lens');
+    if (b) b.classList.toggle('is-on', lensOpen);
   }
 
-  // ===== 薄轨（非模态） =====
   function buildLensWrap() {
     lensWrap = doc.createElement('div');
     lensWrap.className = 'mc-lens-wrap';
@@ -220,8 +164,8 @@ export function mountMapMobileShell(opts) {
       commitLens(reduceLensFilter(lensState, { type: 'reset' }), { fit: true });
       opts.onToast && opts.onToast('已重置本机地图筛选');
     });
-    lensWrap.querySelector('[data-mc-more]').addEventListener('click', (e) => { e.stopPropagation(); openMoreSheet(); });
-    lensWrap.querySelectorAll('[data-dm-win]').forEach((w) => bindDrumGesture(w, w.dataset.dmWin));
+    lensWrap.querySelector('[data-mc-more]').addEventListener('click', (e) => { e.stopPropagation(); sheets.openMoreSheet(); });
+    drums.bindDrumGestures(lensWrap);
   }
   function syncFinishSw() {
     const btn = lensWrap && lensWrap.querySelector('[data-mc-finish]');
@@ -232,107 +176,6 @@ export function mountMapMobileShell(opts) {
     btn.title = silver ? '当前涂装：银灰钛（点击切曜石黑）' : '当前涂装：曜石黑（点击切银灰钛）';
   }
 
-  function openLens() {
-    if (lensOpen || collapsed) return;
-    buildLensWrap();
-    stackEl.appendChild(lensWrap);
-    lensOpen = true;
-    stackEl.classList.add('lens-open');
-    stack.open({
-      id: 'mc-lens', modal: false, inPlace: true, el: lensWrap,
-      onClose: () => {
-        lensOpen = false;
-        if (stackEl) stackEl.classList.remove('lens-open');
-        syncLensBtn();
-      },
-    });
-    renderDrums();
-    renderLensBadge();
-    syncLensBtn();
-  }
-  function closeLens(reason = 'close') { if (stack.isOpen('mc-lens')) stack.close('mc-lens', reason); }
-  function syncLensBtn() {
-    const b = stackEl && stackEl.querySelector('.mc-hu-lens');
-    if (b) b.classList.toggle('is-on', lensOpen);
-  }
-
-  // ===== 更多筛选（模态底部 Sheet） =====
-  function openMoreSheet() {
-    const box = doc.createElement('div');
-    box.className = 'mc-sheet-box';
-    box.setAttribute('data-testid', 'lens-more-sheet');
-    const render = () => {
-      box.innerHTML = `
-        <div class="mc-sheet-band"><span>精细筛选 · 只作用于地图</span><button type="button" data-mc-x aria-label="关闭">×</button></div>
-        <div class="mc-sheet-body">
-          <div class="mc-sec-label">打卡状态</div>
-          <div class="mc-chips">${[['all', '全部'], ['todo', '未打卡'], ['done', '已打卡']].map(([v, l]) =>
-            `<button type="button" class="mc-chip ${lensState.done === v ? 'is-on' : ''}" data-done="${v}">${l}</button>`).join('')}</div>
-          <div class="mc-sec-label">分类分组（可多选）</div>
-          <div class="mc-chips">${groupList.map((g) =>
-            `<button type="button" class="mc-chip ${lensState.groups.includes(g.id) ? 'is-on' : ''}" data-group-id="${esc(g.id)}">${esc(g.label)}</button>`).join('')}</div>
-        </div>
-        <div class="mc-dual">
-          <button type="button" class="sec" data-mc-reset2>重置</button>
-          <button type="button" class="pri" data-mc-done2>完成 · 当前地图可见 ${opts.getVisibleCount ? opts.getVisibleCount() : ''} 枚信标</button>
-        </div>`;
-      box.querySelector('[data-mc-x]').onclick = () => stack.close('mc-lens-more', 'x');
-      box.querySelectorAll('[data-done]').forEach((b) => { b.onclick = () => { commitLens(reduceLensFilter(lensState, { type: 'set-done', done: b.dataset.done })); render(); }; });
-      box.querySelectorAll('[data-group-id]').forEach((b) => { b.onclick = () => { commitLens(reduceLensFilter(lensState, { type: 'toggle-group', group: b.dataset.groupId })); render(); }; });
-      box.querySelector('[data-mc-reset2]').onclick = () => { commitLens(reduceLensFilter(lensState, { type: 'reset' }), { fit: true }); render(); };
-      box.querySelector('[data-mc-done2]').onclick = () => stack.close('mc-lens-more', 'done');
-    };
-    render();
-    stack.open({ id: 'mc-lens-more', modal: true, el: box });
-  }
-
-  // ===== 每日动线浏览 Sheet（替代旧版打开侧栏目录的套娃；直接浏览与绘制路线，不开 #sidebar） =====
-  function openRoutesSheet() {
-    if (stack.isOpen('mc-routes-sheet')) return;
-    const box = doc.createElement('div');
-    box.className = 'mc-sheet-box';
-    box.setAttribute('data-testid', 'routes-sheet');
-    let selId = null;
-    const allRoutes = () => (typeof opts.getRoutes === 'function' ? (opts.getRoutes() || []) : []);
-    const render = () => {
-      const routes = allRoutes();
-      const cur = routes.find((r) => r.id === selId) || null;
-      if (!cur) {
-        box.innerHTML = `<div class="mc-sheet-band"><span>每日动线 · 共 ${routes.length} 条</span><button type="button" data-r-close aria-label="关闭">×</button></div>
-          <div class="mc-sheet-body">${routes.length ? routes.map((r) => `<button type="button" class="mc-route-item" data-rid="${esc(r.id)}">
-            <b>${esc(r.day || '')} · ${esc(r.name)}</b>
-            <small>${esc(r.city)} · ${esc(r.duration || '')} · ${(r.steps || []).length} 站</small>
-            <p>${esc(r.summary || '')}</p>
-          </button>`).join('') : '<div class="mc-sec-label">动线数据尚未就绪</div>'}</div>`;
-      } else {
-        box.innerHTML = `<div class="mc-sheet-band"><span>${esc(cur.city)} · ${esc(cur.day || '')}</span><button type="button" data-r-close aria-label="关闭">×</button></div>
-          <div class="mc-sheet-body">
-            <button type="button" class="mc-route-back" data-r-back>返回动线列表</button>
-            <div style="font-size:16px;font-weight:800">${esc(cur.name)}</div>
-            <div class="mc-sec-label">${esc(cur.duration || '')}</div>
-            <p style="font-size:13px;margin:0">${esc(cur.summary || '')}</p>
-            <div class="mc-sec-label">站点顺序（${(cur.steps || []).length} 站）</div>
-            <div class="mc-tool-group" style="margin-bottom:0">${(cur.steps || []).map((s, i) => `<div class="mc-tool-btn" style="cursor:default"><span>${i + 1}. ${esc(s.label || s.point || s.pointId)}</span></div>`).join('')}</div>
-          </div>
-          <div class="mc-dual">
-            <button type="button" class="sec" data-r-play>播放路线</button>
-            <button type="button" class="pri" data-r-view>在地图查看这条线</button>
-          </div>`;
-      }
-      box.querySelectorAll('[data-r-close]').forEach((b) => { b.onclick = () => stack.close('mc-routes-sheet', 'x'); });
-      box.querySelectorAll('[data-rid]').forEach((b) => { b.onclick = () => { selId = b.dataset.rid; render(); }; });
-      const back = box.querySelector('[data-r-back]');
-      if (back) back.onclick = () => { selId = null; render(); };
-      const view = box.querySelector('[data-r-view]');
-      if (view) view.onclick = () => { stack.close('mc-routes-sheet', 'view'); if (selId && opts.onSelectRoute) opts.onSelectRoute(selId); };
-      const play = box.querySelector('[data-r-play]');
-      if (play) play.onclick = () => { stack.close('mc-routes-sheet', 'play'); if (selId && opts.onPlayRoute) opts.onPlayRoute(selId); };
-    };
-    render();
-    stack.open({ id: 'mc-routes-sheet', modal: true, el: box });
-  }
-
-  let focusTimer = null, focusDeadline = 0;
   function focusToolboxAnchor(selector) {
     if (focusTimer) win.clearInterval(focusTimer);
     if (!selector) return;
@@ -362,88 +205,6 @@ export function mountMapMobileShell(opts) {
     if (b && !b.textContent.startsWith('收起')) b.click();
   }
 
-  // GPX 三选一短动作面板（走 OverlayStack 模态壳，返回键/Esc 回到地图）
-  function openGpxActions() {
-    const box = doc.createElement('div');
-    box.className = 'mc-sheet-box';
-    box.setAttribute('data-testid', 'gpx-actions-sheet');
-    const isNative = !!(globalThis.Capacitor && typeof globalThis.Capacitor.isNativePlatform === 'function' && globalThis.Capacitor.isNativePlatform());
-    const recSub = isNative ? '前台服务持续采点 · 锁屏可用' : '需在 App 内使用 · 查看当前环境状态';
-    box.innerHTML = `
-      <div class="mc-sheet-band"><span>GPX 与跑步 · 选择入口</span><button type="button" data-g-close aria-label="关闭">×</button></div>
-      <div class="mc-sheet-body">
-        <div class="mc-tool-group" style="margin-bottom:0">
-          <button type="button" class="mc-tool-btn" data-gpx-act="import"><span>导入 / 导出 GPX</span><span>解析 · 清洗 · 隐私导出 ›</span></button>
-          <button type="button" class="mc-tool-btn" data-gpx-act="record"><span>原生跑步记录</span><span>${recSub} ›</span></button>
-          <button type="button" class="mc-tool-btn" data-gpx-act="calendar"><span>跑步日历</span><span>每日里程与轨迹回放 ›</span></button>
-        </div>
-      </div>`;
-    box.querySelector('[data-g-close]').onclick = () => stack.close('mc-gpx-actions', 'x');
-    box.querySelectorAll('[data-gpx-act]').forEach((btn) => {
-      btn.onclick = () => {
-        const act = btn.dataset.gpxAct;
-        stack.close('mc-gpx-actions', 'pick');
-        if (act === 'import') openGpx({ focusSelector: '[data-gpx-file]' });
-        else if (act === 'record') openGpx({ focusSelector: '[data-gpx-native-recorder]' });
-        else if (act === 'calendar') openCalendar();
-      };
-    });
-    stack.open({ id: 'mc-gpx-actions', modal: true, el: box });
-  }
-
-  // ===== 纯工具抽屉（严格只放工具，不放点位目录树、不重复底部 Dock 页面跳转；与桌面工具轨同源 registry） =====
-  function openTools() {
-    const box = doc.createElement('div');
-    box.className = 'mc-drawer-box';
-    const runTool = createMapToolRunner({
-      'mini-cards': () => { setMiniCardsEnabled(!getMiniCardsEnabled()); render(); },
-      'lens': () => { stack.close('mc-tools', 'pick'); setCollapsed(false); openLens(); },
-      'routes': () => { stack.close('mc-tools', 'pick'); openRoutesSheet(); },
-      'gpx': () => { stack.close('mc-tools', 'pick'); openGpxActions(); },
-      'calendar': () => { stack.close('mc-tools', 'pick'); openCalendar(); },
-      'offline': () => { stack.close('mc-tools', 'pick'); win.location.href = './today.html'; },
-      'theme': () => { stack.close('mc-tools', 'pick'); opts.onOpenTheme && opts.onOpenTheme(); },
-      'data-settings': () => { stack.close('mc-tools', 'pick'); win.location.href = './account.html?view=settings'; },
-    });
-    const render = () => {
-      const groupsHtml = MAP_TOOL_GROUPS.map((g) => {
-        const items = MAP_TOOLS.filter((t) => t.group === g.id);
-        return `<div class="mc-tool-group">
-          <div class="mc-tool-gtitle">${esc(g.label)}</div>
-          ${items.map((t) => {
-            const isToggle = !!t.toggle;
-            const on = t.id === 'mini-cards' ? getMiniCardsEnabled() : false;
-            const right = isToggle
-              ? `<span class="mc-t-sw ${on ? 'is-on' : ''}" aria-hidden="true"></span>`
-              : `<span class="mc-t-chev">${iconSvg('chevR', 'mc-ic-sm')}</span>`;
-            const sub = t.id === 'mini-cards' ? (on ? '已开启 · 仅本机记忆' : '已关闭 · 仅本机记忆') : t.sub;
-            return `<button type="button" class="mc-tool-row" data-tool="${esc(t.id)}"${isToggle ? ` aria-pressed="${on}"` : ''}>
-              <span class="mc-t-ico">${iconSvg(t.icon)}</span>
-              <span class="mc-t-txt"><b>${esc(t.title)}</b><small>${esc(sub)}</small></span>
-              ${right}
-            </button>`;
-          }).join('')}
-        </div>`;
-      }).join('');
-      box.innerHTML = `
-        <div class="mc-tool-head"><div><b>地图工具舱</b><small>MAP TOOLS // 纯工具菜单</small></div><button type="button" class="mc-t-close" data-t-close aria-label="关闭工具抽屉">${iconSvg('x')}</button></div>
-        <div class="mc-sheet-body mc-tool-body">${groupsHtml}<div class="mc-tool-tip">点位目录请点底部「点位」Tab；找单个点可直接用上方搜索。</div></div>
-        <div class="mc-tool-foot">
-          ${MAP_DRAWER_FOOT_ACTIONS.map((f) => `<button type="button" class="mc-t-fab" data-t-foot="${esc(f.id)}" aria-label="${esc(f.label)}">${iconSvg(f.icon)}<span>${esc(f.label)}</span></button>`).join('')}
-        </div>`;
-      box.querySelector('[data-t-close]').onclick = () => stack.close('mc-tools', 'x');
-      box.querySelectorAll('[data-t-foot]').forEach((b) => {
-        b.onclick = () => {
-          const f = MAP_DRAWER_FOOT_ACTIONS.find((x) => x.id === b.dataset.tFoot);
-          if (f) win.location.href = f.href;
-        };
-      });
-      box.querySelectorAll('[data-tool]').forEach((b) => { b.onclick = () => runTool(b.dataset.tool); });
-    };
-    render();
-    stack.open({ id: 'mc-tools', modal: true, el: box });
-  }
-
   // ===== EdgeLatch =====
   function setCollapsed(v) {
     collapsed = !!v;
@@ -454,10 +215,7 @@ export function mountMapMobileShell(opts) {
     if (collapsed) {
       closeLens('latch');
       if (fanHandle) fanHandle.close('latch');
-      stack.close('mc-lens-more', 'latch');
-      stack.close('mc-tools', 'latch');
-      stack.close('mc-gpx-actions', 'latch');
-      stack.close('mc-routes-sheet', 'latch');
+      sheets.closeAllSheets('latch');
     }
   }
   function bindLatch() {
@@ -477,63 +235,20 @@ export function mountMapMobileShell(opts) {
     latchEl.addEventListener('click', (e) => { if (e.detail === 0) setCollapsed(!collapsed); });
   }
 
-  // ===== 搜索（含「最近查看点位」快捷兜底） =====
-  function readRecentIds() {
-    try { return sanitizeRecentIds(JSON.parse(safeStorage(win)?.getItem(RECENT_POINTS_STORAGE_KEY) || '[]')); } catch { return []; }
-  }
-  function writeRecentIds(ids) {
-    try { safeStorage(win)?.setItem(RECENT_POINTS_STORAGE_KEY, JSON.stringify(ids)); } catch { /* ignore */ }
-  }
-  function bindSearch() {
-    const input = stackEl.querySelector('.mc-hu-input');
-    const drop = stackEl.querySelector('.mc-search-drop');
-    const hide = () => { drop.hidden = true; drop.innerHTML = ''; };
-    const showRecent = () => {
-      if (input.value.trim()) return;
-      const byId = new Map((opts.points || []).map((p) => [p.id, p]));
-      const recent = readRecentIds().map((id) => byId.get(id)).filter(Boolean).slice(0, 6);
-      if (!recent.length) { hide(); return; }
-      drop.innerHTML = '<div class="mc-search-sub" style="padding:var(--sp-2)">最近查看</div>' + recent.map((p) => `<button type="button" data-pid="${esc(p.id)}">${esc(p.name)}<span class="mc-search-sub">${esc(p.city)} · ${esc(p.type || '')}</span></button>`).join('');
-      drop._items = recent;
-      drop.hidden = false;
-      bindDropClicks(recent);
-    };
-    const bindDropClicks = (list) => {
-      drop.querySelectorAll('button[data-pid]').forEach((b) => {
-        b.addEventListener('pointerdown', (e) => e.preventDefault());
-        b.addEventListener('click', () => {
-          const p = list.find((x) => x.id === b.dataset.pid);
-          hide(); input.value = ''; input.blur();
-          if (p) { writeRecentIds(pushRecentId(readRecentIds(), p.id)); if (opts.onPickPoint) opts.onPickPoint(p); }
-        });
-      });
-    };
-    const renderResults = () => {
-      const q = input.value.trim();
-      if (!q || !opts.onSearch) { showRecent(); return; }
-      const list = (opts.onSearch(q) || []).slice(0, 6);
-      if (!list.length) { drop.innerHTML = `<div class="mc-search-sub" style="padding:var(--sp-2)">无匹配点位</div>`; drop._items = []; drop.hidden = false; return; }
-      drop.innerHTML = list.map((p) => `<button type="button" data-pid="${esc(p.id)}">${esc(p.name)}<span class="mc-search-sub">${esc(p.city)} · ${esc(p.type || '')}</span></button>`).join('');
-      drop.hidden = false;
-      drop._items = list;
-      bindDropClicks(list);
-    };
-    input.addEventListener('focus', showRecent);
-    input.addEventListener('input', renderResults);
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && drop._items && drop._items[0] && !drop.hidden) {
-        const p = drop._items[0]; hide(); input.value = ''; input.blur();
-        if (p) { writeRecentIds(pushRecentId(readRecentIds(), p.id)); opts.onPickPoint && opts.onPickPoint(p); }
-      } else if (e.key === 'Escape') { hide(); input.blur(); }
-    });
-    input.addEventListener('blur', () => win.setTimeout(hide, 180));
-    if (opts.map && opts.map.on) opts.map.on('click', hide);
-  }
+  let disposeSearch = null;
+  const searchBox = createLensSearch({
+    win,
+    getStackEl: () => stackEl,
+    getPoints: () => opts.points || [],
+    onSearch: opts.onSearch,
+    onPickPoint: opts.onPickPoint,
+    map: opts.map || null,
+  });
 
   function handleFanAction(id) {
     if (id === 'checkin') { if (opts.onArmCheckin) opts.onArmCheckin(); else if (opts.onToast) opts.onToast('点选地图图针即可打卡'); }
     else if (id === 'note') win.location.href = './notes.html';
-    else if (id === 'gpx') openGpxActions();
+    else if (id === 'gpx') sheets.openGpxActions();
     else if (id === 'photo') {
       if (isMember) win.location.href = './album.html';
       else opts.onToast && opts.onToast('相册上传仅对团队账号开放；游客可浏览，不开放匿名上传');
@@ -553,10 +268,10 @@ export function mountMapMobileShell(opts) {
   function buildAndMount() {
     const externalStack = opts.overlayStack || null;
     stack = externalStack || createOverlayStack();
-    // 外部注入共享 OverlayStack 时：backButton/Esc 处理器由宿主统一安装一次，本组件绝不重复注册（防一次按键触发多个栈监听器）
+    // 外部注入共享 OverlayStack 时：backButton/Esc 处理器由宿主统一安装一次，本组件绝不重复注册
     disposeBack = externalStack ? null : stack.installBackHandlers({
       onBeforeClose: () => {
-        if (stack.count() > 0) return false; // 交给 closeTop 走标准 LIFO
+        if (stack.count() > 0) return false;
         if (opts.isCheckinArmed && opts.isCheckinArmed()) { opts.onDisarmCheckin && opts.onDisarmCheckin('back'); return true; }
         if (opts.isDetailOpen && opts.isDetailOpen()) { opts.onDetailClose && opts.onDetailClose(); return true; }
         return false;
@@ -594,7 +309,7 @@ export function mountMapMobileShell(opts) {
     syncCardsBtn(getMiniCardsEnabled());
     disposeMiniSub = subscribeMiniCards(syncCardsBtn);
     stackEl.querySelector('[data-mc-cards]').addEventListener('click', () => setMiniCardsEnabled(!getMiniCardsEnabled()));
-    stackEl.querySelector('[data-mc-menu]').addEventListener('click', openTools);
+    stackEl.querySelector('[data-mc-menu]').addEventListener('click', () => sheets.openTools());
     stackEl.querySelector('.mc-hu-lens').addEventListener('click', () => (lensOpen ? closeLens('toggle') : openLens()));
 
     dock = createMapCapsuleDock({
@@ -608,10 +323,8 @@ export function mountMapMobileShell(opts) {
     mapWrap.appendChild(dock.el);
 
     bindLatch();
-    bindSearch();
-    // 手机端不再挂载或监听 #sidebar 目录抽屉（纯工具抽屉与点位 Tab 分工）
+    disposeSearch = searchBox.bindSearch();
 
-    // 初始即把本机记忆的 Lens 筛选应用到图针层
     if (opts.onFilterApplied) opts.onFilterApplied(lensState, { fitView: false });
     renderHud();
     renderLensBadge();
@@ -623,16 +336,16 @@ export function mountMapMobileShell(opts) {
     if (fanHandle) fanHandle.close('teardown');
     if (focusTimer) { win.clearInterval(focusTimer); focusTimer = null; }
     // 只关闭本组件自有的浮层（共享栈里可能有详情卡等非本组件浮层，严禁 closeAll 误伤）
-    for (const id of ['mc-lens', 'mc-lens-more', 'mc-tools', 'mc-gpx-actions', 'mc-routes-sheet']) {
-      if (stack.isOpen(id)) stack.close(id, 'teardown');
-    }
+    if (stack.isOpen('mc-lens')) stack.close('mc-lens', 'teardown');
+    sheets.closeAllSheets('teardown');
     if (disposeBack) { disposeBack(); disposeBack = null; }
     if (disposeMiniSub) disposeMiniSub();
-    // catalogObserver 已随套娃抽屉一并移除
+    if (disposeSearch) { disposeSearch(); disposeSearch = null; }
     if (root) root.remove();
     if (dock) dock.el.remove();
     doc.documentElement.classList.remove('mc-mobile-on');
-    lensOpen = false; fanOpen = false; lensWrap = null; cellCache = { country: [], city: [] };
+    lensOpen = false; fanOpen = false; lensWrap = null;
+    drums.resetCells();
     active = false;
   }
 

@@ -112,7 +112,7 @@ assert.ok(!listJs.includes('filterChipsHtml'), '点位库不得再挂 filterChip
 assert.ok(!listJs.includes('href="./map.html"'), '点位库禁止裸跳 ./map.html 不带点位 id');
 assert.ok(listJs.includes("from '../domain/list/list-filter.js'"), '点位库必须接同源 list-filter store');
 
-const shellJs = read('src/pages/map/lens/mobile-shell.js');
+const shellJs = ['src/pages/map/lens/mobile-shell.js', 'src/pages/map/lens/lens-sheets.js', 'src/pages/map/lens/lens-search.js'].map(read).join('\n');
 assert.ok(!shellJs.includes('function openCatalog'), '手机壳必须删除目录套娃函数');
 assert.ok(!shellJs.includes('mc-catalog'), '手机壳必须删除 mc-catalog 假节点浮层');
 assert.ok(shellJs.includes('tools-registry.js'), '手机抽屉必须使用同源 tools-registry');

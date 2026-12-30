@@ -3,7 +3,7 @@
 // 用法: node tools/test-visit-repository.mjs
 const CHECKIN_KEY = 'travel-checkin-v2';
 import { createMemoryDriver, openTripStore, META_CHECKINS_BACKUP } from '../src/client/storage/trip-store.js';
-import { createVisitRepository } from '../src/pages/visits/repository.js';
+import { createVisitRepository } from '../src/client/storage/visit-repository.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

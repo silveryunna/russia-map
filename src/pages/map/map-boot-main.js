@@ -18,7 +18,7 @@ import { initTheme } from '../../shared/theme/runtime.js';
 import { navLinks, navHref } from './nav.js';
 import { initPlayer, playRoute } from './player.js';
 import { pushRecentId, sanitizeRecentIds, RECENT_POINTS_STORAGE_KEY } from '../../domain/map/tools-registry.js';
-import { openVisitRepository } from '../visits/repository.js';
+import { openVisitRepository } from '../../client/storage/visit-repository.js';
 import { showDegradedBanner } from '../../shared/degraded-banner.js';
 import { initDataSafety } from '../../shared/data-safety.js';
 import { loadRegions, visiblePoints as filterVisiblePoints } from '../../shared/regions.js';

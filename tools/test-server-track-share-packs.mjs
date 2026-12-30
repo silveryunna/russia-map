@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { createApp } from '../server/app.js';
 import { createTrackSession } from '../src/domain/track/model.js';
 import { buildShareDraft } from '../src/domain/track/share-payload.js';
-import { TRACK_SHARE_LIMITS } from '../src/domain/track/share-clean.js';
+import { TRACK_SHARE_LIMITS } from '../server/share/share-clean.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'niuma-trackshares-'));
 const app = createApp({

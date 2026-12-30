@@ -1,3 +1,4 @@
+@import './text-tabs.css';
 /* PlaceTile 统一点位缩略卡与作品卡原语样式（全部走 tokens.css 令牌，字号 >=12px，间距走 --sp-*） */
 .ui-ic { width: 20px; height: 20px; display: block; flex: none; }
 
@@ -70,17 +71,6 @@
 /* 双列作品/卡片网格 */
 .feed-2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); padding: var(--sp-3); align-items: stretch; }
 .feed-2col > * { min-width: 0; }
-
-/* 纯文字短下划线 Tab（小红书式去胶囊化，全站作品流/点位库共用） */
-.text-tabs { display: flex; align-items: stretch; gap: var(--sp-1); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ef-hair); }
-.text-tabs::-webkit-scrollbar { display: none; }
-.text-tab {
-  flex: none; min-height: 44px; padding: 0 var(--sp-3); border: 0; background: transparent;
-  color: var(--ef-ink-2); font-size: 14px; font-weight: 600; position: relative; cursor: pointer; white-space: nowrap;
-}
-.text-tab.is-on { color: var(--ef-ink); font-weight: 800; font-size: 15px; }
-.text-tab.is-on::after { content: ''; position: absolute; left: var(--sp-3); right: var(--sp-3); bottom: 0; height: 3px; background: var(--ef-ink); }
-.text-tab-custom { font-size: 12px; color: var(--ef-ink-2); background: var(--ef-paper); border: 0; padding: 0 var(--sp-2); min-height: 32px; align-self: center; cursor: pointer; white-space: nowrap; }
 
 .pt-act-btn {
   position: relative; min-height: 32px; padding: 0 var(--sp-2); border: 1px solid var(--ef-ink);

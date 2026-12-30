@@ -8,10 +8,10 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { cleanShareSegments, TRACK_SHARE_LIMITS, SHARE_TOKEN_RE, isValidTimeZone } from '../../src/domain/track/share-clean.js';
+import { cleanShareSegments, TRACK_SHARE_LIMITS, SHARE_TOKEN_RE, isValidTimeZone } from './share-clean.js';
 import { computeTrackSummary } from '../../src/domain/track/metrics.js';
 import { TRACK_ACTIVITIES } from '../../src/domain/track/model.js';
-import { projectPublicTrip } from '../../src/domain/trip/public-view.js';
+import { projectPublicTrip } from './public-view.js';
 
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
 const MAX_SHARES_PER_OWNER = 200;

@@ -60,7 +60,7 @@ for (const h of fs.readdirSync(SRC).filter((f) => f.endsWith('.html'))) {
   const t = fs.readFileSync(path.join(SRC, h), 'utf8');
   for (const m of t.matchAll(/(?:src|href)=["']\.\/([^"']+)["']/g)) {
     const p = 'src/' + m[1];
-    if (fs.existsSync(path.join(ROOT, p))) roots.add(p);
+    if (/\.(js|css)$/.test(p) && fs.existsSync(path.join(ROOT, p))) roots.add(p);
   }
 }
 

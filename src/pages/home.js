@@ -1,7 +1,7 @@
 import '../shared/base.css';
 import './home.css';
 import { loadRegions, visiblePoints, regionStats } from '../shared/regions.js';
-import { openVisitRepository } from './visits/repository.js';
+import { openVisitRepository } from '../client/storage/visit-repository.js';
 import { getPlaceDirectory } from '../shared/place-directory.js';
 
 // 首页模块：只导出挂载函数（模块 import 零 DOM/window/localStorage 写/订阅副作用；SW 与备案页脚由 src/entries/home.js 显式装配）
