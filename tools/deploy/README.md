@@ -11,8 +11,8 @@
 | `/srv/niuma/git/russia-map.git` | 生产 bare 仓库（`origin`；钩子 `hooks/post-receive` 母本为 `tools/deploy/post-receive`） |
 | `/srv/niuma/releases/<sha>/public/` | 静态目录（nginx `root`）：仅 HTML、`assets/`、`sw.js`、`data/`、`content/`、`photos/`、图标、`manifest.json`、`version.json`；**不含** PHP、`server/`、`src/`、`node_modules`、`.md` |
 | `/srv/niuma/releases/<sha>/server/` | Node/Fastify 后端源码（来自 git） |
-| `/srv/niuma/releases/<sha>/src/domain/` | 后端 import 的共享纯领域与 zod 契约（来自 git） |
-| `/srv/niuma/releases/<sha>/node_modules/` | 钩子内用 `/opt/node22/bin/npm ci` 装在 **release 根**（`server/` 与 `src/domain/` 都能向上解析到；纯 JS，服务器走 npmmirror 约 1s） |
+| `/srv/niuma/releases/<sha>/src/domain/`、`/srv/niuma/releases/<sha>/server/contracts/` | 后端 import 的共享纯领域（`src/domain/`）与后端 zod 契约（`server/contracts/`） |
+| `/srv/niuma/releases/<sha>/node_modules/` | 钩子内用 `/opt/node22/bin/npm ci` 装在 **release 根**（`server/` 与 `src/domain/` 向上解析到 release 根 `node_modules`，zod 由 `server/package.json` 提供；纯 JS，服务器走 npmmirror 约 1s） |
 | `/srv/niuma/current` | 当前生效 release 软链（前端 nginx root 与后端 systemd `ExecStart` 同时指向它 → 前后端永远同 commit） |
 | `niuma-api.service` | systemd 单元：`User=niuma`（无登录权限系统账号）、`/opt/node22/bin/node /srv/niuma/current/server/index.js` 监听 `127.0.0.1:8787` |
 | `/etc/niuma-api.env` | 后端环境变量（`root:niuma 0640`）：`APP_DB_PATH`、`TOKENHUB_API_KEY`、`TOKENHUB_MODEL`、`ADMIN_INITIAL_PASSWORD`（仅无可用 admin 时首次建库引导生效）等 |

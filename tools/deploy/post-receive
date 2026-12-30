@@ -56,7 +56,7 @@ while read -r oldrev newrev refname; do
   printf '{"sha":"%s","deployedAt":"%s"}\n' "$newrev" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$PUB/version.json"
 
   # ── 后端依赖预装（在 release 根安装，使 server/ 与 src/domain/ 都能解析到 node_modules）──
-  if [ -f "$TMP_DIR/server/index.js" ] && [ -f "$TMP_DIR/src/domain/contracts/api.js" ]; then
+  if [ -f "$TMP_DIR/server/index.js" ] && [ -f "$TMP_DIR/server/contracts/api.js" ]; then
     cp "$TMP_DIR/server/package.json" "$TMP_DIR/package.json"
     cp "$TMP_DIR/server/package-lock.json" "$TMP_DIR/package-lock.json"
     npm ci --omit=dev --prefix "$TMP_DIR" --registry=https://registry.npmmirror.com --no-audit --no-fund --loglevel=error
@@ -68,7 +68,7 @@ while read -r oldrev newrev refname; do
     # 导入预检（不监听端口、不碰生产 DB）：尽早发现缺包/语法错误
     (cd "$TMP_DIR" && /opt/node22/bin/node --no-warnings -e "import('./server/app.js').then(m=>{if(typeof m.createApp!=='function')process.exit(1);console.log('[deploy] server import 预检通过')})")
   else
-    echo "[deploy] ❌ 缺少 server/index.js 或 src/domain/contracts/api.js，拒绝部署不完整后端"
+    echo "[deploy] ❌ 缺少 server/index.js 或 server/contracts/api.js，拒绝部署不完整后端"
     exit 1
   fi
 
