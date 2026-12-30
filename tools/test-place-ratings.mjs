@@ -14,6 +14,7 @@ import {
   michelinDimsForPoint, validatePlaceRatingData, effectivePlaceRatingOverall,
   summarizePlaceRatings, resolveWeightedPlaceScore, legacyRatingToPlaceFields,
 } from '../src/domain/place-rating.js';
+import { buildPlaceCardViewModel, formatOpenCalendarBrief } from '../src/domain/map/place-card-model.js';
 
 // ── 1) 纯领域契约 ──
 {
@@ -233,7 +234,7 @@ import {
 
 // ── 5) PlaceCard 视图模型（P2.2 详情卡纯模型） ──
 {
-  const { buildPlaceCardViewModel, filterValidPlatformRatings } = await import('../src/domain/map/place-card-model.js');
+  const { filterValidPlatformRatings } = await import('../src/domain/map/place-card-model.js');
   const entry = { ratings: [
     { src: '携程', score: 4.6, count: 30, url: 'https://ctrip.com/x' },
     { src: '站长', overall: 5, dims: { 口味: 5 } }, // 第一方混入必须被平台过滤拦截
@@ -255,4 +256,19 @@ import {
   console.log('✅ 5) PlaceCard 视图模型平台过滤与三级权重传导通过');
 }
 
-console.log('P2.1 评分三分离与 PlaceCard 模型全链路专项测试全部通过');
+// ── 卡片文字量与结构化开放时段恢复测试（formatOpenCalendarBrief 与 PlaceCard 介绍字段） ──
+{
+  assert.equal(formatOpenCalendarBrief('unknown'), '', 'unknown 绝不伪装成时段或全天开放');
+  assert.equal(formatOpenCalendarBrief({ alwaysOpen: true }), '全天开放');
+  const b1 = formatOpenCalendarBrief({ days: 'Tu,We,Th,Fr,Sa,Su', closed: ['Mo'], open: '10:00', close: '20:00' });
+  assert.ok(b1.includes('周二至周日') && b1.includes('10:00–20:00'), '闭馆周一的开放日计算正确：' + b1);
+  const b2 = formatOpenCalendarBrief({ days: 'Mo-Su', open: '05:30', close: '01:00', crossDay: true });
+  assert.ok(b2.includes('05:30–01:00（次日）'), '跨午夜时段标次日：' + b2);
+  const vmRich = buildPlaceCardViewModel({ point: { id: 'p_t', name: '测试点', city: '叶卡捷琳堡', type: '建筑', categoryId: 'sight.architecture', highlight: '长介绍正文示例', note: '交通备注示例', estimatedDuration: 45, openCalendar: { days: 'Mo-Su', open: '09:00', close: '18:00' } } });
+  assert.equal(vmRich.highlight, '长介绍正文示例');
+  assert.equal(vmRich.note, '交通备注示例');
+  assert.equal(vmRich.durationText, '建议停留约 45 分钟');
+  assert.ok(vmRich.calendarBrief.includes('09:00–18:00') && vmRich.categoryLabel.length > 0, 'PlaceCard 视图模型携带完整介绍与结构化开放信息');
+}
+
+console.log('P2.1 评分三分离与 PlaceCard 模型全链路专项测试全部通过（含卡片文字量与开放时段格式化）');

@@ -7,6 +7,7 @@ import { matchCategoryAndFacets } from '../../domain/taxonomy/facets.js';
 import { taxonomyEditorMountHtml } from '../../shared/taxonomy/editor-view.js';
 import { ratingTabs, ratingBadges, validRatings } from './ratings.js';
 import { cardFeedHtml } from './index-card-view.js';
+import { formatOpenCalendarBrief } from '../../domain/map/place-card-model.js';
 import { loadTheme } from '../../shared/theme/runtime.js';
 import { navLinks, navHref } from './nav.js';
 import { countryOf, sortCities, COUNTRY_STYLE } from './layers.js';
@@ -100,7 +101,7 @@ export function createDisplayFns(ctx) {
           `<span class="ef-pop-tag">#${ctx.esc(t)}</span>`).join('')}</div>` : ''}
         <div class="ef-pop-hl">${ctx.esc(p.highlight)}</div>
         ${p.note ? `<div class="ef-pop-note">${ctx.esc(p.note)}</div>` : ''}
-        <div class="ef-pop-coord">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} · ${ctx.confBadge(p)}${d != null ? ` · 距我 ${ctx.fmtDist(d)}` : ''}</div>${p.hours || p.ticket || p.mustOrder ? `<div class="ef-pop-info">${p.hours ? `开放 ${ctx.esc(p.hours)} ` : ''}${p.ticket ? `票价 ${ctx.esc(p.ticket)} ` : ''}${p.mustOrder ? `必点 ${ctx.esc(p.mustOrder)}` : ''}</div>` : ''}${ratingTabs(p, rl)}${ctx.fieldBlock(p)}${p.url ? `<div><a class="ef-pop-site" href="${ctx.esc(p.url)}" target="_blank" rel="noopener">官方网站 →</a></div>` : ''}
+        <div class="ef-pop-coord">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} · ${ctx.confBadge(p)}${d != null ? ` · 距我 ${ctx.fmtDist(d)}` : ''}</div>${popupInfoHtml(p)}${ratingTabs(p, rl)}${ctx.fieldBlock(p)}${p.url ? `<div><a class="ef-pop-site" href="${ctx.esc(p.url)}" target="_blank" rel="noopener">官方网站 →</a></div>` : ''}
         <a href="${nv.href}" ${nv.blank ? `target="_blank" rel="noopener"` : ''} class="popup-nav ef-pop-go">${ctx.esc(nv.label)} →</a>
         <div class="ef-pop-grid">
           ${nav.amapPin
@@ -112,6 +113,17 @@ export function createDisplayFns(ctx) {
           <a class="ef-pop-link" href="${nav.googleNav}" target="_blank" rel="noopener">Google导航</a>`}
         </div>
       </div>`;
+  }
+
+  function popupInfoHtml(p) {
+    const hoursTxt = (typeof p.hours === 'string' && p.hours) ? p.hours : formatOpenCalendarBrief(p.openCalendar);
+    const parts = [];
+    if (hoursTxt) parts.push('开放 ' + hoursTxt);
+    else if (p.openCalendar === 'unknown') parts.push('开放时段未核实（出行前建议查官网）');
+    if (p.ticket && p.ticket !== 'unknown') parts.push('票价 ' + p.ticket);
+    if (p.mustOrder) parts.push('必点 ' + p.mustOrder);
+    if (Number.isInteger(p.estimatedDuration) && p.estimatedDuration > 0) parts.push(`建议停留约 ${p.estimatedDuration} 分钟`);
+    return parts.length ? `<div class="ef-pop-info">${parts.map((s) => ctx.esc(s)).join(' · ')}</div>` : '';
   }
 
   function fieldBlock(p) {

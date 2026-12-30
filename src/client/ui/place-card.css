@@ -158,3 +158,9 @@
 .pc-nav-btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .pc-visit-btn { grid-column: 1 / -1; background: var(--accent-soft); }
 .pc-visit-btn.is-done { background: var(--surface-sunken); color: var(--muted); }
+
+/* 点位介绍与档案信息区（找回卡片文字量） */
+.pc-intro { padding: var(--sp-3) var(--sp-4) var(--sp-2); border-bottom: 1px solid var(--border); background: var(--surface); }
+.pc-intro-hl { font-size: 14px; line-height: 1.65; color: var(--text); }
+.pc-intro-note { margin-top: var(--sp-2); padding: var(--sp-1) var(--sp-2); font-size: 13px; line-height: 1.6; color: var(--text-2); background: var(--surface-sunken); border-left: 3px solid var(--accent); }
+.pc-intro-meta { margin-top: var(--sp-2); font-size: 12px; line-height: 1.65; color: var(--muted); }

@@ -63,6 +63,16 @@ export function createPlaceCard({
   closeBtn.setAttribute('aria-label', '关闭点位详情');
   head.appendChild(titleWrap); head.appendChild(closeBtn);
 
+  // 点位介绍与档案信息区（找回卡片文字量：完整展示 highlight 正文与 note 备注/交通提示，两页共用）
+  const introBox = el('div', 'pc-intro');
+  introBox.setAttribute('data-pc-intro', '1');
+  const introHl = el('div', 'pc-intro-hl');
+  introHl.setAttribute('data-pc-hl', '1');
+  const introNote = el('div', 'pc-intro-note');
+  introNote.setAttribute('data-pc-note-brief', '1');
+  const introMeta = el('div', 'pc-intro-meta');
+  introBox.appendChild(introHl); introBox.appendChild(introNote); introBox.appendChild(introMeta);
+
   const weightBar = el('div', 'pc-weight');
   const tabs = el('div', 'pc-tabs');
   const tab0 = el('button', 'pc-tab', '平台与朋友');
@@ -133,6 +143,7 @@ export function createPlaceCard({
   foot.appendChild(visitBtn); foot.appendChild(fullBtn); foot.appendChild(navLink);
 
   root.appendChild(head);
+  root.appendChild(introBox);
   root.appendChild(weightBar);
   root.appendChild(tabs);
   root.appendChild(flipZone);
@@ -178,6 +189,22 @@ export function createPlaceCard({
     if (vm.hours) subParts.push(`开放 ${vm.hours}`);
     if (vm.ticket) subParts.push(`票价 ${vm.ticket}`);
     subEl.textContent = subParts.filter(Boolean).join(' · ');
+
+    // 介绍区只更新文本节点，保留 DOM 稳定与零 XSS
+    introHl.textContent = vm.highlight || '';
+    introHl.style.display = vm.highlight ? '' : 'none';
+    introNote.textContent = vm.note || '';
+    introNote.style.display = vm.note ? '' : 'none';
+    const metaParts = [];
+    if (vm.categoryLabel) metaParts.push('分类：' + vm.categoryLabel);
+    if (vm.calendarBrief) metaParts.push('开放 ' + vm.calendarBrief);
+    else if (vm.hoursUnknown) metaParts.push('开放时段未核实（出行前建议查官网）');
+    if (vm.ticket) metaParts.push('票价 ' + vm.ticket);
+    if (vm.durationText) metaParts.push(vm.durationText);
+    const tagTxt = vm.tagsText.length ? '标签 ' + vm.tagsText.map((t) => '#' + t).join(' ') : '';
+    introMeta.textContent = [metaParts.filter(Boolean).join(' · '), tagTxt].filter(Boolean).join('\n');
+    introMeta.style.whiteSpace = 'pre-line';
+    introBox.style.display = (vm.highlight || vm.note || introMeta.textContent) ? '' : 'none';
 
     weightBar.innerHTML = '';
     weightBar.appendChild(el('span', 'pc-weight-label', '当前参考分'));

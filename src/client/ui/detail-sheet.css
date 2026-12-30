@@ -17,12 +17,13 @@
 }
 .place-bottom-sheet > .pc-card {
   overflow-y: auto;
+  min-height: 0;
   overscroll-behavior: contain;
 }
 html.mc-mobile-on .place-bottom-sheet {
   bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   width: min(460px, calc(100vw - var(--sp-4)));
-  max-height: 62dvh;
+  max-height: 66dvh;
 }
 
 /* ===== 旧 Leaflet 弹窗兜底换肤（仅「完整档案」显式打开时使用，已设 autoPan:false 不移地图） ===== */
@@ -59,7 +60,7 @@ html.mc-mobile-on .place-bottom-sheet {
   margin: 0 var(--sp-1) var(--sp-1) 0;
   font-size: 12px;
 }
-.ef-pop-hl { font-size: 13px; line-height: 1.5; color: var(--ef-ink); margin-bottom: var(--sp-2); }
+.ef-pop-hl { font-size: 14px; line-height: 1.65; color: var(--ef-ink); margin-bottom: var(--sp-2); }
 .ef-pop-note { font-size: 12px; color: var(--ef-ink-2); margin-bottom: var(--sp-2); padding: var(--sp-1) var(--sp-2); background: var(--ef-paper); border-left: 3px solid var(--ef-signal); }
 .ef-pop-coord { font-size: 12px; color: var(--ef-mut); margin-bottom: var(--sp-2); }
 .ef-pop-info { font-size: 12px; color: var(--ef-ink-2); line-height: 1.6; margin-bottom: var(--sp-2); }

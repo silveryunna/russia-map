@@ -473,7 +473,7 @@ try {
         return { x: best.x, y: best.y, beforeLat: c0.lat, beforeLng: c0.lng };
       });
 
-      let detailOk = false, zeroShift = false, noScrim = false, flipOk = false, rateSaved = false, backToP1 = false, lifoOk = false, stayedMap = false, visitToggleOk = false;
+      let detailOk = false, zeroShift = false, noScrim = false, flipOk = false, rateSaved = false, backToP1 = false, lifoOk = false, stayedMap = false, visitToggleOk = false, introOk = false, introTxtLen = 0;
       if (targetPt) {
         await pp.mouse.click(targetPt.x, targetPt.y);
         await pp.waitForSelector('[data-place-detail] .pc-card', { timeout: 10000 });
@@ -505,6 +505,20 @@ try {
           return p0 && !p0.hidden && p1 && p1.hidden && (document.querySelector('.pc-weight-src') || {}).textContent?.includes('我的私人米其林');
         });
 
+        // PlaceCard 顶部介绍区必须完整展示点位 highlight 与信息行
+        introOk = await pp.evaluate(async () => {
+          const card = document.querySelector('[data-place-card]');
+          const pid = card && card.getAttribute('data-place-card');
+          const hl = (document.querySelector('[data-pc-hl]') || {}).textContent || '';
+          const introEl = document.querySelector('[data-pc-intro]');
+          if (!pid || !introEl || !hl.trim()) return false;
+          const pts = await fetch('./data/points.json').then((r) => r.json());
+          const p = (pts || []).find((x) => x.id === pid);
+          window.__c20IntroLen = hl.length;
+          return !!(p && hl === (p.highlight || '') && introEl.textContent.length > hl.length);
+        });
+        introTxtLen = await pp.evaluate(() => window.__c20IntroLen || 0);
+
         // PlaceCard 打卡按钮真实点击 → 走注入 onToggleVisit 切换文案与完成态
         const vTxt0 = (await pp.locator('[data-pc-visit]').textContent()) || '';
         await pp.locator('[data-pc-visit]').click();
@@ -533,6 +547,7 @@ try {
       ok('C11c 共享 OverlayStack LIFO：Esc 先关上层 Lens 再关详情且不退出地图页',
         lifoOk && stayedMap && pErrs.length === 0, `lifo=${lifoOk} map=${stayedMap} errs=${pErrs.join('|')}`);
       ok('C11d PlaceCard 打卡按钮真实点击走注入 onToggleVisit 切换打卡状态', visitToggleOk, `visitToggleOk=${visitToggleOk}`);
+      ok('C11e PlaceCard 恢复展示点位完整介绍正文与备注/开放/停留信息区（找回卡片文字量）', introOk && introTxtLen > 0, `introOk=${introOk} hlLen=${introTxtLen}`);
     } catch (e) {
       ok('C11 详情 BottomSheet 契约流程完整执行无中断', false, String((e && e.message) || e) + ' | ' + pErrs.join('|'));
     }
