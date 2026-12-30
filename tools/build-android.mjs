@@ -62,7 +62,7 @@ writeFileSync(resolve(ROOT, 'site-out/version.json'), JSON.stringify({ sha: curr
 // 生成与 APK 内置完全同版的界面更新包（服务器 index.json 与内置基线一致）
 const uiVersion = currentGitSha10();
 const uiOut = resolve(ROOT, 'build-android/ui-bundles');
-const uiBuilt = buildUiBundle({ sourceDir: resolve(ROOT, 'site-out'), outDir: uiOut, version: uiVersion, notes: `与 APK v${vn} 内置界面一致（sha ${uiVersion}）` });
+const uiBuilt = buildUiBundle({ sourceDir: resolve(ROOT, 'site-out'), outDir: uiOut, version: uiVersion, notes: process.env.UI_BUNDLE_NOTES || `与 APK v${vn} 内置界面一致（sha ${uiVersion}）` });
 console.log(`[android] 同版界面更新包已生成：${uiVersion}（${(uiBuilt.sizeBytes / 1024 / 1024).toFixed(2)} MB）`);
 
 // 3) cap sync android（同步 webDir=site-out 与官方插件到 android/app/src/main/assets/public）

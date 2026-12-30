@@ -3,6 +3,12 @@
 import { safeMarkdownUrl } from '../markdown.js';
 
 const IMG_MD_RE = /!\[[^\]]*\]\(\s*([^)]*?)\s*\)/g;
+const SITE_PHOTO_ABS_RE = /https?:\/\/(?:www\.)?julyyunna\.art\/api\/v1\/photos\//gi;
+
+/** 把历史正文里写死主域的图片 URL 归一成相对路径（消除跨站丢 Cookie 与换域名死链） */
+export function normalizePhotoUrls(md) {
+  return String(md || '').replace(SITE_PHOTO_ABS_RE, '/api/v1/photos/');
+}
 
 function extractUrlFromInner(inner) {
   const raw = String(inner || '').trim();
@@ -16,7 +22,7 @@ function extractUrlFromInner(inner) {
 }
 
 export function extractNoteImages(md) {
-  const src = String(md || '');
+  const src = normalizePhotoUrls(md);
   if (!src) return [];
   const out = [];
   const seen = new Set();
@@ -34,7 +40,7 @@ export function extractNoteImages(md) {
 }
 
 export function stripMarkdownImages(md) {
-  return String(md || '')
+  return normalizePhotoUrls(md)
     .replace(IMG_MD_RE, '')
     .replace(/\n{3,}/g, '\n\n')
     .replace(/[ \t]+\n/g, '\n')

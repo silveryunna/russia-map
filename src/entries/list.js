@@ -1,10 +1,8 @@
-// list.html 显式启动入口（页面模块零顶层副作用，壳级公共装配在这里显式调用）
+// list.html 显式启动入口（壳级装配统一走 installCommonChrome）
 import { mountListPage } from '../pages/list.js';
 import { registerSW } from '../shared/sw-register.js';
-import { renderIcpFooter } from '../shared/icp-footer.js';
-import { installAppNav } from '../shared/app-nav.js';
+import { installCommonChrome } from '../shared/app-chrome.js';
 
 export const pageHandle = mountListPage();
-installAppNav();
-renderIcpFooter();
+installCommonChrome({ nav: true, icp: true, ready: pageHandle.ready, containerSelector: '#list-app' });
 registerSW();

@@ -1,6 +1,6 @@
 {
   "name": "niuma-travel",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "牛马打工人的旅行笔记 —— 单仓源码 + 构建 + 部署",
   "scripts": {
     "dev": "vite",

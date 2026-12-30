@@ -62,6 +62,7 @@ public final class PhotoCacheManager {
             if (f.isFile() && f.length() > 24) {
                 try {
                     byte[] data = AppRuntime.readAll(new java.io.FileInputStream(f), 30L * 1024 * 1024);
+                    try { f.setLastModified(System.currentTimeMillis()); } catch (Exception ignored) { }
                     return new Result(200, data, AppRuntime.sniffImageMime(data), true);
                 } catch (IOException ignored) { /* 缓存读坏则走网络重拉 */ }
             }
@@ -134,6 +135,23 @@ public final class PhotoCacheManager {
         File[] kids = dir.listFiles();
         if (kids != null) for (File k : kids) s += dirSize(k);
         return s;
+    }
+
+    public long pruneOtherUsers(String keepUserKey) {
+        long freed = 0;
+        synchronized (lock) {
+            File[] users = rootDir.listFiles();
+            if (users != null) {
+                for (File u : users) {
+                    if (!u.isDirectory()) continue;
+                    if (keepUserKey != null && keepUserKey.equals(u.getName())) continue;
+                    long before = dirSize(u);
+                    ZipBundleVerifier.deleteRecursive(u);
+                    freed += before;
+                }
+            }
+        }
+        return freed;
     }
 
     public long getTotalBytes() { return dirSize(rootDir); }

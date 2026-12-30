@@ -91,6 +91,7 @@ export function openPhotoViewer(opts = {}) {
   root.append(bar, stage, film, actionsBar, drawer);
 
   function currentPhoto() { return items[idx] || null; }
+  function itemUrlFor(p, size) { return p && p.directUrl ? String(p.directUrl) : photoImageUrl(p.id, size, opts.urlOpts); }
 
   function renderDrawer() {
     const p = currentPhoto();
@@ -122,7 +123,7 @@ export function openPhotoViewer(opts = {}) {
 
   function renderFilm() {
     film.innerHTML = items.map((p, i) =>
-      `<button type="button" class="pv-film-item${i === idx ? ' is-on' : ''}" data-pv-jump="${i}" aria-label="第 ${i + 1} 张"><img src="${esc(photoImageUrl(p.id, 'thumb', opts.urlOpts))}" alt="" loading="lazy" /></button>`,
+      `<button type="button" class="pv-film-item${i === idx ? ' is-on' : ''}" data-pv-jump="${i}" aria-label="第 ${i + 1} 张"><img src="${esc(itemUrlFor(p, 'thumb'))}" alt="" loading="lazy" /></button>`,
     ).join('');
     const on = film.querySelector('.is-on');
     if (on && typeof on.scrollIntoView === 'function') on.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
@@ -141,7 +142,7 @@ export function openPhotoViewer(opts = {}) {
     if (!p) { api.close('empty'); return; }
     img.classList.toggle('is-zoomed', zoomed);
     img.style.transform = zoomed ? 'scale(1.8)' : '';
-    img.src = photoImageUrl(p.id, 'view', opts.urlOpts);
+    img.src = itemUrlFor(p, 'view');
     img.alt = p.note || `照片 ${idx + 1}`;
     titleEl.textContent = opts.title || `照片 ${idx + 1} / ${items.length}`;
     counterEl.textContent = `${idx + 1} / ${items.length}`;

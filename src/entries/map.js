@@ -1,8 +1,8 @@
-// map.html 唯一启动入口（只做显式挂载；map.js 本体保持零顶层副作用，允许被安全引用）
+// map.html 唯一启动入口（只做显式挂载与壳级装配；map.js 本体零顶层副作用）
 import { mountMapPage } from '../pages/map.js';
 import { registerSW } from '../shared/sw-register.js';
-import { renderIcpFooter } from '../shared/icp-footer.js';
+import { installCommonChrome } from '../shared/app-chrome.js';
 
-void mountMapPage();
+export const mapReady = mountMapPage();
+installCommonChrome({ nav: false, icp: true, ready: mapReady, containerSelector: '#map.leaflet-container' });
 registerSW();
-renderIcpFooter();

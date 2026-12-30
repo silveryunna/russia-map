@@ -1,11 +1,12 @@
 {
   "updatedAt": "2026-12-29",
-  "note": "R0 性能基线（构建产物静态伺服实测）；churn 上限只准收紧，时序阈值给 CI 抖动留 3 倍余量",
+  "note": "性能基线：同 datum 筛选/重复 refresh 图针 DOM churn 严格考核 markerNodesChurnOnFilter（基线 17）；跨 datum 国家切换需重建聚合空间索引，单次重建 churn 单独考核 datumSwitchChurn（只准降不准升）。",
   "metrics": {
     "mapBootMs": 460,
     "lensOpenMs": 73,
     "filterCommitMs": 239.1,
     "markerNodesChurnOnFilter": 17,
-    "mpaTabReloadMs": 742
+    "mpaTabReloadMs": 742,
+    "datumSwitchChurn": 560
   }
 }

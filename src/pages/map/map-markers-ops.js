@@ -53,26 +53,50 @@ export function createMarkersOps(ctx) {
     return lensOut;
   }
 
-  function fitLensBounds() {
+  function computeLensTargetPlan() {
     const pts = ctx.visiblePoints().filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
-    if (!pts.length || !ctx.map) return;
+    if (!pts.length || !ctx.map) return null;
     const bounds = L.latLngBounds(pts.map((p) => ctx.mapProjector.toMap(p.lat, p.lon)));
-    if (!bounds || !bounds.isValid()) return;
+    if (!bounds || !bounds.isValid()) return null;
     const st = ctx.mapLensState || {};
     const isCity = !!(st.city && st.city !== '全部城市' && st.city !== '全部');
     const isSpecificCountry = !!(st.country && st.country !== '全部');
-    // 避让顶部搜索/HUD 或打开的波轮薄轨、以及底部胶囊 Dock；国家最小级别保护防止全国飞到 z2 小点
-    let topPad = 72;
-    if (typeof document !== 'undefined' && document.documentElement.classList.contains('mc-mobile-on')) {
-      topPad = document.querySelector('.mc-lens-wrap') ? 228 : 92;
+    const isMobile = typeof document !== 'undefined' && document.documentElement.classList.contains('mc-mobile-on');
+    // 按真实可见 DOM 矩形计算顶部遮挡下沿（.mc-lens-wrap 常驻 DOM 在收起时不可见，不能仅凭存在性当 228）
+    let topBottom = 0;
+    if (typeof document !== 'undefined') {
+      for (const sel of ['.mc-top-root', '.mc-lens-wrap']) {
+        const el = document.querySelector(sel);
+        if (el && el.getClientRects && el.getClientRects().length > 0 && !(el.hidden)) {
+          const r = el.getBoundingClientRect();
+          if (r.height > 0 && r.bottom > 0) topBottom = Math.max(topBottom, r.bottom);
+        }
+      }
     }
-    const pad = L.point(56, topPad + 96); // getBoundsZoom 第二个 padding 参数按点对象读取 x/y 分量
-    const rawZ = ctx.map.getBoundsZoom(bounds, false, pad);
-    const minZ = isCity ? 8 : (isSpecificCountry ? 3 : 2);
-    const targetZ = Math.min(isCity ? 13 : 12, Math.max(Number.isFinite(rawZ) ? rawZ : minZ, minZ));
-    // 竖屏下把中心略上移（补偿上方波轮/搜索栏占位，让点位群落在可视区中央）
-    const c = bounds.getCenter();
-    ctx.map.flyTo([c.lat, c.lng], targetZ, { duration: 0.55 });
+    const topPad = topBottom > 0 ? Math.round(topBottom) + 12 : (isMobile ? 96 : 72);
+    let bottomPad = isMobile ? 84 : 64;
+    if (typeof document !== 'undefined') {
+      const dock = document.querySelector('.mc-cap-dock');
+      if (dock && dock.getClientRects().length > 0 && typeof window !== 'undefined') {
+        const dr = dock.getBoundingClientRect();
+        if (dr.height > 0 && dr.top < window.innerHeight) bottomPad = Math.max(bottomPad, Math.round(window.innerHeight - dr.top) + 12);
+      }
+    }
+    const leftPad = isMobile ? 24 : 88; // 桌面左侧 64px 工具轨避让
+    const padOpts = { paddingTopLeft: L.point(leftPad, topPad), paddingBottomRight: L.point(24, bottomPad), maxZoom: isCity ? 13 : 12 };
+    // Leaflet 原生非对称 padding 计算：会自动偏移目标中心补偿上下遮挡（修正此前只改 flyTo(center,z) 导致中心未上移的问题）
+    const target = ctx.map._getBoundsCenterZoom(bounds, padOpts);
+    const minZ = isCity ? 7 : (isSpecificCountry ? 3 : 2);
+    const rawZ = Number.isFinite(target.zoom) ? target.zoom : minZ;
+    const targetZ = Math.min(padOpts.maxZoom, Math.max(rawZ, minZ));
+    return { bounds, center: target.center, zoom: targetZ };
+  }
+
+  function fitLensBounds() {
+    const plan = computeLensTargetPlan();
+    if (!plan || !ctx.map) return;
+    ctx.suppressFit = true;
+    ctx.map.flyTo(plan.center, plan.zoom, { duration: 0.55 });
   }
 
   function regionKeyOf(p) {
@@ -240,28 +264,32 @@ export function createMarkersOps(ctx) {
     // 底图 datum 翻转（WGS↔GCJ）：所有存活 marker 实例原位 setLatLng 重投影，不销毁任何 marker 实例；
     // 批量期间临时置 _ignoreMove 防止 markercluster 对每个 marker 的 move 逐个 remove/add 重算聚簇，结束后每组只 refreshClusters 一次。
     if (datumChanged) {
-      const groupMarkers = new Map(); // group -> marker[]（传显式数组给 refreshClusters，绝不走无参读取未初始化的 _topClusterLevel）
-      try {
-        for (const rec of ctx.markerRecords.values()) {
-          if (!rec || !rec.marker) continue;
-          const g = rec.group;
-          if (g && typeof g.refreshClusters === 'function' && !groupMarkers.has(g)) {
-            groupMarkers.set(g, []);
-            g._ignoreMove = true; // 批量位移期间阻止 markercluster 逐 marker remove/add 重算
-          }
+      // datum 翻转是全局坐标系切换：markercluster 必须按新坐标重建距离网格与簇树（_bounds/_latlng）。
+      // 不能用 _ignoreMove 冻结 _moveChild（会导致聚合圆盘与蜘蛛网中心滞留旧 WGS 坐标偏移数百米），
+      // 也不能依赖 refreshClusters（它只重画簇图标 HTML 不重建空间索引）。
+      // 做法：marker 业务实例与 icon 复用（不重新 new Marker），按组批量 removeLayers → 统一 setLatLng → 批量 addLayers。
+      const groupMarkers = new Map();
+      for (const rec of ctx.markerRecords.values()) {
+        if (!rec || !rec.marker) continue;
+        const g = rec.group;
+        if (g && typeof g.removeLayers === 'function' && typeof g.addLayers === 'function') {
+          if (!groupMarkers.has(g)) groupMarkers.set(g, []);
+          groupMarkers.get(g).push(rec.marker);
+        } else if (rec.marker) {
           rec.marker.setLatLng(ctx.mapProjector.toMap(rec.lat, rec.lon));
-          const arr = groupMarkers.get(g);
-          if (arr) arr.push(rec.marker);
-        }
-      } finally {
-        // 无论中途是否异常都先复位 _ignoreMove，再按组一次刷新（有异常也只跳过该组，绝不炸掉地图启动）
-        for (const [g, markers] of groupMarkers) {
-          try { g._ignoreMove = false; } catch { /* ignore */ }
-          try {
-            if (typeof g.refreshClusters === 'function' && (!ctx.map || ctx.map.hasLayer(g))) g.refreshClusters(markers);
-          } catch { /* 聚合图标刷新边界异常静默兜底 */ }
         }
       }
+      const rebuildErrors = [];
+      for (const [g, markers] of groupMarkers) {
+        try { g.removeLayers(markers); } catch (err) { rebuildErrors.push(err); }
+      }
+      for (const rec of ctx.markerRecords.values()) {
+        if (rec && rec.marker) rec.marker.setLatLng(ctx.mapProjector.toMap(rec.lat, rec.lon));
+      }
+      for (const [g, markers] of groupMarkers) {
+        try { g.addLayers(markers); } catch (err) { rebuildErrors.push(err); }
+      }
+      if (rebuildErrors.length) console.warn('datum 聚合索引重建部分异常', rebuildErrors[0]);
     }
   
     // 3) 路线模式下的数字标记（路线模式点位数少，且路线层独立）
@@ -327,8 +355,7 @@ export function createMarkersOps(ctx) {
         fillColor: '#2A7AE2', fillOpacity: 0.12, interactive: false,
       }));
     }
-    layers.push(L.circleMarker(c, { radius: 7, color: '#fff', weight: 2.5, fillColor: '#2A7AE2', fillOpacity: 1 })
-      .bindPopup(`你在这里${ctx.state.myAcc ? `（误差 ±${Math.round(ctx.state.myAcc)} 米）` : ''}`));
+    layers.push(L.circleMarker(c, { radius: 7, color: '#fff', weight: 2.5, fillColor: '#2A7AE2', fillOpacity: 1, interactive: false }));
     layers.forEach((l) => l.addTo(ctx.map));
     window.__myLocLayers__ = layers;
   }
@@ -351,6 +378,6 @@ export function createMarkersOps(ctx) {
     }, 850);
   }
 
-  return { rebuildLensPred, pinSigFor, onSelectionStoreChange, visiblePoints, fitLensBounds, regionKeyOf, markerGroupFor, syncRegionVisibility, toggleVisitById, runArmedPick, selectMarkerOnMap, onPointMarkerClick, refreshMarkers, drawMyLoc, flyToPoint };
+  return { rebuildLensPred, pinSigFor, onSelectionStoreChange, visiblePoints, fitLensBounds, computeLensTargetPlan, regionKeyOf, markerGroupFor, syncRegionVisibility, toggleVisitById, runArmedPick, selectMarkerOnMap, onPointMarkerClick, refreshMarkers, drawMyLoc, flyToPoint };
 }
 

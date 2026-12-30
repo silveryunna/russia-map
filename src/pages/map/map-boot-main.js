@@ -194,10 +194,21 @@ export function createMapBoot(ctx) {
       ctx.mapLensState = next;
       if (save) { try { saveLensFilter(localStorage, next); } catch { /* ignore */ } }
       ctx.rebuildLensPred();
-      // 先切底图区域（setRegion 内部已按新 datum 完整 refreshMarkers），未跨区时再自行刷新一次；最后 fitLensBounds 飞行不被 setView 打断
-      const switched = ctx.layersApi ? !!ctx.layersApi.autoRegion() : false;
-      if (!switched) ctx.refreshMarkers();
-      if (fit) ctx.fitLensBounds();
+      // 先定底图再飞行（避免飞行结束 setView 改中心打断 flyTo）：
+      // 但区域判定必须用「目标飞行中心」而非旧中心——否则切回「全部」会按旧中心选底图、落地后 moveend 再二次切底图闪跳。
+      // 投影切换一次后用目标中心重算 plan 中心复核一次即收敛，保证落地中心 pointInChina 与所切底图区域一致。
+      if (fit && typeof ctx.computeLensTargetPlan === 'function') {
+        const lc = next.country || '全部';
+        for (let pass = 0; pass < 3; pass += 1) {
+          const plan = ctx.computeLensTargetPlan();
+          const switched = ctx.layersApi ? !!ctx.layersApi.autoRegionForLens(lc, plan ? plan.center : null) : false;
+          if (!switched) { ctx.refreshMarkers(); break; }
+        }
+        ctx.fitLensBounds();
+      } else {
+        const switched = ctx.layersApi ? !!ctx.layersApi.autoRegionForLens(next.country || '全部', null) : false;
+        if (!switched) ctx.refreshMarkers();
+      }
     };
     ctx.mapMobileShell = mountMapMobileShell({
       overlayStack: ctx.mapOverlayStack,

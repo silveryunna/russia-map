@@ -41,6 +41,8 @@ assert.ok(estimateTilesForRange({ minLon: 0, minLat: 0, maxLon: 1, maxLat: 1, mi
 const tmsUrl = buildUpstreamTileUrl('tencent', 2, 1, 2, 0);
 assert.ok(tmsUrl.includes('y=1') && tmsUrl.includes('x=1') && tmsUrl.includes('z=2'), `腾讯 TMS y 转换正确（XYZ y=2 在 z=2 对应 TMS y=1）：${tmsUrl}`);
 assert.ok(buildUpstreamTileUrl('amap', 12, 3000, 1200, 3).includes('webrd04') && buildUpstreamTileUrl('amap', 12, 3000, 1200, 3).includes('y=1200'));
+assert.deepEqual(layerKeysForProvider('amap'), ['amap:s7'], '高德离线 layerKey 必须带样式版本 amap:s7，绝不与旧 style=8 混桶');
+assert.ok(buildUpstreamTileUrl('amap:s7', 12, 3000, 1200, 1).includes('style=7'), 'amap:s7 桶上游 URL 必须是 style=7');
 assert.ok(buildUpstreamTileUrl('tdt:cva_w', 5, 26, 12, 0).includes('T=cva_w') && buildUpstreamTileUrl('tdt:cva_w', 5, 26, 12, 0).includes('l=5'));
 assert.ok(buildUpstreamTileUrl('esri-street', 3, 4, 2, 0).includes('/tile/3/2/4'), 'Esri URL 为 /tile/{z}/{y}/{x} 顺序');
 assert.throws(() => buildUpstreamTileUrl('bad-provider', 1, 0, 0), /未知离线瓦片图层/);

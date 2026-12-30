@@ -59,17 +59,21 @@ export function openUiBundleSheet({ onToast, doc = document, win = window } = {}
     });
   }
 
+  let currentStatus = null;
   function renderLatest() {
     const box = root.querySelector('[data-uib-latest]');
     if (!box || !latest) return;
+    const isSameAsActive = !!(currentStatus && latest.version && currentStatus.activeVersion === latest.version);
     box.innerHTML = `
       <div class="noff-sub">服务器最新界面包版本：<b>${esc(latest.version)}</b> · 大小 ${esc(formatBytes(latest.sizeBytes || 0))}</div>
       ${latest.notes ? `<div class="noff-sub">说明：${esc(latest.notes)}</div>` : ''}
-      <div class="noff-row"><button type="button" class="noff-btn is-primary" data-uib-install ${busy ? ' disabled' : ''}>${busy ? '正在下载校验安装…' : '下载并安装此界面更新包'}</button></div>`;
+      ${isSameAsActive
+        ? `<div class="noff-tip">当前运行的已经是此版本界面，无需重复下载安装。</div>`
+        : `<div class="noff-row"><button type="button" class="noff-btn is-primary" data-uib-install ${busy ? ' disabled' : ''}>${busy ? '正在下载校验安装…' : '下载并安装此界面更新包'}</button></div>`}`;
     const btn = box.querySelector('[data-uib-install]');
     if (btn) btn.addEventListener('click', async () => {
       if (!latest || busy) return;
-      if (!win.confirm(`确定下载并安装界面更新包 v${latest.version} 吗？\n安装后当前页面会自动刷新为新界面，你的本机数据不受影响。`)) return;
+      if (!win.confirm(`确定下载并安装界面更新包 v${latest.version} 吗？\n安装后会自动刷新当前页面加载新界面。已保存的打卡、行程和自动保存在本机的未发布笔记草稿不会丢失；其它表单正在输入未保存的内容建议先保存。`)) return;
       busy = true;
       renderLatest();
       try {
@@ -94,6 +98,7 @@ export function openUiBundleSheet({ onToast, doc = document, win = window } = {}
       chk.disabled = true;
       chk.textContent = '正在检查…';
       try {
+        currentStatus = await getUiBundleStatus().catch(() => currentStatus);
         latest = await checkUiBundleUpdate();
         renderLatest();
         toast('已获取服务器最新界面更新包信息');
@@ -110,7 +115,7 @@ export function openUiBundleSheet({ onToast, doc = document, win = window } = {}
     id: SHEET_ID, modal: true, el: root,
     onClose: () => {},
   });
-  getUiBundleStatus().then(renderCurrent).catch((e) => {
+  getUiBundleStatus().then((st) => { currentStatus = st; renderCurrent(st); }).catch((e) => {
     const box = root.querySelector('[data-uib-current]');
     if (box) box.innerHTML = `<div class="noff-tip">读取界面版本失败：${esc(e && e.message || '')}</div>`;
   });

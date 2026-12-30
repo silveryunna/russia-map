@@ -6,7 +6,8 @@ import { iconSvg } from '../../shared/ui/ui-icons.js';
 import { placeTileHtml, bindPlaceTileCoverLoader, trackCoverHtml } from '../../shared/ui/place-tile.js';
 import { openLocalTrackStore } from '../../client/storage/track-store.js';
 import { openNoteReader } from '../../client/ui/note-reader.js';
-import { noteDisplayTitle, plainTextSummary } from '../../domain/note/summary.js';
+import { noteCardHtml } from '../../client/ui/note-card.js';
+import { subscribeNoteFav } from '../../client/storage/note-fav-store.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const visLabel = (v) => (v === 'public' ? '公开' : (v === 'team' ? '团队' : '私人'));
@@ -32,6 +33,7 @@ export function createAccountWorksFeed({
   doc, appEl, stack, getMe, ensureVisitRepo, getVisitRepo, openDetailById, onToast,
 }) {
   let destroyed = false;
+  const unsubFavFeed = subscribeNoteFav(() => { if (!destroyed && works.tab === 'note') renderWorks(); });
   const works = { tab: 'note', visFilter: 'all' };
   const stats = { note: '—', album: '—', track: 0, visit: 0 };
   const postsCache = { status: 'idle', items: [], total: 0, err: '' };
@@ -287,21 +289,21 @@ export function createAccountWorksFeed({
         box.innerHTML = offlineBanner + `<div class="ac-empty"><div class="ac-empty-title">${postsCache.status === 'loading' ? '正在加载你的笔记…' : '当前筛选下没有笔记'}</div><p>在地图点位详情或「笔记与心得」页写下的心得会出现在这里。</p><div class="ac-btn-row"><button type="button" class="pl-btn" data-retry-posts>重新加载</button><a class="pl-btn primary" href="./notes.html" style="text-decoration:none;display:inline-flex;align-items:center">去写心得</a></div></div>`;
         return;
       }
-      box.innerHTML = offlineBanner + `<div class="feed-2col" data-testid="works-note">${items.map((n) => {
+      const cols = [[], []];
+      items.forEach((n, i) => cols[i % 2].push(n));
+      const renderWCard = (n) => {
         const p = n.pointId ? pointsById.get(n.pointId) : null;
-        const text = plainTextSummary(n.body || '', 90) || n.title || '（空白笔记）';
-        return `<article class="ac-memo-card" data-note-open="${esc(n.id)}" data-point-id="${esc(n.pointId || '')}">
-          <div class="ac-memo-top">
-            <span class="ac-memo-vis">${visBtnHtml(n.visibility, 'data-note-vis', n.id)}</span>
-            <div class="ac-memo-q" aria-hidden="true">“</div>
-            <div class="ac-memo-txt">${esc(text || '（空白笔记）')}</div>
-          </div>
-          <div class="pt-body">
-            <div class="pt-name">${esc(noteDisplayTitle(n, 24))}</div>
-            <div class="pt-foot"><span>${esc(p ? p.name : fmtDay(n.createdAt || n.updatedAt))}</span><span>${visLabel(n.visibility)}</span></div>
-          </div>
-        </article>`;
-      }).join('')}</div><div class="ac-work-tip">右上角角标可直接切换 私有 → 团队 → 公开；点卡片全屏阅读笔记全文。</div>`;
+        return noteCardHtml(n, {
+          extraClass: 'ac-memo-card',
+          rootAttrs: `data-note-open="${esc(n.id)}" data-note-card="${esc(n.id)}" data-point-id="${esc(n.pointId || '')}"`,
+          badgeHtml: visBtnHtml(n.visibility, 'data-note-vis', n.id),
+          pointName: p ? p.name : '',
+          pointLink: false,
+          showFav: true,
+          authorName: n.author || (getMe() && (getMe().display || getMe().username)) || '我',
+        });
+      };
+      box.innerHTML = offlineBanner + `<div class="xhs-waterfall" data-testid="works-note"><div class="xhs-col">${cols[0].map(renderWCard).join('')}</div><div class="xhs-col">${cols[1].map(renderWCard).join('')}</div></div><div class="ac-work-tip">右上角角标可直接切换 私有 → 团队 → 公开；点卡片全屏阅读与编辑笔记全文。</div>`;
       return;
     }
 
@@ -344,9 +346,9 @@ export function createAccountWorksFeed({
           stats.note = postsCache.items.length;
           updateStatsDom();
           renderWorks();
-        } else if (ev.type === 'vis') {
+        } else if (ev.type === 'vis' || ev.type === 'update') {
           const idx = postsCache.items.findIndex((x) => x.id === ev.post.id);
-          if (idx >= 0) postsCache.items[idx] = { ...postsCache.items[idx], visibility: ev.post.visibility };
+          if (idx >= 0) postsCache.items[idx] = { ...postsCache.items[idx], ...ev.post };
           renderWorks();
         }
       },
@@ -372,6 +374,12 @@ export function createAccountWorksFeed({
   // 返回 true 表示已消费本次点击（登录/退出/设置由组装根先处理）
   async function handleClick(e) {
     const t = e.target;
+    const favBtn = t && t.closest ? t.closest('[data-fav-note]') : null;
+    if (favBtn) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      import('../../client/storage/note-fav-store.js').then((m) => m.toggleFavoriteNote(favBtn.getAttribute('data-fav-note'))).catch(() => {});
+      return true;
+    }
     const nv = t.closest('[data-note-vis]');
     if (nv) {
       e.stopPropagation();
@@ -462,6 +470,6 @@ export function createAccountWorksFeed({
       if (stack.isOpen('account-text-sheet')) stack.close('account-text-sheet', 'dispose');
       if (stack.isOpen('account-track-sheet')) stack.close('account-track-sheet', 'dispose');
     },
-    destroy() { destroyed = true; },
+    destroy() { destroyed = true; try { unsubFavFeed(); } catch { /* ignore */ } },
   };
 }

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { NATIVE_BRIDGE_API } from '../src/shared/native-env.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -130,7 +131,7 @@ export function currentGitSha10() {
   }
 }
 
-export function buildUiBundle({ sourceDir, outDir, version, minNativeApi = 2, notes = '' }) {
+export function buildUiBundle({ sourceDir, outDir, version, minNativeApi = NATIVE_BRIDGE_API, notes = '' }) {
   const src = resolve(sourceDir);
   const out = resolve(outDir);
   if (!version || !/^[A-Za-z0-9._-]{1,64}$/.test(version)) throw new Error('非法界面更新包 version：' + version);

@@ -14,6 +14,9 @@ export function createPostsApi({ fetchImpl, token } = {}) {
       }
       return apiFetch(`/api/v1/posts${qs.toString() ? '?' + qs.toString() : ''}`, { timeoutMs: 15000, ...opt });
     },
+    getPost(id) {
+      return apiFetch(`/api/v1/posts/${encodeURIComponent(id)}`, { timeoutMs: 15000, ...opt }).then((j) => (j && j.post ? j.post : j));
+    },
     createPost(payload) {
       return apiFetch('/api/v1/posts', { method: 'POST', body: payload, timeoutMs: 20000, ...opt });
     },

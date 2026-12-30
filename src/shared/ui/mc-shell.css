@@ -135,3 +135,6 @@
 @media (prefers-reduced-motion: reduce) {
   .mc-fan-pill, .mc-cap-plus i, .mc-shell-plus i { animation: none; transition: none; }
 }
+
+/* 模态浮层打开时锁定背景页面滚动，防止滚动穿透与关闭后底层列表位置漂移 */
+html.ov-modal-active, html.ov-modal-active body { overflow: hidden !important; }

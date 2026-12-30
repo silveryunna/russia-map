@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import {
   isNativeApp, buildReminderNotifications, scheduleTodayReminders, shareTextFile, minutesToHHMM,
 } from '../src/shared/native-bridge.js';
-import { normalizeServerUrl, evaluateHandshake, CLIENT_NATIVE_API, isLocalBundleOrigin, isLegacyRemoteShell, shouldRedirectHomeToMap } from '../src/shared/native-env.js';
+import { normalizeServerUrl, evaluateHandshake, CLIENT_NATIVE_API, NATIVE_BRIDGE_API, isLocalBundleOrigin, isLegacyRemoteShell, shouldRedirectHomeToMap } from '../src/shared/native-env.js';
 import { apiBase } from '../src/shared/http.js';
-import { syncNativeAuthToken } from '../src/shared/native-bridge.js';
+import { syncNativeAuthToken, syncServerOriginToNative } from '../src/shared/native-bridge.js';
+import { readFileSync } from 'node:fs';
 
 let bad = 0;
 const ok = (m) => console.log('✅ ' + m);
@@ -152,3 +153,26 @@ const fail = (m) => { console.error('❌ ' + m); bad++; };
 
 if (bad) { console.error(`\n${bad} 项原生桥测试失败`); process.exit(1); }
 console.log('\n原生壳桥接质量门通过');
+
+// 接口级别契约与服务器源同步质量门（v2.0.2）
+{
+  const javaSrc = readFileSync(new URL('../android/app/src/main/java/art/julyyunna/niuma/UiBundleManager.java', import.meta.url), 'utf8');
+  const m = javaSrc.match(/RUNTIME_NATIVE_API\s*=\s*(\d+)/);
+  assert.ok(m && Number(m[1]) === NATIVE_BRIDGE_API, `原生桥级别：Java RUNTIME_NATIVE_API (${m && m[1]}) 必须与 NATIVE_BRIDGE_API (${NATIVE_BRIDGE_API}) 一致`);
+  const healthSrc = readFileSync(new URL('../server/modules/health.js', import.meta.url), 'utf8');
+  const hm = healthSrc.match(/nativeApi:\s*(\d+)/);
+  assert.ok(hm && Number(hm[1]) === CLIENT_NATIVE_API, `HTTP 握手协议：后端 health.js nativeApi (${hm && hm[1]}) 必须与 CLIENT_NATIVE_API (${CLIENT_NATIVE_API}) 一致`);
+
+  // 模拟原生桥：验证 localStorage 自定义源被同步到原生 setServerUrl，且幂等不重复调用
+  const store = { 'niuma-api-origin': 'https://mirror.example.com' };
+  const calls = [];
+  const fakeWin = {
+    localStorage: { getItem: (k) => store[k] || '', setItem: (k, v) => { store[k] = v; } },
+    Capacitor: { isNativePlatform: () => true, Plugins: {}, nativePromise: async (plugin, method, opts) => { calls.push({ plugin, method, opts }); return { ok: true }; } },
+  };
+  assert.equal(await syncServerOriginToNative(fakeWin), true);
+  assert.equal(await syncServerOriginToNative(fakeWin), true);
+  assert.equal(calls.filter((c) => c.method === 'setServerUrl').length, 1, '相同源重复同步幂等只调一次原生 setServerUrl');
+  assert.equal(calls[0].opts.url, 'https://mirror.example.com');
+  ok('双版本轴分别对账（HTTP CLIENT_NATIVE_API↔后端 health、原生桥 NATIVE_BRIDGE_API↔Java RUNTIME_NATIVE_API）+ localStorage 服务器源幂等同步到原生 Preferences');
+}

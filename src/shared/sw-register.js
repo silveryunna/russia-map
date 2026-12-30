@@ -5,7 +5,7 @@
 import { showTopBanner } from './top-banner.js';
 import { applyNativeSafeArea, isNativeAppShell } from './native-safe-area.js';
 import { installAppBackHandlers } from './ui/back-manager.js';
-import { syncNativeAuthToken } from './native-bridge.js';
+import { syncNativeAuthToken, syncServerOriginToNative } from './native-bridge.js';
 import { isLocalBundleOrigin } from './native-env.js';
 
 export function registerSW() {
@@ -14,7 +14,12 @@ export function registerSW() {
   try { syncNativeAuthToken(); } catch { /* 原生桥未就绪忽略 */ }
 
   if (isNativeAppShell()) {
-    // 原生壳禁用 SW：注销历史注册并清理 SW 离线缓存，确保本地包与界面更新包立即加载本地新文件
+    // 同步前端自定义服务器源到原生 Preferences（保证原生照片/上传/瓦片/界面包下载与 apiFetch 同源）
+    void syncServerOriginToNative().catch(() => {});
+  }
+
+  if (isLocalBundleOrigin()) {
+    // 仅「新本地包」禁用并注销 SW（避免本地包/外部界面目录读到旧 SW 缓存）；界面更新包健康确认由 installUiBundleHealth 负责
     try {
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         navigator.serviceWorker.getRegistrations()
@@ -25,20 +30,9 @@ export function registerSW() {
         caches.keys().then((keys) => Promise.all((keys || []).filter((k) => String(k).startsWith('tn-')).map((k) => caches.delete(k)))).catch(() => {});
       }
     } catch { /* 清理异常不影响页面运行 */ }
-
-    if (isLocalBundleOrigin() && typeof window !== 'undefined') {
-      // 手动界面更新包启动成功确认：页面实际渲染出内容后才回报原生清除 pendingConfirm；若白屏未确认，下次冷启动原生自动回退内置界面
-      setTimeout(() => {
-        try {
-          const ns = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.NativeShell;
-          if (ns && typeof ns.confirmUiBundle === 'function' && document.body && (document.body.innerText || '').trim().length > 10) {
-            Promise.resolve(ns.confirmUiBundle({})).catch(() => {});
-          }
-        } catch { /* ignore */ }
-      }, 1500);
-    }
     return;
   }
+  // 旧远程壳 v1.0.4（isLegacyRemoteShell）无原生瓦片离线库，保留网页 SW 与其 tn-* 缓存作为唯一离线能力，不清空。
 
   if (!('serviceWorker' in navigator)) return;
   if (import.meta.env.DEV) return; // 开发环境不注册，避免干扰调试

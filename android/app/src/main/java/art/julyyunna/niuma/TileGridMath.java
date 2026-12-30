@@ -50,7 +50,7 @@ public final class TileGridMath {
         List<String> out = new ArrayList<>();
         if (providerId == null) return out;
         switch (providerId) {
-            case "amap": out.add("amap"); break;
+            case "amap": out.add("amap:s7"); break;
             case "tencent": out.add("tencent"); break;
             case "tianditu": out.add("tdt:vec_w"); out.add("tdt:cva_w"); break;
             case "osm": out.add("osm"); break;
@@ -105,7 +105,7 @@ public final class TileGridMath {
     /** 上游真实瓦片 URL（layerKey 精确到单一图层） */
     public static String buildUpstreamUrl(String serverOrigin, String layerKey, int z, int x, int yXyz, int seq) {
         int s = Math.abs(seq);
-        if ("amap".equals(layerKey)) {
+        if ("amap".equals(layerKey) || "amap:s7".equals(layerKey)) {
             int sub = 1 + (s % 4);
             return "https://webrd0" + sub + ".is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x=" + x + "&y=" + yXyz + "&z=" + z;
         }

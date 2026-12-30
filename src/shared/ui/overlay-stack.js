@@ -59,7 +59,16 @@ export function createOverlayStack({ doc = globalThis.document, baseZ = 1060 } =
       r.layerWrap.style.zIndex = String(z);
       r.layerWrap.classList.toggle('is-top', i === list.length - 1);
     });
+    syncModalBodyLock(list);
     for (const fn of subs) { try { fn(list.map((x) => ({ id: x.id, modal: x.modal }))); } catch { /* 隔离 */ } }
+  }
+
+  function syncModalBodyLock(list) {
+    const hasModal = (list || model.list()).some((x) => x.modal !== false);
+    const rootEl = doc && doc.documentElement;
+    if (rootEl && rootEl.classList && typeof rootEl.classList.toggle === 'function') {
+      rootEl.classList.toggle('ov-modal-active', hasModal);
+    }
   }
 
   function relayoutSkipDom() {
@@ -88,10 +97,8 @@ export function createOverlayStack({ doc = globalThis.document, baseZ = 1060 } =
       if (r.layerWrap.parentNode) r.layerWrap.parentNode.removeChild(r.layerWrap);
       else r.layerWrap.remove();
     }
-    if (r.inPlaceEl && r.inPlaceEl.parentNode) {
-      // 仅移除 inPlace 元素（保持与旧版一致语义；调用方重绘型页面可用 untrack 避免误移）
-      r.inPlaceEl.remove();
-    }
+    // inPlace 元素属于调用方常驻 DOM，栈绝不 remove（消除调用方被迫「删了再 append 回去」的补丁与 DOM 顺序漂移）；
+    // 生命周期与显隐由调用方 onClose 自行管理，或用 untrack 主动解除登记。
     cleanupEmptyHost();
     if (typeof r.onClose === 'function') { try { r.onClose(reason); } catch { /* 回调异常不阻断栈清理 */ } }
     relayout();

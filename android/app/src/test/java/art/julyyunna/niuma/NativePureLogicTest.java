@@ -25,6 +25,30 @@ public class NativePureLogicTest {
     public TemporaryFolder temp = new TemporaryFolder();
 
     @Test
+    public void tileUrlMatcherStrictStyleBuckets() {
+        assertArrayEquals(new String[]{ "amap:s7", "3", "6", "2" },
+            TileUrlMatcher.match("https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x=6&y=2&z=3"));
+        assertNull(TileUrlMatcher.match("https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x=6&y=2&z=3"));
+        assertNull(TileUrlMatcher.match("https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&style=6&x=6&y=2&z=3"));
+
+        assertEquals(Arrays.asList("amap:s7"), TileGridMath.layerKeysForProvider("amap"));
+        assertTrue(TileGridMath.buildUpstreamUrl("https://julyyunna.art", "amap:s7", 3, 6, 2, 0).contains("style=7"));
+
+        assertArrayEquals(new String[]{ "tencent", "3", "4", "2" },
+            TileUrlMatcher.match("https://rt0.map.gtimg.com/realtimerender?z=3&x=4&y=5&type=vector&style=0"));
+        assertNull(TileUrlMatcher.match("https://p0.map.gtimg.com/sateTiles?z=3&x=4&y=5&type=1&style=0"));
+
+        assertArrayEquals(new String[]{ "tdt:cva_w", "5", "26", "12" },
+            TileUrlMatcher.match("https://localhost/tdt/DataServer?T=cva_w&x=26&y=12&l=5"));
+        assertNull(TileUrlMatcher.match("https://localhost/tdt/DataServer?T=img_w&x=26&y=12&l=5"));
+
+        assertArrayEquals(new String[]{ "esri-street", "10", "800", "400" },
+            TileUrlMatcher.match("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/10/400/800"));
+        assertNull(TileUrlMatcher.match("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/10/400/800"));
+        assertNull(TileUrlMatcher.match("not a url"));
+    }
+
+    @Test
     public void tileGridXyzAndTmsConsistent() {
         assertEquals(2, TileGridMath.lon2x(0, 2));
         assertEquals(2, TileGridMath.lat2y(0, 2));

@@ -213,20 +213,24 @@ export function syncRegionBasemap(region) {
   setRegion(target, { silent: true });
 }
 
-export function autoRegion() {
+export function autoRegionForLens(lensCountry, targetMapCenter = null) {
   if (!ctx || !ctx.map) return false;
-  const c = ctx.map.getCenter();
-  // 注意 GCJ 底图下地图中心数字在 GCJ 空间，先换回 WGS 再做国界判断
+  // GCJ 底图下地图中心数字在 GCJ 空间，先换回 WGS 再做国界判断；目标飞行中心可提前传入保证一次判准不二次翻转
+  const c = targetMapCenter && Number.isFinite(targetMapCenter.lat) ? targetMapCenter : ctx.map.getCenter();
   const [wLat, wLon] = projector.fromMap(c.lat, c.lng, 'wgs84');
-  const lensCountry = ctx.getLensCountry ? ctx.getLensCountry() : '全部';
+  const lc = lensCountry || (ctx.getLensCountry ? ctx.getLensCountry() : '全部');
   const target = decideBasemapRegion({
-    lensCountry,
+    lensCountry: lc,
     centerLat: wLat, centerLon: wLon,
     pointInChinaFn: pointInChina,
     cnRegionEnabled,
   });
   if (target !== activeReg) return setRegion(target, { silent: true });
   return false;
+}
+
+function autoRegion() {
+  return autoRegionForLens(ctx.getLensCountry ? ctx.getLensCountry() : '全部', null);
 }
 
 function closeFabPop(reason = 'close') {
@@ -364,6 +368,7 @@ export function initLayers(deps) {
     getActiveBasemapInfo,
     setRegion,
     autoRegion,
+    autoRegionForLens,
     pointInChina,
     closeBasemapPop: closeFabPop,
     destroy() {

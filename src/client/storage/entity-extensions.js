@@ -7,6 +7,7 @@
 import { accountCloudPayload } from '../../domain/prefs/model.js';
 import { getLocalDoc, applyMergedAccount } from '../../shared/prefs/service.js';
 import { computeTrackFingerprint } from './track-store.js';
+import { readNoteFavDoc, applyRemoteNoteFav } from './note-fav-store.js';
 
 
 const sharedDedupResults = new Map(); // sessionId -> existingSessionId（重复指纹去重命中记录，供 facade 返回）
@@ -31,6 +32,25 @@ export function createEntityExtensions({ store, trackApi, trackTransfer, prefsSt
       buildReconcileData(cmpData, baselineCmp) {
         // 纯默认且从未同步过偏好的用户不创建空行（沿用历史 hasCustom 语义）
         if (baselineCmp === undefined && !Object.values(cmpData.clocks || {}).some((c) => Number(c) > 0)) return null;
+        return cmpData;
+      },
+    },
+
+    // note_fav：笔记收藏（localStorage 事实源 + baseline 差集对账入统一 Outbox，与 prefs 同一轻量扩展模式）
+    note_fav: {
+      async applyRemote(changes) {
+        for (const ch of changes) {
+          if (ch.deletedAt || !ch.data) continue;
+          applyRemoteNoteFav(ch.data); // 合并进 localStorage 只通知 UI，不触发本地编辑入队回调（防回声）
+        }
+      },
+      cmpFromRemote: (ch) => (ch.deletedAt || !ch.data ? null : ch.data),
+      async localItems() {
+        return [{ id: 'self', cmpData: readNoteFavDoc() }];
+      },
+      buildReconcileData(cmpData, baselineCmp) {
+        // 从未收藏且服务端无快照时不创建空行
+        if (baselineCmp === undefined && !Object.keys((cmpData && cmpData.items) || {}).length) return null;
         return cmpData;
       },
     },

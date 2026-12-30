@@ -47,6 +47,17 @@ html:not(.mc-mobile-on) .mbt-wrap { right: var(--sp-3); bottom: calc(var(--sp-3)
 
 .map-wrap.mbt-pseudo-fs { position: fixed !important; inset: 0; z-index: var(--z-sheet) !important; }
 
+.mbt-btn.is-locating { opacity: 0.65; }
+@media (prefers-reduced-motion: no-preference) {
+  .mbt-btn.is-locating { animation: mbt-locate-pulse 1s ease-in-out infinite; }
+}
+@keyframes mbt-locate-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+/* 窄屏（含 360/320dp）几何防重叠：胶囊 156px 居中右沿 <=238px，右侧 66px 圆钮组左沿 >=246px（320px 屏仍留 8px 间隙） */
 @media (max-width: 379px) {
-  html.mc-mobile-on .map-wrap .mc-cap-dock { width: 192px; }
+  html.mc-mobile-on .map-wrap .mc-cap-dock { width: 156px; padding: 0 var(--sp-1); }
+  html.mc-mobile-on .map-wrap .mc-cap-dock > button svg { width: 18px; height: 18px; }
+  html.mc-mobile-on .map-wrap .mc-cap-plus { width: 30px; height: 30px; }
+  .mbt-wrap { gap: 2px; right: var(--sp-2); }
+  .mbt-btn { width: 32px; height: 32px; }
 }

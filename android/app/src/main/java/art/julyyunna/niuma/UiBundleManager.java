@@ -249,6 +249,8 @@ public final class UiBundleManager {
                 setCapServerPath(appCtx, finalDir.getAbsolutePath());
 
                 final String finalPath = finalDir.getAbsolutePath();
+                final long expectedAppliedAt = System.currentTimeMillis();
+                ownPrefs(appCtx).edit().putLong("applied_at", expectedAppliedAt).apply();
                 main.post(() -> {
                     try {
                         String currentUrl = bridge.getWebView().getUrl();
@@ -258,6 +260,17 @@ public final class UiBundleManager {
                             bridge.getWebView().loadUrl(target);
                         });
                     } catch (Exception ignored) { }
+                    // 原生独立看门狗：10 秒内前端未确认健康（JS 崩溃/死循环/报错页都不会再误确认），原生自动回退内置界面
+                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                        try {
+                            boolean pendingNow = ownPrefs(appCtx).getBoolean("pending_confirm", false);
+                            long curApplied = ownPrefs(appCtx).getLong("applied_at", 0);
+                            if (pendingNow && curApplied == expectedAppliedAt) {
+                                ownPrefs(appCtx).edit().putString("last_rollback_from", version).apply();
+                                rollbackToBundled(appCtx, bridge);
+                            }
+                        } catch (Exception ignored) { }
+                    }, 10000L);
                 });
 
                 JSONObject ok = new JSONObject();

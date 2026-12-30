@@ -38,7 +38,8 @@ export function getServerOrigin(win = globalThis.window) {
   return norm.ok ? norm.url : DEFAULT_SERVER_ORIGIN;
 }
 
-export const CLIENT_NATIVE_API = 1; // 本客户端支持的原生接口版本（与后端 nativeApi/minNativeApi 区间握手）
+export const CLIENT_NATIVE_API = 1; // 客户端↔后端 HTTP 握手协议版本轴（与 server/modules/health.js 的 nativeApi 同轴，由 test-native-bridge 机检）
+export const NATIVE_BRIDGE_API = 2; // 安卓原生插件桥接口版本轴（与 Java UiBundleManager.RUNTIME_NATIVE_API 和界面包 minNativeApi 同轴，勿与 HTTP 握手版本混淆） // 本客户端支持的原生接口版本（与后端 nativeApi/minNativeApi 区间握手）
 
 /** 规范化服务器地址：仅允许 https://，拒绝带 query/hash 与内嵌账号密码 */
 export function normalizeServerUrl(raw) {

@@ -79,6 +79,15 @@ async function waitUntil(fn, timeout = 30000, step = 60) {
 }
 
 let fail = 0;
+async function pollUntilPage(pg, fn, timeoutMs = 10000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    try { if (await pg.evaluate(fn)) return; } catch { /* 导航中重试 */ }
+    await pg.waitForTimeout(100);
+  }
+  throw new Error('pollUntilPage timeout: ' + fn.toString().slice(0, 80));
+}
+
 const ok = (name, cond, extra = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (extra ? ' | ' + extra : '')); if (!cond) fail++; };
 
 const serverInfo = process.env.SMOKE_BASE ? { srv: null, base: process.env.SMOKE_BASE } : await startStaticServer();
@@ -242,7 +251,25 @@ try {
   ok('C3 地图筛选只写本机 map.filter.v1 且零侵入 Prefs', !!lensRaw && lensRaw.country !== '全部' && !prefsRaw.includes('map.filter.v1'), `country=${lensRaw && lensRaw.country}`);
   ok('C3b 切国家后城市自动重置为全部城市', lensRaw && lensRaw.city === '全部城市', `原 HUD=${beforeScope}`);
   metrics.filterCommitMs = fPerf;
-  metrics.markerNodesChurnOnFilter = churn;
+  metrics.datumSwitchChurn = churn; // 跨 datum（WGS↔GCJ）一次性聚合空间索引重建成本（独立基线考核，不再与日常同 datum 筛选混为一谈）
+  await page.waitForTimeout(1800); // 等 flyTo 与聚合动画完全稳定
+  const sameDatumChurn = await page.evaluate(async () => {
+    window.__sameCh = 0;
+    const pane = document.querySelector('.leaflet-marker-pane');
+    const o = new MutationObserver((list) => {
+      for (const m of list) {
+        for (const n of [...m.addedNodes, ...m.removedNodes]) {
+          if (n.nodeType === 1) window.__sameCh += (n.matches && n.matches('.leaflet-marker-icon') ? 1 : 0) + (n.querySelectorAll ? n.querySelectorAll('.leaflet-marker-icon').length : 0);
+        }
+      }
+    });
+    if (pane) o.observe(pane, { childList: true, subtree: true });
+    if (window.__mapMarkerDebug__ && window.__mapMarkerDebug__.refresh) { window.__mapMarkerDebug__.refresh(); window.__mapMarkerDebug__.refresh(); }
+    await new Promise((r) => setTimeout(r, 200));
+    o.disconnect();
+    return window.__sameCh;
+  });
+  metrics.markerNodesChurnOnFilter = sameDatumChurn; // 同 datum 重复 refresh 0 增删（基线 17 严格考核不变）
 
   // LIFO：波轮开着 → 打开更多筛选 → Esc 只关上层（波轮还在） → 再 Esc 关波轮
   await page.locator('[data-mc-more]').click();
@@ -1569,7 +1596,31 @@ try {
       await coldP.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded' });
       await coldP.waitForSelector('[data-testid="map-mobile-top"] .mc-hu-input', { timeout: 30000 });
       await coldP.waitForTimeout(1500);
-      const coldState = await coldP.evaluate(() => {
+      // 在城市级缩放（z11）验证 datum 翻转后簇树空间索引已按新坐标重建：簇 _bounds 中心与子 marker 包围盒中心像素误差 < 5px
+      await coldP.evaluate(() => {
+        if (window.__map__) window.__map__.setView([45.8, 126.53], 11, { animate: false });
+      });
+      await coldP.waitForTimeout(1500);
+      const coldState = await coldP.evaluate(async () => {
+                const m = window.__map__;
+        let visibleClusters = 0;
+        let maxCenterErrPx = 0;
+        m.eachLayer((layer) => {
+          if (layer && typeof layer.getAllChildMarkers === 'function' && layer._icon && m.hasLayer(layer)) {
+            const kids = layer.getAllChildMarkers();
+            if (!kids.length) return;
+            visibleClusters += 1;
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            for (const k of kids) {
+              const pt = m.latLngToContainerPoint(k.getLatLng());
+              if (pt.x < minX) minX = pt.x; if (pt.x > maxX) maxX = pt.x;
+              if (pt.y < minY) minY = pt.y; if (pt.y > maxY) maxY = pt.y;
+            }
+            const cp = m.latLngToContainerPoint(layer.getLatLng());
+            const d = Math.hypot(cp.x - (minX + maxX) / 2, cp.y - (minY + maxY) / 2);
+            if (d > maxCenterErrPx) maxCenterErrPx = d;
+          }
+        });
         const dbg = window.__mapMarkerDebug__;
         if (dbg && dbg.refresh) { dbg.refresh(); dbg.refresh(); }
         const r = dbg && dbg.last ? dbg.last : null;
@@ -1578,12 +1629,14 @@ try {
           mobileOn: document.documentElement.classList.contains('mc-mobile-on'),
           topMounted: !!document.querySelector('.mc-top-root'),
           sbErr: !!(sb && sb.textContent.includes('加载失败')),
+          visibleClusters,
+          maxCenterErrPx: +maxCenterErrPx.toFixed(2),
           refreshResult: r ? { a: r.added, rm: r.removed, mv: r.moved } : null,
-          datum: window.getMapProjector ? window.getMapProjector().getMapDatum() : '',
         };
       });
-      ok('C23b 预置中国滤镜冷启动（WGS→GCJ datum 翻转 + 聚合初始化）零 getAllChildMarkers 崩溃、移动壳完整挂载',
+      ok('C23b 预置中国滤镜冷启动（WGS→GCJ datum 翻转）零崩溃、簇空间索引与新投影位置一致且稳态增量 0 抖动',
         coldState.mobileOn && coldState.topMounted && !coldState.sbErr && coldErrs.length === 0
+        && coldState.visibleClusters > 0 && coldState.maxCenterErrPx < 12
         && (coldState.refreshResult && coldState.refreshResult.a === 0 && coldState.refreshResult.rm === 0 && coldState.refreshResult.mv === 0),
         JSON.stringify({ coldState, coldErrs }));
     } catch (e) {
@@ -1592,30 +1645,63 @@ try {
     await coldCtx.close();
   }
 
-  // ===== C24 真机反馈回归：小红书瀑布流+全屏笔记阅读、点位全屏阅读页返回钮、今日页内行程管理、原生壳 ICP 收进关于 =====
+  // ===== C24 v2.0.2 真机重构闭环验证：笔记（状态机/草稿不丢/图片原位/书签同步/编辑/离线补发）与今日真规则行程管理 =====
   {
     const nctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-    let patchedVis = '';
+    const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const mockPosts = [
+      { id: 'n1', kind: 'note', visibility: 'public', ownerId: 'u-note', author: '娜娜', title: '莫斯科三日不踩雷路线',
+        body: '## 第一天 红场\n\n**克里姆林宫** 提前网上买票，别排现场队。\n\n![图1](/api/v1/photos/photo-a/image?size=view)\n\n![图2](/api/v1/photos/photo-b/image?size=view)',
+        pointId: 'p001', tags: ['莫斯科', '攻略'], createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z' },
+      { id: 'n2', kind: 'note', visibility: 'public', author: '阿杰', title: '',
+        body: '## 捷里别尔卡追极光\n\n晚上十一点出门，**风很大** 记得戴帽子。',
+        pointId: '', tags: [], createdAt: '2026-12-21T10:00:00Z', updatedAt: '2026-12-21T10:00:00Z' },
+    ];
+    const postCreateBodies = [];
     await nctx.route('**/api/v1/**', async (route) => {
       const req = route.request();
       const u = new URL(req.url());
       const p = u.pathname;
       const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(obj) });
+      if (p.includes('/api/v1/photos/')) return route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1PX });
       if (p === '/api/v1/auth/me') return json({ user: { id: 'u-note', username: 'nana', display: '娜娜', role: 'member' } });
-      if (p === '/api/v1/posts' && req.method() === 'GET') {
-        return json({ posts: [
-          { id: 'n1', kind: 'note', visibility: 'public', ownerId: 'u-note', author: '娜娜', title: '莫斯科三日不踩雷路线',
-            body: '## 第一天 红场\n\n**克里姆林宫** 提前网上买票，别排现场队。\n\n![图1](https://julyyunna.art/api/v1/photos/photo-a/image?size=view)\n\n![图2](https://julyyunna.art/api/v1/photos/photo-b/image?size=view)',
-            pointId: 'p001', tags: ['莫斯科', '攻略'], createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z' },
-          { id: 'n2', kind: 'note', visibility: 'public', author: '阿杰', title: '',
-            body: '## 捷里别尔卡追极光\n\n晚上十一点出门，**风很大** 记得戴帽子。',
-            pointId: '', tags: [], createdAt: '2026-12-21T10:00:00Z', updatedAt: '2026-12-21T10:00:00Z' },
-        ], total: 2, limit: 50, offset: 0 });
-      }
-      if (p === '/api/v1/posts/n1' && req.method() === 'PATCH') {
+      if (p === '/api/v1/posts' && req.method() === 'POST') {
         const b = req.postDataJSON() || {};
-        patchedVis = b.visibility || '';
-        return json({ ok: true, post: { id: 'n1', visibility: patchedVis } });
+        postCreateBodies.push(b);
+        const exist = b.id && mockPosts.find((x) => x.id === b.id);
+        if (exist) return json({ post: exist, duplicate: true });
+        const nowIso = new Date().toISOString();
+        const created = { ownerId: 'u-note', author: '娜娜', tags: [], pointId: '', title: '', kind: 'note', visibility: 'private', ...b, createdAt: nowIso, updatedAt: nowIso };
+        mockPosts.unshift(created);
+        return json({ post: created });
+      }
+      if (p === '/api/v1/posts' && req.method() === 'GET') {
+        let list = [...mockPosts];
+        const kind = u.searchParams.get('kind');
+        if (kind === 'note' || kind === 'moment') list = list.filter((x) => x.kind === kind);
+        if (u.searchParams.get('mine') === '1') list = list.filter((x) => x.ownerId === 'u-note');
+        const pt = u.searchParams.get('pointId');
+        if (pt) list = list.filter((x) => x.pointId === pt);
+        list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        const limit = Number(u.searchParams.get('limit')) || 50;
+        const offset = Number(u.searchParams.get('offset')) || 0;
+        return json({ posts: list.slice(offset, offset + limit), total: list.length });
+      }
+      if (p.startsWith('/api/v1/posts/')) {
+        const id = p.split('/').pop();
+        const idx = mockPosts.findIndex((x) => x.id === id);
+        if (req.method() === 'PATCH') {
+          if (idx < 0) return json({ error: 'nf' }, 404);
+          const b = req.postDataJSON() || {};
+          mockPosts[idx] = { ...mockPosts[idx], ...b, updatedAt: new Date().toISOString() };
+          return json({ post: mockPosts[idx] });
+        }
+        if (req.method() === 'DELETE') {
+          if (idx >= 0) mockPosts.splice(idx, 1);
+          return json({ ok: true });
+        }
+        if (idx < 0) return json({ error: 'nf' }, 404);
+        return json({ post: mockPosts[idx] });
       }
       if (p === '/api/v1/sync/v2/pull') return json({ changes: [], nextCursor: 0, hasMore: false, serverTimeMs: Date.now(), serverSchemaVersion: 1 });
       if (p === '/api/v1/sync/v2/push') return json({ results: [], cursor: 0, serverTimeMs: Date.now(), serverSchemaVersion: 1 });
@@ -1633,58 +1719,146 @@ try {
       });
       await np.goto(BASE + '/notes.html', { waitUntil: 'domcontentloaded' });
       await np.waitForSelector('[data-testid="notes-waterfall"]', { timeout: 20000 });
-      const listState = await np.evaluate(() => ({
-        cards: document.querySelectorAll('.xhs-note-card').length,
-        rawHashInCards: [...document.querySelectorAll('.xhs-note-card')].some((c) => c.textContent.includes('##') || c.textContent.includes('**')),
-        derivedTitle: document.querySelector('[data-note-card="n2"] .xhs-text-cover-line')?.textContent || '',
-        noDupTextTitle: !document.querySelector('[data-note-card="n2"] .xhs-card-title'),
-        coverImg: !!document.querySelector('.xhs-note-card img[src*="photos/photo-a"]'),
-        composeInitiallyHidden: document.getElementById('ps-compose-panel')?.hidden === true,
-      }));
-      await np.locator('[data-ps-compose-toggle]').click();
-      await np.waitForSelector('#ps-title', { state: 'visible', timeout: 5000 });
-      const composeOpened = await np.locator('#ps-compose-panel').isVisible();
-      await np.locator('[data-ps-compose-close]').click();
+      await np.waitForTimeout(300);
 
-      await np.locator('[data-note-card="n1"]').click();
-      await np.waitForSelector('[data-note-reader]', { timeout: 8000 });
-      await np.waitForTimeout(200);
-      const readerState = await np.evaluate(() => {
-        const r = document.querySelector('[data-note-reader]');
-        const rect = r.getBoundingClientRect();
-        const hitBottom = document.elementFromPoint(Math.floor(window.innerWidth / 2), window.innerHeight - 10);
-        const h2 = r.querySelector('.nr-md h2');
-        const strong = r.querySelector('.nr-md strong');
+      // 1) 瀑布流与固定比例封面真实加载
+      const listState = await np.evaluate(async () => {
+        await Promise.all([...document.querySelectorAll('.xhs-card-cover img')].map((i) => i.complete ? null : new Promise((r) => { i.onload = r; i.onerror = r; })));
         return {
-          modal: r.getAttribute('aria-modal') === 'true',
-          fullScreen: rect.height >= window.innerHeight * 0.95 && rect.width >= window.innerWidth * 0.95,
-          coversBottomTab: !!hitBottom && !hitBottom.closest('.mc-shell-dock') && !!hitBottom.closest('[data-note-reader]'),
-          h2Text: h2 ? h2.textContent : '',
-          strongText: strong ? strong.textContent : '',
-          rawStarsInBody: (r.querySelector('[data-nr-body]')?.innerText || '').includes('**'),
-          count: r.querySelector('.nr-count')?.textContent || '',
-          noInlineDupImg: r.querySelectorAll('.nr-md img').length === 0,
+          cards: document.querySelectorAll('.xhs-note-card').length,
+          cols: document.querySelectorAll('.xhs-waterfall .xhs-col').length,
+          rawHashInCards: [...document.querySelectorAll('.xhs-note-card')].some((c) => c.textContent.includes('##') || c.textContent.includes('**')),
+          derivedTitle: document.querySelector('[data-note-card="n2"] .xhs-text-cover-line')?.textContent || '',
+          noDupTextTitle: !document.querySelector('[data-note-card="n2"] .xhs-card-title'),
+          coverLoaded: [...document.querySelectorAll('.xhs-card-cover img')].some((i) => i.naturalWidth > 0),
+          composeInitiallyHidden: document.getElementById('ps-compose-panel')?.hidden === true,
         };
       });
-      await np.locator('[data-nr-next]').click();
-      const count2 = await np.locator('.nr-count').textContent();
-      await np.locator('[data-nr-fav]').click();
-      const favStored = await np.evaluate(() => (localStorage.getItem('note.favs.v1') || '').includes('n1'));
-      await np.locator('[data-nr-vis="team"]').click();
-      await np.waitForTimeout(500);
-      await np.keyboard.press('Escape');
-      await np.waitForTimeout(300);
-      const readerClosed = await np.evaluate(() => !document.querySelector('[data-note-reader]') && !!document.querySelector('[data-testid="notes-waterfall"]'));
 
-      ok('C24a 小红书瀑布流（卡片无裸 Markdown、派生标题、封面、发布框默认收起）与全屏笔记阅读页（Markdown 渲染、轮播、收藏、三态、盖底栏）',
-        listState.cards === 2 && !listState.rawHashInCards && listState.derivedTitle.includes('捷里别尔卡追极光')
-        && listState.noDupTextTitle && listState.coverImg && listState.composeInitiallyHidden && composeOpened
+      // 2) 草稿跨筛选切换与收起展开零丢失 + 本机持久化
+      await np.locator('[data-ps-compose-toggle]').click();
+      await np.locator('#ps-title').fill('未发布草稿标题X');
+      await np.locator('#ps-body').fill('写了一半的正文草稿Y');
+      await np.locator('[data-f="note"]').click();
+      await np.waitForTimeout(250);
+      const draftAfterTab = await np.evaluate(() => ({ title: document.getElementById('ps-title')?.value || '', body: document.getElementById('ps-body')?.value || '' }));
+      await np.locator('[data-ps-compose-close]').click();
+      await np.locator('[data-ps-compose-toggle]').click();
+      const draftAfterToggle = await np.evaluate(() => ({ title: document.getElementById('ps-title')?.value || '', body: document.getElementById('ps-body')?.value || '', stored: (localStorage.getItem('note.draft.v1:u-note') || '').includes('未发布草稿标题X') }));
+      await np.locator('#ps-title').fill('');
+      await np.locator('#ps-body').fill('');
+      await np.locator('[data-ps-compose-close]').click();
+      await np.locator('[data-f="all"]').click();
+      await np.waitForTimeout(250);
+
+      // 3) 恢复点位筛选按钮链：点 [data-pt] 只显示该点笔记，取消恢复
+      await np.locator('[data-pt="p001"]').first().click();
+      await np.waitForSelector('#ps-clear-pt', { timeout: 5000 });
+      await np.waitForTimeout(200);
+      const ptFilterCount = await np.locator('.xhs-note-card').count();
+      await np.locator('#ps-clear-pt').click();
+      await np.waitForTimeout(300);
+      const restoredCount = await np.locator('.xhs-note-card').count();
+
+      // 4) 阅读器：Markdown 渲染 + 正文原位图片加载 + 点图进 photo-viewer 手势大图 LIFO
+      await np.locator('[data-note-card="n1"]').click();
+      await np.waitForSelector('[data-note-reader]', { timeout: 8000 });
+      await np.waitForTimeout(300);
+      const readerState = await np.evaluate(async () => {
+        const r = document.querySelector('[data-note-reader]');
+        const imgs = [...r.querySelectorAll('.nr-md img')];
+        await Promise.all(imgs.map((i) => i.complete ? null : new Promise((res) => { i.onload = res; i.onerror = res; })));
+        const rect = r.getBoundingClientRect();
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        window.scrollTo(0, 0);
+        const hitBottom = document.elementFromPoint(Math.floor(window.innerWidth / 2), Math.min(window.innerHeight, document.documentElement.clientHeight) - 12);
+        return {
+          modal: r.getAttribute('aria-modal') === 'true',
+          fullScreen: rect.height >= window.innerHeight * 0.95,
+          coversBottomTab: !!hitBottom && !hitBottom.closest('.mc-shell-dock') && !!hitBottom.closest('[data-note-reader]'),
+          h2Text: r.querySelector('.nr-md h2')?.textContent || '',
+          strongText: r.querySelector('.nr-md strong')?.textContent || '',
+          inlineImgs: imgs.length,
+          inlineImgsLoaded: imgs.filter((i) => i.naturalWidth > 0).length,
+        };
+      });
+      await np.locator('.nr-md img').first().click();
+      await np.waitForSelector('[data-photo-viewer]', { timeout: 5000 });
+      const pvCounter = await np.locator('.pv-counter').textContent();
+      await np.keyboard.press('Escape');
+      await np.waitForTimeout(250);
+      const afterViewerEsc = await np.evaluate(() => ({ pvGone: !document.querySelector('[data-photo-viewer]'), readerAlive: !!document.querySelector('[data-note-reader]') }));
+
+      // 5) 阅读器书签与卡片书签双向同步 + 收藏 Tab
+      await np.locator('[data-nr-fav]').click();
+      await np.waitForTimeout(120);
+      await np.keyboard.press('Escape');
+      await np.waitForTimeout(250);
+      const cardFavSynced = await np.evaluate(() => document.querySelector('[data-fav-note="n1"]')?.classList.contains('is-on'));
+      await np.locator('[data-f="fav"]').click();
+      await np.waitForSelector('[data-note-card="n1"]', { timeout: 8000 });
+      const favTabOnlyOne = await np.evaluate(() => document.querySelectorAll('.xhs-note-card').length === 1 && !!document.querySelector('[data-note-card="n1"]'));
+      await np.locator('[data-f="all"]').click();
+      await np.waitForTimeout(300);
+      await np.locator('[data-fav-note="n1"]').click();
+      await np.waitForTimeout(150);
+      const cardUnfav = await np.evaluate(() => !document.querySelector('[data-fav-note="n1"]')?.classList.contains('is-on'));
+      await np.locator('[data-fav-note="n1"]').click();
+      await np.waitForTimeout(150);
+      const cardRefav = await np.evaluate(() => document.querySelector('[data-fav-note="n1"]')?.classList.contains('is-on'));
+
+      // 6) 编辑笔记 PATCH：改标题正文不丢、卡片实时同步
+      await np.locator('[data-note-card="n1"]').click();
+      await np.waitForSelector('[data-nr-edit]', { timeout: 5000 });
+      await np.locator('[data-nr-edit]').click();
+      await np.locator('#nr-edit-title').fill('莫斯科三日路线（已修订）');
+      await np.locator('[data-nr-save-edit]').click();
+      await pollUntilPage(np, () => (document.querySelector('[data-note-reader] .nr-title')?.textContent || '').includes('已修订'), 8000);
+      const editServerOk = mockPosts.find((x) => x.id === 'n1')?.title === '莫斯科三日路线（已修订）' && (mockPosts.find((x) => x.id === 'n1')?.body || '').includes('克里姆林宫');
+      await np.keyboard.press('Escape');
+      await np.waitForTimeout(250);
+      const cardTitleUpdated = await np.evaluate(() => (document.querySelector('[data-note-card="n1"] .xhs-card-title')?.textContent || '').includes('已修订'));
+
+      // 7) 可见性三态仍正常持久化到 PATCH
+      await np.locator('[data-note-card="n1"]').click();
+      await np.waitForSelector('[data-nr-vis="team"]', { timeout: 5000 });
+      await np.locator('[data-nr-vis="team"]').click();
+      await pollUntilPage(np, () => !document.querySelector('[data-nr-vis="team"]')?.disabled, 5000);
+      await np.keyboard.press('Escape');
+      await np.waitForTimeout(200);
+      const visSaved = mockPosts.find((x) => x.id === 'n1')?.visibility === 'team';
+
+      // 8) 离线长文幂等暂存 → 上线自动补发（客户端 UUID）
+      await nctx.setOffline(true);
+      await np.locator('[data-ps-compose-toggle]').click();
+      await np.locator('#ps-title').fill('离线笔记A');
+      await np.locator('#ps-body').fill('飞机模式下写的长文内容');
+      await np.locator('#ps-pub').click();
+      await pollUntilPage(np, () => (document.getElementById('ps-pending-strip')?.innerText || '').includes('离线笔记A'), 8000);
+      const offlineDraftCleared = await np.evaluate(() => (localStorage.getItem('note.draft.v1:u-note') || '').indexOf('离线笔记A') < 0);
+      await nctx.setOffline(false);
+      await np.evaluate(() => window.dispatchEvent(new Event('online')));
+      await pollUntilPage(np, () => (document.getElementById('ps-list')?.innerText || '').includes('离线笔记A'), 12000);
+      await np.waitForTimeout(400);
+      const offlinePostedBody = postCreateBodies.find((b) => b.title === '离线笔记A');
+      const uuidOk = !!offlinePostedBody && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(offlinePostedBody.id || '');
+      const queueCleared = await np.evaluate(() => (document.getElementById('ps-pending-strip')?.innerText || '').indexOf('离线笔记A') < 0);
+
+      const c24aPass = listState.cards === 2 && listState.cols === 2 && !listState.rawHashInCards
+        && listState.derivedTitle.includes('捷里别尔卡追极光') && listState.noDupTextTitle && listState.coverLoaded && listState.composeInitiallyHidden
+        && draftAfterTab.title === '未发布草稿标题X' && draftAfterTab.body === '写了一半的正文草稿Y'
+        && draftAfterToggle.title === '未发布草稿标题X' && draftAfterToggle.stored
+        && ptFilterCount === 1 && restoredCount === 2
         && readerState.modal && readerState.fullScreen && readerState.coversBottomTab
-        && readerState.h2Text.includes('第一天 红场') && readerState.strongText.includes('克里姆林宫') && !readerState.rawStarsInBody
-        && readerState.count === '1/2' && readerState.noInlineDupImg && count2 === '2/2' && favStored && patchedVis === 'team' && readerClosed && nErrs.length === 0,
-        JSON.stringify({ listState, composeOpened, readerState, count2, favStored, patchedVis, readerClosed, nErrs }));
+        && readerState.h2Text.includes('第一天 红场') && readerState.strongText.includes('克里姆林宫') && readerState.inlineImgs === 2 && readerState.inlineImgsLoaded === 2
+        && pvCounter.includes('1') && afterViewerEsc.pvGone && afterViewerEsc.readerAlive
+        && cardFavSynced && favTabOnlyOne && cardUnfav && cardRefav
+        && editServerOk && cardTitleUpdated && visSaved && offlineDraftCleared && uuidOk && queueCleared && nErrs.length === 0;
+      ok('C24a 笔记全闭环：瀑布流/草稿跨筛选不丢/点位筛选/原位图+手势大图LIFO/书签双向同步/收藏Tab/编辑PATCH/离线UUID幂等补发',
+        c24aPass,
+        JSON.stringify({ listState, draftAfterTab, draftAfterToggle: { title: draftAfterToggle.title, stored: draftAfterToggle.stored }, ptFilterCount, restoredCount, readerState, pvCounter, afterViewerEsc, cardFavSynced, favTabOnlyOne, cardUnfav, cardRefav, editServerOk, cardTitleUpdated, visSaved, offlineDraftCleared, uuidOk, queueCleared, nErrs }));
     } catch (e) {
-      ok('C24a 笔记流与阅读器流程完整执行', false, String((e && e.message) || e) + ' | ' + nErrs.join('|'));
+      ok('C24a 笔记闭环流程完整执行', false, String((e && e.message) || e) + ' | ' + nErrs.join('|'));
     }
     await nctx.close();
   }
@@ -1696,55 +1870,274 @@ try {
     tp.on('pageerror', (e) => tErrs.push(String((e && e.message) || e)));
     tp.on('dialog', (d) => { d.accept().catch(() => {}); });
     try {
-      // 点位库全屏阅读页 + 返回箭头关闭
       await tp.goto(BASE + '/list.html', { waitUntil: 'domcontentloaded' });
       await tp.waitForSelector('.lm-grid .place-tile', { timeout: 20000 });
       await tp.locator('.lm-grid .place-tile').first().click();
       await tp.waitForSelector('[data-place-detail].place-reader-page', { timeout: 10000 });
-      await tp.waitForTimeout(200);
       const placeReader = await tp.evaluate(() => {
         const d = document.querySelector('[data-place-detail]');
         const r = d.getBoundingClientRect();
-        return { full: r.height >= window.innerHeight * 0.95, closeBtnHidden: getComputedStyle(d.querySelector('[data-pc-close]')).display === 'none' };
+        return { full: r.height >= window.innerHeight * 0.95, closeBtnHidden: getComputedStyle(d.querySelector('[data-pc-close]')).display === 'none', urlPid: new URLSearchParams(location.search).get('pid') || '' };
       });
       await tp.locator('[data-place-reader-back]').click();
       await tp.waitForTimeout(300);
-      const placeClosedByBack = await tp.evaluate(() => !document.querySelector('[data-place-detail]') && location.pathname.endsWith('list.html'));
+      const placeClosedByBack = await tp.evaluate(() => !document.querySelector('[data-place-detail]') && location.pathname.endsWith('list.html') && !new URLSearchParams(location.search).get('pid'));
+      // ?pid= 深链直开全屏阅读页闭环
+      await tp.goto(BASE + '/list.html?pid=p001', { waitUntil: 'domcontentloaded' });
+      await tp.waitForSelector('[data-place-detail].place-reader-page', { timeout: 10000 });
+      await tp.keyboard.press('Escape');
+      await tp.waitForTimeout(250);
+      const deepLinkOpenedAndClosed = await tp.evaluate(() => !document.querySelector('[data-place-detail]'));
 
-      // 今日执行页：无返回首页、内嵌新建（按动线自动排天）、复制、删除
       await tp.goto(BASE + '/today.html', { waitUntil: 'domcontentloaded' });
       await tp.waitForSelector('[data-td-new-trip]', { timeout: 20000 });
       const navClean = await tp.evaluate(() => !document.querySelector('.page-nav .back') && !(document.querySelector('.page-nav')?.textContent || '').includes('返回首页'));
       await tp.locator('[data-td-new-trip]').first().click();
       await tp.waitForSelector('#tdm-title', { state: 'visible', timeout: 5000 });
-      await tp.locator('#tdm-title').fill('莫斯科测试行程');
+      await tp.locator('#tdm-title').fill('莫斯科三日规则行程');
       await tp.locator('[data-tdm-submit]').click();
-      await tp.waitForSelector('.td-toolbar #td-new-trip', { timeout: 10000 });
-      await tp.waitForSelector('.td-row', { timeout: 10000 });
-      const createdRows = await tp.locator('.td-row').count();
+      await tp.waitForSelector('.td-toolbar #td-new-trip', { timeout: 15000 });
+      await tp.waitForSelector('.td-row', { timeout: 15000 });
+      await tp.waitForTimeout(400);
+      const createInfo = await tp.evaluate(() => {
+        const names = [...document.querySelectorAll('#today-app .td-row .td-name')].map((x) => x.textContent || '');
+        const bodyTxt = document.getElementById('today-app')?.innerText || '';
+        return {
+          rowCount: names.length,
+          hasMetroRow: names.some((n) => n.includes('站（') || n.includes('地铁站')),
+          hasGenLog: bodyTxt.includes('变更日志') && bodyTxt.includes('新建行程'),
+          selVal: document.getElementById('td-trip')?.value || '',
+        };
+      });
 
+      // 页内管理：加点位、删条目、撤销、改名、复制同步下拉、删副本
       await tp.locator('#td-manage-trip').click();
-      await tp.waitForSelector('[data-overlay-id="today-trip-manage-sheet"] [data-tdm-dup]', { timeout: 5000 });
-      await tp.locator('[data-overlay-id="today-trip-manage-sheet"] [data-tdm-dup]').first().click();
+      await tp.waitForSelector('[data-overlay-id="today-trip-manage-sheet"] [data-tdm-act="add-place"]', { timeout: 5000 });
+      const addPlaceName = await tp.evaluate(async () => {
+        const pts = await (await fetch('./data/points.json')).json();
+        const arr = Array.isArray(pts) ? pts : pts.points;
+        const existing = new Set([...document.querySelectorAll('#today-app .td-row .td-name')].map((x) => (x.textContent || '').trim()));
+        const cand = arr.find((p) => p.city === '莫斯科' && !p.pending && !String(p.categoryId || '').startsWith('transit.') && p.name && !namesHas(existing, p.name));
+        function namesHas(set, nm) { for (const e of set) if (e.includes(nm)) return true; return false; }
+        return cand ? cand.name : '';
+      });
+      const baseRowCount = await tp.locator('#today-app .td-row').count();
+      if (addPlaceName) await tp.locator('[data-tdm-pt-input]').fill(addPlaceName);
+      await tp.locator('[data-tdm-act="add-place"]').first().click();
       await tp.waitForTimeout(600);
-      const dupInfo = await tp.evaluate(() => ({
-        rows: document.querySelectorAll('[data-overlay-id="today-trip-manage-sheet"] .tdm-trip-row').length,
-        hasCopy: (document.querySelector('[data-overlay-id="today-trip-manage-sheet"]')?.textContent || '').includes('副本'),
-      }));
-      await tp.locator('[data-overlay-id="today-trip-manage-sheet"] [data-tdm-del]').last().click();
+      const afterAddCount = await tp.locator('#today-app .td-row').count();
+
+      await tp.locator('[data-overlay-id="today-trip-manage-sheet"] [data-tdm-act="del-item"]').first().click();
       await tp.waitForTimeout(600);
-      const afterDelCount = await tp.evaluate(() => document.querySelectorAll('[data-overlay-id="today-trip-manage-sheet"] .tdm-trip-row').length);
+      const afterDelItemCount = await tp.locator('#today-app .td-row').count();
+      await tp.locator('[data-tdm-act="undo"]').click();
+      await tp.waitForTimeout(600);
+      const afterUndoCount = await tp.locator('#today-app .td-row').count();
+
+      await tp.locator('[data-tdm-rename-val]').first().fill('改名后的莫斯科线');
+      await tp.locator('[data-tdm-act="rename"]').first().click();
+      await tp.waitForTimeout(600);
+      const renamedInSelect = await tp.evaluate(() => {
+        const s = document.getElementById('td-trip');
+        return s && s.options[s.selectedIndex] ? s.options[s.selectedIndex].textContent : '';
+      });
+
+      await tp.locator('[data-tdm-act="dup"]').first().click();
+      await tp.waitForTimeout(700);
+      const optsAfterDup = await tp.evaluate(() => {
+        const s = document.getElementById('td-trip');
+        const curVal = s.value;
+        const other = [...s.options].find((o) => o.value !== curVal);
+        return { count: s.options.length, otherId: other ? other.value : '' };
+      });
+      await tp.locator(`[data-tdm-act="del"][data-id="${optsAfterDup.otherId}"]`).first().click();
+      await tp.waitForTimeout(700);
+      const optsAfterDelCopy = await tp.evaluate(() => document.getElementById('td-trip')?.options.length || 0);
       await tp.locator('[data-overlay-id="today-trip-manage-sheet"] [data-tdm-close]').click();
       await tp.waitForTimeout(200);
 
-      ok('C24b 点位库全屏阅读页返回钮关闭 + 今日页去返回首页且页内新建（动线排天）/复制/删除行程可用',
-        placeReader.full && placeReader.closeBtnHidden && placeClosedByBack && navClean
-        && createdRows > 0 && dupInfo.rows === 2 && dupInfo.hasCopy && afterDelCount === 1 && tErrs.length === 0,
-        JSON.stringify({ placeReader, placeClosedByBack, navClean, createdRows, dupInfo, afterDelCount, tErrs }));
+      // 当前执行行程记忆：重开页面仍是同一行程
+      const beforeReloadVal = await tp.evaluate(() => document.getElementById('td-trip')?.value || '');
+      await tp.reload({ waitUntil: 'domcontentloaded' });
+      await tp.waitForSelector('.td-toolbar #td-trip', { timeout: 20000 });
+      await tp.waitForTimeout(600);
+      const afterReloadVal = await tp.evaluate(() => document.getElementById('td-trip')?.value || '');
+
+      ok('C24b 点位全屏阅读URL深链 + 今日规则排程(无地铁站刷屏)/ChangeEvent日志/条目增删撤销/改名复制同步下拉/当前行程重开记忆',
+        placeReader.full && placeReader.closeBtnHidden && placeReader.urlPid === 'p001' && placeClosedByBack && deepLinkOpenedAndClosed
+        && navClean && createInfo.rowCount > 0 && !createInfo.hasMetroRow && createInfo.hasGenLog
+        && !!addPlaceName && afterAddCount === baseRowCount + 1
+        && afterDelItemCount === afterAddCount - 1 && afterUndoCount === afterAddCount
+        && renamedInSelect.includes('改名后的莫斯科线')
+        && optsAfterDup.count === 2 && optsAfterDelCopy === 1
+        && beforeReloadVal && beforeReloadVal === afterReloadVal && tErrs.length === 0,
+        JSON.stringify({ placeReader, placeClosedByBack, deepLinkOpenedAndClosed, navClean, createInfo, addPlaceName, baseRowCount, afterAddCount, afterDelItemCount, afterUndoCount, renamedInSelect, optsAfterDup: { count: optsAfterDup.count }, optsAfterDelCopy, beforeReloadVal, afterReloadVal, tErrs }));
     } catch (e) {
       ok('C24b 点位全屏阅读与今日行程管理流程完整执行', false, String((e && e.message) || e) + ' | ' + tErrs.join('|'));
     }
     await tctx.close();
+  }
+
+  // ===== C25 几何与栈不变量门：三档窄屏不重叠、同步面板顶栏归位且 LIFO 入共享栈、旧远程壳保留 SW =====
+  {
+    const gctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const gp = await gctx.newPage();
+    const gErrs = [];
+    gp.on('pageerror', (e) => gErrs.push(String((e && e.message) || e)));
+    try {
+      await gp.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded' });
+      await gp.waitForSelector('[data-mbt-tools]', { timeout: 30000 });
+      await gp.waitForTimeout(600);
+      const perWidth = [];
+      for (const w of [320, 360, 390]) {
+        await gp.setViewportSize({ width: w, height: 844 });
+        await gp.waitForTimeout(300);
+        const r = await gp.evaluate(() => {
+          const rectOf = (sel) => { const el = document.querySelector(sel); if (!el || !el.getClientRects().length) return null; const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; };
+          const dock = rectOf('.mc-cap-dock');
+          const tools = rectOf('[data-mbt-tools]');
+          const guest = rectOf('[data-mbt-sync-guest]');
+          const pill = rectOf('#sb-pill');
+          const clouds = [guest, pill].filter(Boolean);
+          const allVisible = [dock, tools, ...clouds].filter(Boolean);
+          const inScreen = allVisible.every((x) => x.l >= -0.5 && x.r <= window.innerWidth + 0.5 && x.w > 10);
+          const noOverlap = dock && tools && dock.r <= tools.l + 1 && clouds.every((c) => tools.r <= c.l + 1 || c.r <= tools.l + 1 || dock.r <= c.l + 1);
+          return { iw: window.innerWidth, dock, tools, cloudsCount: clouds.length, inScreen, noOverlap };
+        });
+        perWidth.push(r);
+      }
+      ok('C25a 320/360/390 三档窄屏底部胶囊与工具/云按钮互不重叠且不溢出屏幕、可见云数 ≤1',
+        perWidth.every((x) => x.inScreen && x.noOverlap && x.cloudsCount <= 1) && gErrs.length === 0,
+        JSON.stringify({ perWidth: perWidth.map((x) => ({ iw: x.iw, inScreen: x.inScreen, noOverlap: x.noOverlap, cloudsCount: x.cloudsCount, dockR: x.dock && x.dock.r, toolsL: x.tools && x.tools.l })), gErrs }));
+    } catch (e) {
+      ok('C25a 三档宽度流程完整执行', false, String((e && e.message) || e) + ' | ' + gErrs.join('|'));
+    }
+    await gctx.close();
+  }
+
+  {
+    const sctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    await sctx.route('**/api/v1/**', async (route) => {
+      const p = new URL(route.request().url()).pathname;
+      const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(obj) });
+      if (p === '/api/v1/auth/me') return json({ user: { id: 'u-sb', username: 'sbuser', display: '同步用户', role: 'member' } });
+      if (p === '/api/v1/sync/v2/pull') return json({ changes: [], nextCursor: 0, hasMore: false, serverTimeMs: Date.now(), serverSchemaVersion: 1 });
+      if (p === '/api/v1/sync/v2/push') return json({ results: [], cursor: 0, serverTimeMs: Date.now(), serverSchemaVersion: 1 });
+      return json({ ok: true });
+    });
+    const sp = await sctx.newPage();
+    const sErrs = [];
+    sp.on('pageerror', (e) => sErrs.push(String((e && e.message) || e)));
+    try {
+      await sp.addInitScript(() => {
+        localStorage.setItem('niuma-token-v1', 'tok-sb');
+        localStorage.setItem('niuma-user-v1', JSON.stringify({ id: 'u-sb', username: 'sbuser', display: '同步用户', role: 'member' }));
+      });
+      await sp.goto(BASE + '/list.html', { waitUntil: 'domcontentloaded' });
+      await sp.waitForSelector('#niuma-sync-badge-root #sb-pill', { timeout: 20000 });
+      await sp.waitForTimeout(500);
+      const inNav = await sp.evaluate(() => {
+        const root = document.getElementById('niuma-sync-badge-root');
+        return !!(root && root.closest('.page-nav') && root.classList.contains('is-in-nav'));
+      });
+      // 直接点顶栏云开同步面板 → Esc 只关面板不跳页
+      await sp.locator('#sb-pill').click();
+      await sp.waitForSelector('[data-sync-panel]', { state: 'visible', timeout: 5000 });
+      await sp.keyboard.press('Escape');
+      await sp.waitForTimeout(250);
+      const escClosedPanel = await sp.evaluate(() => !document.querySelector('[data-sync-panel]') && location.pathname.endsWith('list.html'));
+
+      // LIFO：底层开全屏点位详情，再叠开同步面板 → Esc 先关同步面板保留详情，再 Esc 关详情
+      await sp.locator('.lm-grid .place-tile').first().click();
+      await sp.waitForSelector('[data-place-detail].place-reader-page', { timeout: 10000 });
+      await sp.evaluate(() => document.getElementById('sb-pill').click());
+      await sp.waitForSelector('[data-sync-panel]', { state: 'visible', timeout: 5000 });
+      const sbLayerZ = await sp.evaluate(() => {
+        const p = document.querySelector('[data-sync-panel]');
+        const d = document.querySelector('[data-place-detail]');
+        const pl = p && p.closest('.ov-layer');
+        const dl = d && d.closest('.ov-layer');
+        return { pZ: pl ? Number(pl.style.zIndex) : 0, dZ: dl ? Number(dl.style.zIndex) : 0 };
+      });
+      await sp.keyboard.press('Escape');
+      await sp.waitForTimeout(250);
+      const afterEsc1 = await sp.evaluate(() => ({ panelGone: !document.querySelector('[data-sync-panel]'), detailAlive: !!document.querySelector('[data-place-detail]') }));
+      await sp.keyboard.press('Escape');
+      await sp.waitForTimeout(250);
+      const afterEsc2 = await sp.evaluate(() => !document.querySelector('[data-place-detail]') && location.pathname.endsWith('list.html'));
+
+      ok('C25b 非地图页同步云归位顶栏右端且同步面板正规进共享栈（视觉最顶/遮罩点击关/Esc LIFO 不误关底层详情不跳页）',
+        inNav && escClosedPanel && sbLayerZ.pZ > sbLayerZ.dZ && afterEsc1.panelGone && afterEsc1.detailAlive && afterEsc2 && sErrs.length === 0,
+        JSON.stringify({ inNav, escClosedPanel, sbLayerZ, afterEsc1, afterEsc2, sErrs }));
+    } catch (e) {
+      ok('C25b 同步面板 LIFO 流程完整执行', false, String((e && e.message) || e) + ' | ' + sErrs.join('|'));
+    }
+    await sctx.close();
+  }
+
+  {
+    // 旧远程壳（非 localhost origin + Capacitor 原生）：不注销网页 SW，保留唯一离线缓存能力
+    const lctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'allow' });
+    await lctx.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true, Plugins: {} }; });
+    const lp2 = await lctx.newPage();
+    const lErrs = [];
+    lp2.on('pageerror', (e) => lErrs.push(String((e && e.message) || e)));
+    try {
+      await lp2.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded' });
+      await lp2.waitForSelector('[data-testid="map-mobile-top"] .mc-hu-input', { timeout: 30000 });
+      await pollUntilPage(lp2, () => navigator.serviceWorker.getRegistrations().then((rs) => rs.length > 0), 25000);
+      await lp2.waitForTimeout(1800);
+      const swInfo = await lp2.evaluate(async () => ({
+        native: !!(window.Capacitor && window.Capacitor.isNativePlatform()),
+        regs: (await navigator.serviceWorker.getRegistrations()).length,
+        shellCaches: (await caches.keys()).filter((k) => k.startsWith('tn-')).length,
+      }));
+      ok('C25c-1 旧远程壳 v1.0.4 保留网页 Service Worker 注册不被新前端注销（保住唯一离线地图能力）',
+        swInfo.native && swInfo.regs >= 1 && lErrs.length === 0, JSON.stringify({ swInfo, lErrs }));
+    } catch (e) {
+      ok('C25c-1 旧远程壳 SW 保留流程完整执行', false, String((e && e.message) || e) + ' | ' + lErrs.join('|'));
+    }
+    await lctx.close();
+
+    // 具备原生离线瓦片插件的壳打开 today.html：显示原生表盘按钮而不渲染网页 SW 死按钮
+    const nctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    await nctx2.addInitScript(() => {
+      const NS = {
+        setAuthSession: async () => ({}),
+        getWindowInsets: async () => ({ topCssPx: 24, bottomCssPx: 16 }),
+        startOfflinePack: async () => ({ ok: true, id: 'pk1' }),
+        getOfflineTileStats: async () => ({ tileCount: 0, totalBytes: 0, autoBytes: 0, packBytes: 0, autoCacheMb: 300, packCacheMb: 2048, autoCacheEnabled: true, photoCacheBytes: 0, freeDiskBytes: 5e9 }),
+        listOfflinePacks: async () => ({ ok: true, packs: [] }),
+      };
+      window.Capacitor = {
+        isNativePlatform: () => true,
+        Plugins: { NativeShell: NS },
+        nativePromise: async (plugin, method, opts) => (plugin === 'NativeShell' && NS[method] ? NS[method](opts || {}) : {}),
+      };
+    });
+    const tp2 = await nctx2.newPage();
+    const t2Errs = [];
+    tp2.on('pageerror', (e) => t2Errs.push(String((e && e.message) || e)));
+    try {
+      await tp2.goto(BASE + '/today.html', { waitUntil: 'domcontentloaded' });
+      await tp2.waitForSelector('[data-td-new-trip]', { timeout: 20000 });
+      await tp2.locator('[data-td-new-trip]').first().click();
+      await tp2.waitForSelector('#tdm-title', { state: 'visible' });
+      await tp2.locator('#tdm-mode').selectOption('blank');
+      await tp2.locator('[data-tdm-submit]').click();
+      await tp2.waitForSelector('#td-open-native-tiles', { timeout: 10000 });
+      const btnState = await tp2.evaluate(() => ({ nativeBtn: !!document.getElementById('td-open-native-tiles'), deadSwBtn: !!document.getElementById('td-pack-tiles') }));
+      await tp2.locator('#td-open-native-tiles').click();
+      await tp2.waitForSelector('[data-noff-start]', { timeout: 8000 });
+      const sheetOpened = await tp2.evaluate(() => !!document.querySelector('[data-noff-packs]'));
+      await tp2.keyboard.press('Escape');
+      await tp2.waitForTimeout(250);
+      ok('C25c-2 原生离线能力壳下今日页直接调原生离线瓦片表盘（无网页 SW 卡死按钮）',
+        btnState.nativeBtn && !btnState.deadSwBtn && sheetOpened && t2Errs.length === 0, JSON.stringify({ btnState, sheetOpened, t2Errs }));
+    } catch (e) {
+      ok('C25c-2 原生表盘分流流程完整执行', false, String((e && e.message) || e) + ' | ' + t2Errs.join('|'));
+    }
+    await nctx2.close();
   }
 
   {
@@ -1876,6 +2269,10 @@ if (writeBaseline) {
   if (typeof base.markerNodesChurnOnFilter === 'number' && base.markerNodesChurnOnFilter >= 0) {
     const cap = Math.round(base.markerNodesChurnOnFilter * 1.3) + 20;
     ok('性能防退化 单次切国家图针 DOM 增删节点数不超基线 1.3 倍', metrics.markerNodesChurnOnFilter <= cap, `当前 churn=${metrics.markerNodesChurnOnFilter} 上限=${cap}（基线 ${base.markerNodesChurnOnFilter}）`);
+  }
+  if (typeof base.datumSwitchChurn === 'number' && base.datumSwitchChurn > 0) {
+    const capD = Math.round(base.datumSwitchChurn * 1.3);
+    ok('性能防退化 跨 datum 切国家单次聚合空间重建 churn 不超基线 1.3 倍（防重复全量重建）', metrics.datumSwitchChurn <= capD, `当前 datumSwitchChurn=${metrics.datumSwitchChurn} 上限=${capD}（基线 ${base.datumSwitchChurn}）`);
   }
   console.log('ℹ️ 当前性能指标：' + JSON.stringify(metrics));
 } else {

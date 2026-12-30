@@ -8,14 +8,15 @@
 import { validateTrip, validateVisit, validateTransitLeg, TRIP_VISIBILITIES } from '../../src/domain/trip/schema.js';
 import { placeRatingSyncData, validatePlaceRatingData } from '../../src/domain/place-rating.js';
 import { personalTaxonomySyncData, validatePersonalTaxonomyData } from '../../src/domain/taxonomy/model.js';
-import { createPrefsAdapter, createTrackMetaAdapter } from './extra-adapters.js';
+import { createPrefsAdapter, createTrackMetaAdapter, createNoteFavAdapter } from './extra-adapters.js';
 
-/** SyncCore 默认完整实体注册表（共 7 类：trip/visit/leg + place_rating/taxonomy_personal 标准行实体 + prefs/track_meta 自定义表实体；唯一注册表入口） */
+/** SyncCore 默认完整实体注册表（共 8 类：trip/visit/leg + place_rating/taxonomy_personal 标准行实体 + prefs/track_meta/note_fav 自定义表实体；唯一注册表入口） */
 export function createDefaultSyncAdapters(db) {
   return [
     ...createBaseRevisionAdapters(),
     createPrefsAdapter(db),
     createTrackMetaAdapter(db),
+    createNoteFavAdapter(db),
   ];
 }
 

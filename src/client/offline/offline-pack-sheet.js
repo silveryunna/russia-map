@@ -199,7 +199,7 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
       const total = Number(p.total || 0), done = Number(p.done || 0);
       const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
       const st = String(p.status || 'paused');
-      const canResume = st === 'paused' || st === 'partial' || st === 'error';
+      const canResume = st === 'paused' || st === 'partial' || st === 'error' || st === 'outdated';
       const canPause = st === 'running' || st === 'queued';
       const bbox = `(${Number(p.minLat).toFixed(2)}, ${Number(p.minLon).toFixed(2)}) 至 (${Number(p.maxLat).toFixed(2)}, ${Number(p.maxLon).toFixed(2)})`;
       return `<div class="noff-pack-item" data-noff-pack="${esc(p.id)}">
@@ -210,7 +210,7 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
         ${p.error && st !== 'done' ? `<div class="noff-tip">${esc(p.error)}</div>` : ''}
         <div class="noff-row">
           ${canPause ? `<button type="button" class="noff-btn" data-noff-act="pause">暂停</button>` : ''}
-          ${canResume ? `<button type="button" class="noff-btn is-primary" data-noff-act="resume">${st === 'partial' ? '继续补齐' : '继续下载'}</button>` : ''}
+          ${canResume ? `<button type="button" class="noff-btn is-primary" data-noff-act="resume">${st === 'outdated' ? '重新缓存新版底图' : (st === 'partial' ? '继续补齐' : '继续下载')}</button>` : ''}
           <button type="button" class="noff-btn" data-noff-act="locate">在地图查看范围</button>
           <button type="button" class="noff-btn is-danger" data-noff-act="delete">删除</button>
         </div>

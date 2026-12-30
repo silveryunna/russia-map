@@ -25,5 +25,5 @@ export function photoMarkdownSnippet(photoOrId, alt = '照片') {
   const id = typeof photoOrId === 'string' ? photoOrId : (photoOrId && photoOrId.id);
   if (!id) return '';
   const cleanAlt = String(alt || '照片').replace(/[\[\]]/g, '').slice(0, 60) || '照片';
-  return `![${cleanAlt}](${PHOTO_SERVER_ORIGIN}/api/v1/photos/${encodeURIComponent(String(id))}/image?size=view)`;
+  return `![${cleanAlt}](/api/v1/photos/${encodeURIComponent(String(id))}/image?size=view)`;
 }

@@ -2,13 +2,13 @@
 // 铁律约定：瓦片库统一以标准 XYZ 坐标 (z, x, y) 存取（Web 墨卡托北纬 y 小、南纬 y 大）：
 //  - 高德 / OSM / Esri / 天地图 URL 中的 y 参数本来就是 XYZ y；
 //  - 腾讯瓦片 URL 的 y 参数是 TMS y（tms:true），下载器用 xyzToTmsY 转换后拼 URL，原生拦截器用同函数还原成 XYZ y 再入缓存库；
-//  - 缓存库主键第一列是 layerKey（精确到单一图层，天地图矢量底图与注记分两个 layerKey 桶），绝不把不同图层的同坐标瓦片混存。
+//  - 缓存库主键第一列是 layerKey（精确到单一图层与样式版本：高德统一进 amap:s7 桶，天地图底图与注记分两个桶），绝不把不同样式/图层的同坐标瓦片混存。
 
 export const MERC_MAX_LAT = 85.05112878;
 export const MAX_TILES_PER_PACK = 20000; // 单个离线包瓦片总张数硬上限（防一次误选全球 z18 把磁盘打爆）
 
 export const OFFLINE_PROVIDERS = [
-  { id: 'amap', label: '高德地图（中文）', layerKeys: ['amap'], avgBytes: 20000 },
+  { id: 'amap', label: '高德地图（中文）', layerKeys: ['amap:s7'], avgBytes: 20000 },
   { id: 'tencent', label: '腾讯地图（中文）', layerKeys: ['tencent'], avgBytes: 22000 },
   { id: 'tianditu', label: '天地图（底图+中文注记）', layerKeys: ['tdt:vec_w', 'tdt:cva_w'], avgBytes: 18000 },
   { id: 'osm', label: 'OpenStreetMap 原文', layerKeys: ['osm'], avgBytes: 18000 },
@@ -86,7 +86,7 @@ export function estimateTilesForRange({ minLon, minLat, maxLon, maxLat, minZ = 1
 /** 下载源按 XYZ 生成上游真实瓦片 URL（seq 用于分散子域 0..3；layerKey 精确指定子图层） */
 export function buildUpstreamTileUrl(layerKey, z, x, y, seq = 0) {
   const s = Math.abs(Number(seq) || 0);
-  if (layerKey === 'amap') {
+  if (layerKey === 'amap' || layerKey === 'amap:s7') {
     const sub = 1 + (s % 4);
     return `https://webrd0${sub}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x=${x}&y=${y}&z=${z}`;
   }
@@ -124,7 +124,7 @@ export function formatBytes(n) {
 export function offlinePackStatusLabel(status) {
   return {
     running: '下载中', queued: '排队中', paused: '已暂停', done: '已完成',
-    partial: '部分完成', error: '出错停止',
+    partial: '部分完成', error: '出错停止', outdated: '待更新底图', outdated: '待更新底图', outdated: '待更新底图',
   }[status] || status || '未知';
 }
 

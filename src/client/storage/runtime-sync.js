@@ -48,11 +48,17 @@ export function getUserSyncEngine() {
       extensions: extBundle.extensions,
     });
 
-    // Prefs（存 localStorage 的 PrefsService）本地编辑 → 防抖触发基线对账入队（唯一保留 reconcileExtensions 的 localStorage 实体）
+    // Prefs 与 note_fav（笔记收藏）均存 localStorage，本地编辑经防抖触发基线对账入队 reconcileExtensions
     let prefsTimer = null;
     const prefsUnsub = onAccountPrefsChanged(() => {
       if (prefsTimer) clearTimeout(prefsTimer);
       prefsTimer = setTimeout(() => { engine.reconcileExtensions({ schedule: true }).catch(() => {}); }, 350);
+    });
+    const { onLocalNoteFavEdit } = await import('./note-fav-store.js');
+    let noteFavTimer = null;
+    const noteFavUnsub = onLocalNoteFavEdit(() => {
+      if (noteFavTimer) clearTimeout(noteFavTimer);
+      noteFavTimer = setTimeout(() => { engine.reconcileExtensions({ schedule: true }).catch(() => {}); }, 350);
     });
 
     // 首次把游客本地数据并入（importAll 同事务写用户 Outbox）
@@ -84,6 +90,8 @@ export function getUserSyncEngine() {
       stopExtras() {
         if (prefsTimer) { clearTimeout(prefsTimer); prefsTimer = null; }
         if (prefsUnsub) prefsUnsub();
+        if (noteFavTimer) { clearTimeout(noteFavTimer); noteFavTimer = null; }
+        if (noteFavUnsub) noteFavUnsub();
       },
     };
     return bundle;

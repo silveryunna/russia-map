@@ -4,6 +4,7 @@
 // 同一个 SyncCore 内核与唯一 sync_ops 流水（不写独立流水、不另开同步轨）。
 
 import { sanitizeCloudPayload, mergeAccountPayloads } from '../../src/domain/prefs/model.js';
+import { sanitizeNoteFavPayload, mergeNoteFavPayloads } from '../../src/domain/note/favorites.js';
 import { validateSessionMeta, rowToDto } from '../modules/tracks.js';
 
 function checkJsonBytes(obj, maxBytes, label) {
@@ -64,6 +65,45 @@ export function createPrefsAdapter(db) {
     toDto(row) {
       const v = sanitizeCloudPayload(row ? JSON.parse(row.data_json) : null, Date.now());
       return v.ok ? v.value : {};
+    },
+  };
+}
+
+export function createNoteFavAdapter(db) {
+  const selectSql = db.prepare('SELECT data_json, revision, updated_at_ms FROM user_note_favorites WHERE user_id = ?');
+  const upsertSql = db.prepare(`
+    INSERT INTO user_note_favorites(user_id, data_json, revision, updated_at_ms) VALUES (?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET data_json = excluded.data_json, revision = excluded.revision, updated_at_ms = excluded.updated_at_ms
+  `);
+  return {
+    entityType: 'note_fav',
+    singleton: true,
+    singletonId: 'self',
+    maxBytes: 32768,
+    storage: {
+      select: (ownerId, id) => toStdRow(selectSql.get(ownerId), ownerId),
+      upsert: ({ ownerId, clean, rev, nowMs }) => upsertSql.run(ownerId, JSON.stringify(clean), rev, nowMs),
+      softDelete: ({ ownerId, rev, nowMs }) => upsertSql.run(ownerId, JSON.stringify({ version: 1, items: {}, clock: nowMs }), rev, nowMs),
+      rowClean: (row) => {
+        try { return JSON.parse(row.data_json) || {}; } catch { return {}; }
+      },
+    },
+    validate(data, id) {
+      if (id !== 'self') return 'note_fav 的 id 必须为 self';
+      const v = sanitizeNoteFavPayload(data, Date.now());
+      if (!v.ok) return v.error;
+      return checkJsonBytes(v.value, 32768, '收藏数据');
+    },
+    mergeData(existingDto, incoming, nowMs) {
+      return mergeNoteFavPayloads(incoming, existingDto || {}, nowMs);
+    },
+    cleanData(data) {
+      const v = sanitizeNoteFavPayload(data, Date.now());
+      return v.ok ? v.value : { version: 1, items: {}, clock: 0 };
+    },
+    toDto(row) {
+      try { return sanitizeNoteFavPayload(row ? JSON.parse(row.data_json) : null, Date.now()).value || { version: 1, items: {}, clock: 0 }; }
+      catch { return { version: 1, items: {}, clock: 0 }; }
     },
   };
 }

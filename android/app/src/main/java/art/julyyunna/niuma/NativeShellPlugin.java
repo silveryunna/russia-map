@@ -70,7 +70,14 @@ public class NativeShellPlugin extends Plugin {
     public void setAuthSession(PluginCall call) {
         String token = call.getString("token", "");
         String userId = call.getString("userId", "");
+        String prevKey = AppRuntime.userKey();
         AppRuntime.setAuthSession(token, userId);
+        String nextKey = AppRuntime.userKey();
+        if (!prevKey.equals(nextKey)) {
+            new Thread(() -> {
+                try { PhotoCacheManager.get().pruneOtherUsers(AppRuntime.userKey()); } catch (Exception ignored) { }
+            }, "niuma-photo-cache-prune").start();
+        }
         // 登录状态恢复时若有待传照片自动唤醒队列
         if (token != null && !token.isEmpty()) NativeUploadManager.get().resumePendingOnBoot();
         call.resolve();

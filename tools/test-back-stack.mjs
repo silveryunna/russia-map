@@ -11,6 +11,7 @@ import { createOverlayStack } from '../src/shared/ui/overlay-stack.js';
 
 function makeFakeNode(tag = 'div') {
   const children = [];
+  const clsSet = new Set();
   const node = {
     tagName: tag.toUpperCase(),
     className: '',
@@ -18,7 +19,8 @@ function makeFakeNode(tag = 'div') {
     dataset: {},
     children,
     parentNode: null,
-    classList: { toggle() {}, add() {}, remove() {} },
+    _cls: clsSet,
+    classList: { toggle(c, on) { const has = on === undefined ? !clsSet.has(c) : !!on; if (has) clsSet.add(c); else clsSet.delete(c); return has; }, add(c) { clsSet.add(c); }, remove(c) { clsSet.delete(c); }, contains(c) { return clsSet.has(c); } },
     setAttribute() {},
     addEventListener() {},
     removeEventListener() {},
@@ -35,6 +37,7 @@ function makeFakeDoc() {
   const listeners = [];
   return {
     body,
+    documentElement: makeFakeNode('html'),
     listeners,
     createElement: (tag) => makeFakeNode(tag),
     addEventListener(type, fn) { if (type === 'keydown') listeners.push(fn); },
@@ -92,6 +95,7 @@ function makeFakeDoc() {
   assert.equal(closedCalls, 0);
   stack.closeTop('escape'); // 正常栈关闭才触发回调
   assert.equal(closedCalls, 10);
+  assert.equal(el2.parentNode, doc.body, 'inPlace 正常 close 不删 DOM，只触发回调交给持有方隐藏');
   console.log('✅ 2) untrack 无感更新栈跟踪语义通过');
 }
 
@@ -117,7 +121,19 @@ function makeFakeDoc() {
     if (/addEventListener\(\s*['"]keydown['"]/.test(code) && !allowed.has(resolve(f))) bad.push(f);
   }
   assert.deepEqual(bad, [], '新增 keydown 监听须审查返回链归属，禁止浮层再私自监听：' + bad.join(', '));
-  console.log('✅ 3) 静态守卫：浮层自监听 Escape 清零与 keydown 白名单通过');
+  // 模态层开启时挂 ov-modal-active 锁滚动，清空后移除；非模态详情层不加锁
+  {
+    const d2 = makeFakeDoc();
+    const st2 = createOverlayStack({ doc: d2 });
+    const a = makeFakeNode(); const b = makeFakeNode();
+    st2.open({ id: 'sheet-modal', modal: true, el: a });
+    assert.equal(d2.documentElement.classList.contains('ov-modal-active'), true, '模态层打开挂 ov-modal-active');
+    st2.open({ id: 'map-detail-nonmodal', modal: false, el: b });
+    st2.close('sheet-modal', 'test');
+    assert.equal(d2.documentElement.classList.contains('ov-modal-active'), false, '仅剩非模态层时释放 ov-modal-active（不锁地图手势）');
+    st2.closeAll('done');
+  }
+  console.log('✅ 3) 静态守卫：浮层自监听 Escape 清零与 keydown 白名单通过（含 inPlace 不删 DOM 与模态滚动锁）');
 }
 
 console.log('P3.2 统一返回中枢质量门全部通过');

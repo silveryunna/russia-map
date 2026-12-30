@@ -47,68 +47,9 @@ public class NiumaWebViewClient extends BridgeWebViewClient {
         }
     }
 
-    /** 识别已知瓦片请求 → String[]{ layerKey, z, x, yXyz }；非白名单瓦片返回 null（绝不作为任意 URL 代理拉取） */
+    /** 识别已知瓦片请求 → String[]{ layerKey, z, x, yXyz }；非白名单精确图层返回 null（委托纯 Java TileUrlMatcher，JVM 可单测） */
     private String[] matchTile(Uri uri) {
-        String host = uri.getHost();
-        if (host == null) return null;
-        String path = uri.getPath() == null ? "" : uri.getPath();
-
-        // 高德矢量瓦片（XYZ）
-        if (host.endsWith(".is.autonavi.com") && path.contains("appmaptile")) {
-            Integer z = queryInt(uri, "z", -1), x = queryInt(uri, "x", -1), y = queryInt(uri, "y", -1);
-            if (z >= 0 && x >= 0 && y >= 0) return new String[]{ "amap", String.valueOf(z), String.valueOf(x), String.valueOf(y) };
-            return null;
-        }
-        // 腾讯瓦片（Leaflet tms:true → URL 中 y 为 TMS y，转换回 XYZ y 存库）
-        if (host.endsWith(".map.gtimg.com")) {
-            Integer z = queryInt(uri, "z", -1), x = queryInt(uri, "x", -1), yTms = queryInt(uri, "y", -1);
-            if (z >= 0 && z <= 19 && x >= 0 && yTms >= 0) {
-                int yXyz = TileGridMath.xyzToTmsY(yTms, z);
-                return new String[]{ "tencent", String.valueOf(z), String.valueOf(x), String.valueOf(yXyz) };
-            }
-            return null;
-        }
-        // 天地图同源反代 /tdt/DataServer（本地源拦截转发服务器 nginx，补 Referer）
-        if ((isLocalHost(host) || host.equalsIgnoreCase("julyyunna.art")) && path.startsWith("/tdt/")) {
-            String t = uri.getQueryParameter("T");
-            if (t == null || !t.matches("[a-zA-Z0-9_]{2,16}")) t = "vec_w";
-            int z = queryInt(uri, "l", queryInt(uri, "z", -1));
-            int x = queryInt(uri, "x", -1), y = queryInt(uri, "y", -1);
-            if (z >= 0 && x >= 0 && y >= 0) return new String[]{ "tdt:" + t, String.valueOf(z), String.valueOf(x), String.valueOf(y) };
-            return null;
-        }
-        // OSM-DE 瓦片 /{z}/{x}/{y}.png
-        if ("tile.openstreetmap.de".equalsIgnoreCase(host)) {
-            String[] segs = path.split("/");
-            if (segs.length >= 4) {
-                try {
-                    int z = Integer.parseInt(segs[1]);
-                    int x = Integer.parseInt(segs[2]);
-                    int y = Integer.parseInt(segs[3].replace(".png", ""));
-                    if (z >= 0 && z <= 19) return new String[]{ "osm", String.valueOf(z), String.valueOf(x), String.valueOf(y) };
-                } catch (Exception ignored) { }
-            }
-            return null;
-        }
-        // Esri ArcGIS REST 瓦片路径 /MapServer/tile/{z}/{y}/{x}
-        if ("server.arcgisonline.com".equalsIgnoreCase(host)) {
-            String[] segs = path.split("/");
-            for (int i = 0; i < segs.length - 3; i++) {
-                if ("tile".equals(segs[i])) {
-                    try {
-                        int z = Integer.parseInt(segs[i + 1]);
-                        int y = Integer.parseInt(segs[i + 2]);
-                        int x = Integer.parseInt(segs[i + 3]);
-                        String layer = path.contains("World_Street_Map") ? "esri-street" : (path.contains("World_Topo_Map") ? "esri-topo" : null);
-                        if (layer != null && z >= 0 && z <= 19) {
-                            return new String[]{ layer, String.valueOf(z), String.valueOf(x), String.valueOf(y) };
-                        }
-                    } catch (Exception ignored) { }
-                    return null;
-                }
-            }
-        }
-        return null;
+        return TileUrlMatcher.match(uri.toString());
     }
 
     private WebResourceResponse bytesResponse(String mime, int status, String reason, String cacheControl, byte[] data) {

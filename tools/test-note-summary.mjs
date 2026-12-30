@@ -1,6 +1,6 @@
 // 笔记纯领域摘要与图片提取回归（防卡片/阅读页裸显 ##、** 与危险协议图片）
 import assert from 'node:assert/strict';
-import { extractNoteImages, stripMarkdownImages, plainTextSummary, noteDisplayTitle } from '../src/domain/note/summary.js';
+import { extractNoteImages, stripMarkdownImages, plainTextSummary, noteDisplayTitle, normalizePhotoUrls } from '../src/domain/note/summary.js';
 
 const body = [
   '## 能看到什么',
@@ -14,7 +14,7 @@ const body = [
 
 const imgs = extractNoteImages(body);
 assert.deepEqual(imgs, [
-  'https://julyyunna.art/api/v1/photos/abc/image?size=view',
+  '/api/v1/photos/abc/image?size=view',
   './photos/local.webp',
 ], '只提取安全且不重复的图片 URL');
 
@@ -32,5 +32,8 @@ assert.equal(noteDisplayTitle({ title: '  我的莫斯科  ', body: '别的' }),
 assert.equal(noteDisplayTitle({ title: '', body: '## 克里姆林宫实测\n排队一小时' }), '克里姆林宫实测', '无显式标题时取第一行派生，不把多段正文拼进标题');
 assert.equal(noteDisplayTitle({ title: '', body: '' }), '旅行笔记');
 assert.ok(noteDisplayTitle({ title: '', body: '这是一段完全没有标题但是很长的正文内容用来测试派生标题截断效果' }, 12).endsWith('…'));
+
+assert.equal(normalizePhotoUrls('![](https://julyyunna.art/api/v1/photos/x1/image?size=view)'), '![](/api/v1/photos/x1/image?size=view)');
+assert.deepEqual(extractNoteImages('![](https://www.julyyunna.art/api/v1/photos/x2/image?size=thumb)'), ['/api/v1/photos/x2/image?size=thumb'], '提取图片时绝对主域归一为相对路径');
 
 console.log('PASS note summary / image extraction / title derivation');

@@ -1,14 +1,17 @@
-// 全屏笔记阅读页（参考小红书笔记详情信息架构：返回栏 + 作者行 + 大图轮播 + 干净正文排版 + 话题/关联点位 + 本人管理）：
-// - 用 renderMarkdown 安全渲染正文（## 变真标题、** 变粗体），Markdown 图片提取到顶部大图轮播不再重复内嵌；
-// - 收藏书签为真实本机持久化（localStorage note.favs.v1），绝不伪造点赞/评论数字；
-// - 全站共享 OverlayStack 管理 Esc / 安卓 backButton LIFO，本模块不自行监听 keydown。
+// 全屏笔记阅读/编辑页（小红书式阅读体验 + 终末地信号黄点缀）：
+// - 正文用 renderMarkdown(normalizePhotoUrls(body)) 保留图片原位渲染（不抽散图文上下文；## 变标题、** 变粗体）；
+// - 点击正文任意图片调用项目统一 photo-viewer 手势大图（左右滑、双击缩放、下滑关，进共享 OverlayStack LIFO）；
+// - 书签收藏接 note-fav-store（localStorage 即时一致 + SyncCore 多端同步），订阅实时刷新；不伪造点赞/评论数；
+// - 本人可编辑标题/正文/标签/关联点位（走现成 PATCH /posts/:id）、改三态可见性；admin 对他人仅可删除处置；
+// - 关闭统一交 getAppOverlayStack（Esc / 安卓 backButton LIFO），本模块绝不自挂 keydown。
 import { renderMarkdown } from '../../domain/markdown.js';
-import { extractNoteImages, stripMarkdownImages } from '../../domain/note/summary.js';
+import { extractNoteImages, normalizePhotoUrls, noteDisplayTitle } from '../../domain/note/summary.js';
 import { createPostsApi } from '../api/modules/posts.js';
 import { getAppOverlayStack } from '../../shared/ui/back-manager.js';
 import { iconSvg } from '../../shared/ui/ui-icons.js';
+import { openPhotoViewer } from './photo-viewer.js';
+import { isNoteFavorite, toggleFavoriteNote, subscribeNoteFav } from '../storage/note-fav-store.js';
 
-export const NOTE_FAVS_KEY = 'note.favs.v1';
 const READER_OVERLAY_ID = 'note-reader-page';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -24,28 +27,6 @@ export function visText(vis) {
   return vis === 'private' ? '仅自己可见' : (vis === 'team' ? '团队可见' : '公开');
 }
 
-export function readFavoriteNoteIds(storage = globalThis.localStorage) {
-  try {
-    const raw = storage && storage.getItem(NOTE_FAVS_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string' && x) : [];
-  } catch { return []; }
-}
-
-export function isNoteFavorite(id, storage = globalThis.localStorage) {
-  return readFavoriteNoteIds(storage).includes(String(id || ''));
-}
-
-export function toggleFavoriteNote(id, storage = globalThis.localStorage) {
-  const key = String(id || '');
-  if (!key) return false;
-  const current = readFavoriteNoteIds(storage);
-  const had = current.includes(key);
-  const next = had ? current.filter((x) => x !== key) : [...current, key];
-  try { if (storage) storage.setItem(NOTE_FAVS_KEY, JSON.stringify(next)); } catch { /* 存储满时仅本次不持久 */ }
-  return !had;
-}
-
 export function openNoteReader({
   post, me = null, points = [], onChanged = null, onToast = null, onClose = null, doc = document,
 } = {}) {
@@ -55,14 +36,14 @@ export function openNoteReader({
   if (stack.isOpen(READER_OVERLAY_ID)) stack.close(READER_OVERLAY_ID, 'switch-note');
 
   let current = { ...post };
-  let images = extractNoteImages(current.body);
-  let imgIndex = 0;
+  let mode = 'read'; // read | edit
   let busy = false;
   const postsApi = createPostsApi();
-
   const pointById = new Map((points || []).filter((p) => p && p.id).map((p) => [p.id, p]));
-  const authorName = () => current.author || (me && (me.display || me.username)) || '旅行成员';
-  const canManage = () => !!me && (current.ownerId === me.id || me.role === 'admin');
+
+  const isOwner = () => !!me && current.ownerId === me.id;
+  const canDelete = () => isOwner() || !!(me && me.role === 'admin');
+  const authorName = () => current.author || (isOwner() && (me.display || me.username)) || '旅行成员';
 
   const root = doc.createElement('div');
   root.className = 'note-reader-page ov-panel-root';
@@ -71,30 +52,19 @@ export function openNoteReader({
   root.setAttribute('aria-label', '笔记详情');
   root.setAttribute('data-note-reader', '1');
 
-  function renderAll() {
-    const title = current.title && current.title.trim() ? current.title.trim() : '';
-    const imgsHtml = images.length ? `
-      <div class="nr-carousel" data-nr-carousel>
-        <img class="nr-photo" src="${esc(images[imgIndex] || images[0])}" alt="${esc(title || '笔记照片')}" />
-        ${images.length > 1 ? `
-          <span class="nr-count">${imgIndex + 1}/${images.length}</span>
-          <button type="button" class="nr-nav-btn is-prev" data-nr-prev aria-label="上一张">${iconSvg('chevL')}</button>
-          <button type="button" class="nr-nav-btn is-next" data-nr-next aria-label="下一张">${iconSvg('chevR')}</button>` : ''}
-      </div>
-      ${images.length > 1 ? `<div class="nr-dots">${images.map((_, i) => `<button type="button" class="nr-dot${i === imgIndex ? ' is-on' : ''}" data-nr-dot="${i}" aria-label="第 ${i + 1} 张"></button>`).join('')}</div>` : ''}` : '';
+  const favBtnHtml = () => {
+    const on = isNoteFavorite(current.id);
+    return `<button type="button" class="nr-icon-btn${on ? ' is-on' : ''}" data-nr-fav aria-label="${on ? '取消收藏' : '收藏笔记'}" aria-pressed="${on ? 'true' : 'false'}" title="收藏（多端同步）">${iconSvg('bookmark')}</button>`;
+  };
 
+  function renderReadHtml() {
+    const title = current.title && current.title.trim() ? current.title.trim() : '';
+    const bodyNorm = normalizePhotoUrls(current.body || '');
+    const imgsCount = extractNoteImages(bodyNorm).length;
     const tags = Array.isArray(current.tags) ? current.tags.filter(Boolean) : [];
     const linkedPoint = current.pointId ? pointById.get(current.pointId) : null;
-    const favOn = isNoteFavorite(current.id);
 
-    root.innerHTML = `
-      <div class="nr-topbar">
-        <button type="button" class="nr-icon-btn" data-nr-back aria-label="返回">${iconSvg('chevL')}</button>
-        <span class="nr-top-title">笔记</span>
-        <div class="nr-top-right">
-          <button type="button" class="nr-icon-btn${favOn ? ' is-on' : ''}" data-nr-fav aria-label="${favOn ? '取消收藏' : '收藏笔记'}" aria-pressed="${favOn ? 'true' : 'false'}" title="收藏到本机书签">${iconSvg('bookmark')}</button>
-        </div>
-      </div>
+    return `
       <div class="nr-scroll">
         <div class="nr-author">
           <div class="nr-avatar">${esc(authorName().slice(0, 1).toUpperCase())}</div>
@@ -106,10 +76,10 @@ export function openNoteReader({
             </div>
           </div>
         </div>
-        ${imgsHtml}
         <div class="nr-content">
           ${title ? `<h1 class="nr-title">${esc(title)}</h1>` : ''}
-          <div class="nr-md" data-nr-body>${renderMarkdown(stripMarkdownImages(current.body || ''))}</div>
+          ${imgsCount > 0 ? `<div class="nr-img-hint">${imgsCount} 张图 · 点击正文图片可放大、左右滑浏览</div>` : ''}
+          <div class="nr-md" data-nr-body>${bodyNorm.trim() ? renderMarkdown(bodyNorm) : '<p class="nr-empty-body">这篇笔记还没有正文。</p>'}</div>
           ${tags.length ? `<div class="nr-tags">${tags.map((t) => `<span class="nr-tag">#${esc(t)}</span>`).join('')}</div>` : ''}
           ${current.pointId ? `
             <div class="nr-point-card">
@@ -120,23 +90,174 @@ export function openNoteReader({
               </div>
               <a class="nr-point-go" href="./map.html?pid=${encodeURIComponent(current.pointId)}">去地图查看 ›</a>
             </div>` : ''}
-          ${canManage() ? `
+          ${isOwner() || canDelete() ? `
             <div class="nr-owner-box">
-              <div class="nr-vis-row" role="group" aria-label="修改笔记可见范围">
-                <span class="nr-foot-meta">可见范围</span>
-                ${[['private', '仅自己'], ['team', '团队'], ['public', '公开']].map(([v, label]) => `<button type="button" class="nr-vis-btn${current.visibility === v ? ' is-on' : ''}" data-nr-vis="${v}" aria-pressed="${current.visibility === v ? 'true' : 'false'}"${busy ? ' disabled' : ''}>${label}</button>`).join('')}
+              ${isOwner() ? `
+                <div class="nr-vis-row" role="group" aria-label="修改笔记可见范围">
+                  <span class="nr-meta-label">可见范围</span>
+                  ${[['private', '仅自己'], ['team', '团队'], ['public', '公开']].map(([v, label]) => `<button type="button" class="nr-vis-btn${current.visibility === v ? ' is-on' : ''}" data-nr-vis="${v}" aria-pressed="${current.visibility === v ? 'true' : 'false'}"${busy ? ' disabled' : ''}>${label}</button>`).join('')}
+                </div>` : '<div class="nr-foot-meta">管理员内容处置（不修改他人正文）</div>'}
+              <div class="nr-owner-actions">
+                ${isOwner() ? `<button type="button" class="nr-edit-btn" data-nr-edit${busy ? ' disabled' : ''}>编辑笔记</button>` : ''}
+                ${canDelete() ? `<button type="button" class="nr-del-btn" data-nr-del${busy ? ' disabled' : ''}>删除</button>` : ''}
               </div>
-              <button type="button" class="nr-del-btn" data-nr-del${busy ? ' disabled' : ''}>删除这篇笔记</button>
             </div>` : ''}
-          <div class="nr-foot-meta">发布于 ${esc(fmtDateTime(current.createdAt || current.updatedAt) || '—')} · 内容按你设定的可见范围分享</div>
+          <div class="nr-foot-meta">发布于 ${esc(fmtDateTime(current.createdAt || current.updatedAt) || '—')}${current.updatedAt && current.updatedAt !== current.createdAt ? ` · 编辑于 ${esc(fmtDateTime(current.updatedAt))}` : ''} · 内容按你设定的可见范围分享</div>
         </div>
       </div>`;
   }
 
+  function renderEditHtml() {
+    const pt = current.pointId ? pointById.get(current.pointId) : null;
+    return `
+      <div class="nr-scroll">
+        <div class="nr-edit-form" data-nr-edit-form>
+          <label class="nr-field">标题
+            <input id="nr-edit-title" class="nr-input" type="text" maxlength="120" value="${esc(current.title || '')}" placeholder="给笔记起个标题（可选）" />
+          </label>
+          <label class="nr-field">正文（支持 Markdown，插图可放任意段落）
+            <textarea id="nr-edit-body" class="nr-input nr-textarea" rows="11" placeholder="记录你的路线、机位、避坑与心情…">${esc(current.body || '')}</textarea>
+          </label>
+          <div class="nr-edit-row">
+            <button type="button" class="pl-btn small" data-nr-edit-insert-photo>插入照片</button>
+            <span class="nr-foot-meta">插入图片写在光标位置，支持图文混排</span>
+          </div>
+          <div class="nr-grid-2">
+            <label class="nr-field">关联点位（可选）
+              <input id="nr-edit-point" class="nr-input" list="nr-edit-dl" value="${esc(pt ? pt.name : '')}" placeholder="输入名称选择" autocomplete="off" />
+              <datalist id="nr-edit-dl">${(points || []).filter((p) => p && !p.pending).map((p) => `<option value="${esc(p.name)}">${esc(p.city)}</option>`).join('')}</datalist>
+            </label>
+            <label class="nr-field">标签（逗号分隔）
+              <input id="nr-edit-tags" class="nr-input" type="text" value="${esc((current.tags || []).join(', '))}" placeholder="如 莫斯科, 攻略" />
+            </label>
+          </div>
+          <label class="nr-field">可见范围
+            <select id="nr-edit-vis" class="nr-input">
+              <option value="private"${current.visibility === 'private' ? ' selected' : ''}>仅自己可见</option>
+              <option value="team"${current.visibility === 'team' ? ' selected' : ''}>团队可见</option>
+              <option value="public"${current.visibility === 'public' ? ' selected' : ''}>公开（任何人含游客可见）</option>
+            </select>
+          </label>
+          <div class="nr-edit-actions">
+            <button type="button" class="nr-save-btn" data-nr-save-edit${busy ? ' disabled' : ''}>${busy ? '保存中…' : '保存修改'}</button>
+            <button type="button" class="nr-cancel-btn" data-nr-cancel-edit${busy ? ' disabled' : ''}>放弃修改</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderAll() {
+    root.innerHTML = `
+      <div class="nr-topbar">
+        <button type="button" class="nr-icon-btn" data-nr-back aria-label="返回" title="返回">${iconSvg('chevL')}</button>
+        <span class="nr-top-title">${mode === 'edit' ? '编辑笔记' : '笔记'}</span>
+        <div class="nr-top-right">
+          ${mode === 'read' ? favBtnHtml() : ''}
+          <button type="button" class="nr-icon-btn" data-nr-close aria-label="关闭笔记" title="关闭">${iconSvg('x')}</button>
+        </div>
+      </div>
+      ${mode === 'edit' ? renderEditHtml() : renderReadHtml()}`;
+  }
+
+  function closeReader(reason = 'close') {
+    stack.close(READER_OVERLAY_ID, reason);
+  }
+
+  function insertPhotoIntoEditor() {
+    // 复用相册选择器，把永久图片相对路径片段插入光标处（编辑态不刷新 innerHTML，保留光标）
+    import('../api/modules/photos.js').then(({ createPhotosApi }) =>
+      import('./photo-picker-sheet.js').then(({ openPhotoPicker }) => {
+        import('../media/photo-url.js').then(({ photoImageUrl }) => {
+          openPhotoPicker({
+            api: createPhotosApi(), multi: true, title: '插入照片到笔记',
+            onPick: (chosen) => {
+              const ta = root.querySelector('#nr-edit-body');
+              if (!ta || !chosen.length) return;
+              const snippet = chosen.map((p) => `![${(p.note || '照片').replace(/[\[\]]/g, '')}](${photoImageUrl(p.id, 'view')})`).join('\n\n');
+              const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
+              const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : ta.value.length;
+              const before = ta.value.slice(0, start), after = ta.value.slice(end);
+              const padB = before && !before.endsWith('\n') ? '\n\n' : '';
+              const padA = after && !after.startsWith('\n') ? '\n\n' : '';
+              ta.value = before + padB + snippet + padA + after;
+              ta.focus();
+            },
+          });
+        });
+      })
+    ).catch(() => toast('照片选择器加载失败'));
+  }
+
+  async function saveEdit() {
+    if (busy) return;
+    const title = (root.querySelector('#nr-edit-title')?.value || '').trim();
+    const body = (root.querySelector('#nr-edit-body')?.value || '').trim();
+    const ptName = (root.querySelector('#nr-edit-point')?.value || '').trim();
+    const vis = root.querySelector('#nr-edit-vis')?.value || current.visibility || 'private';
+    const tags = (root.querySelector('#nr-edit-tags')?.value || '').split(/[,，]/).map((s) => s.trim()).filter(Boolean).slice(0, 10);
+    if (!body && !title) { toast('标题与正文至少填写一项'); return; }
+    let pointId = '';
+    if (ptName) {
+      const p = (points || []).find((x) => x.name === ptName) || (points || []).find((x) => x.id === ptName);
+      if (!p) { toast('请从下拉列表选择有效点位名称，或留空不关联点位'); return; }
+      pointId = p.id;
+    }
+    busy = true;
+    renderAll();
+    try {
+      const resp = await postsApi.updatePost(current.id, { visibility: vis, title, body, pointId, tags });
+      const merged = { ...current, visibility: vis, title, body, pointId, tags, ...((resp && resp.post) || {}) };
+      if (!resp || !resp.post || resp.post.title === undefined) merged.title = title;
+      if (!resp || !resp.post || resp.post.body === undefined) merged.body = body;
+      if (!resp || !resp.post || resp.post.tags === undefined) merged.tags = tags;
+      merged.author = merged.author || current.author;
+      current = merged;
+      busy = false;
+      mode = 'read';
+      if (root.isConnected) renderAll();
+      toast('笔记已保存');
+      if (onChanged) onChanged({ type: 'update', post: { ...current } });
+    } catch (err) {
+      busy = false;
+      if (root.isConnected) renderAll();
+      toast('保存失败：' + ((err && err.message) || ''));
+    }
+  }
+
   root.onclick = async (e) => {
+    const imgEl = e.target && e.target.closest && e.target.closest('.nr-md img');
+    if (imgEl) {
+      e.preventDefault();
+      const imgs = extractNoteImages(normalizePhotoUrls(current.body || ''));
+      const src = imgEl.getAttribute('src') || imgEl.src;
+      let idx = imgs.indexOf(src);
+      if (idx < 0) {
+        const norm = normalizePhotoUrls(src);
+        idx = Math.max(0, imgs.indexOf(norm));
+      }
+      if (imgs.length) {
+        openPhotoViewer({
+          items: imgs.map((u, i) => ({ id: `note_img_${i}`, directUrl: u, note: current.title || noteDisplayTitle(current, 30), visibility: current.visibility })),
+          index: Math.max(0, idx),
+          title: '笔记照片',
+          actions: [],
+        });
+      }
+      return;
+    }
+
     const t = e.target && e.target.closest ? e.target.closest('button, a') : null;
     if (!t || !root.contains(t)) return;
-    if (t.hasAttribute('data-nr-back')) { stack.close(READER_OVERLAY_ID, 'back'); return; }
+
+    if (t.hasAttribute('data-nr-back')) {
+      if (mode === 'edit') {
+        if (globalThis.confirm('放弃本次未保存的修改，返回阅读？')) { mode = 'read'; renderAll(); }
+        return;
+      }
+      closeReader('back');
+      return;
+    }
+    if (t.hasAttribute('data-nr-close')) { closeReader('x'); return; }
     if (t.hasAttribute('data-nr-fav')) {
       const on = toggleFavoriteNote(current.id);
       t.classList.toggle('is-on', on);
@@ -144,29 +265,23 @@ export function openNoteReader({
       t.setAttribute('aria-label', on ? '取消收藏' : '收藏笔记');
       return;
     }
-    if (t.hasAttribute('data-nr-prev') && images.length > 1) {
-      imgIndex = (imgIndex - 1 + images.length) % images.length;
-      renderAll();
+    if (t.hasAttribute('data-nr-edit')) { if (!busy) { mode = 'edit'; renderAll(); } return; }
+    if (t.hasAttribute('data-nr-cancel-edit')) {
+      if (busy) return;
+      if (globalThis.confirm('放弃本次未保存的修改？')) { mode = 'read'; renderAll(); }
       return;
     }
-    if (t.hasAttribute('data-nr-next') && images.length > 1) {
-      imgIndex = (imgIndex + 1) % images.length;
-      renderAll();
-      return;
-    }
-    if (t.hasAttribute('data-nr-dot')) {
-      imgIndex = Number(t.getAttribute('data-nr-dot')) || 0;
-      renderAll();
-      return;
-    }
+    if (t.hasAttribute('data-nr-edit-insert-photo')) { insertPhotoIntoEditor(); return; }
+    if (t.hasAttribute('data-nr-save-edit')) { await saveEdit(); return; }
+
     if (t.hasAttribute('data-nr-vis')) {
       const v = t.getAttribute('data-nr-vis');
-      if (busy || !v || v === current.visibility) return;
+      if (busy || !v || v === current.visibility || !isOwner()) return;
       busy = true;
       renderAll();
       try {
-        await postsApi.updatePost(current.id, { visibility: v });
-        current = { ...current, visibility: v };
+        const resp = await postsApi.updatePost(current.id, { visibility: v });
+        current = { ...current, visibility: v, ...((resp && resp.post) || {}) };
         toast(`已设为「${visText(v)}」`);
         if (onChanged) onChanged({ type: 'vis', post: { ...current } });
       } catch (err) {
@@ -177,6 +292,7 @@ export function openNoteReader({
       }
       return;
     }
+
     if (t.hasAttribute('data-nr-del')) {
       if (busy || !globalThis.confirm('删除这篇笔记？删除后不可恢复。')) return;
       busy = true;
@@ -184,7 +300,7 @@ export function openNoteReader({
       try {
         await postsApi.deletePost(current.id);
         if (onChanged) onChanged({ type: 'delete', id: current.id });
-        stack.close(READER_OVERLAY_ID, 'deleted');
+        closeReader('deleted');
         toast('已删除');
       } catch (err) {
         busy = false;
@@ -194,13 +310,15 @@ export function openNoteReader({
     }
   };
 
-  root.addEventListener('error', (ev) => {
-    const t = ev.target;
-    if (t && t.tagName === 'IMG' && t.classList && t.classList.contains('nr-photo')) {
-      t.alt = '图片暂时未能加载（联网后重试）';
-      t.classList.add('is-broken');
+  const unsubFav = subscribeNoteFav(() => {
+    if (!root.isConnected) return;
+    const btn = root.querySelector('[data-nr-fav]');
+    if (btn) {
+      const on = isNoteFavorite(current.id);
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
-  }, true);
+  });
 
   renderAll();
   stack.open({
@@ -208,9 +326,12 @@ export function openNoteReader({
     modal: true,
     className: 'note-reader-ov',
     el: root,
-    onClose: (reason) => { if (onClose) onClose(reason); },
+    onClose: (reason) => {
+      unsubFav();
+      if (onClose) onClose(reason);
+    },
   });
-  return { el: root, close: (reason = 'api') => stack.close(READER_OVERLAY_ID, reason), current: () => current };
+  return { el: root, close: (reason = 'api') => closeReader(reason), current: () => current };
 }
 
 export function closeNoteReader(reason = 'api', doc = document) {

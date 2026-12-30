@@ -17,6 +17,8 @@ import { download } from '../shared/download.js';
 import { isNativeApp, scheduleTodayReminders, minutesToHHMM } from '../shared/native-bridge.js';
 import { getPlaceDirectory } from '../shared/place-directory.js';
 import { createTripManager } from './today/trip-manager.js';
+import { pickDefaultTodayTrip } from '../domain/trip/today-pick.js';
+import { hasNativeOfflineKit, openOfflineMapManager } from '../client/offline/native-offline-service.js';
 
 export function mountTodayPage(el = null, ctx = {}) {
   let disposed = false;
@@ -322,12 +324,18 @@ export function mountTodayPage(el = null, ctx = {}) {
           ${isNativeApp() ? '<button class="td-btn" id="td-native-remind">开启今日本地提醒</button>' : ''}
         </div>
         ${isNativeApp() ? '<div id="td-remind-status" class="td-muted" style="margin-top:6px">App 内排程提醒直接存在本机系统通知，无需联网推送服务。</div>' : ''}
-        <div class="td-muted" style="margin-top:10px">行程离线地图瓦片（跨版本保留，不用 OSM 官方源批量下载）：</div>
-        <div class="td-actions" style="margin-top:6px">
-          <select id="td-tile-src" class="td-btn" aria-label="离线瓦片来源">${OFFLINE_TILE_SOURCE_IDS.map(id => `<option value="${id}"${id === defaultTileSource() ? ' selected' : ''}>${esc(OFFLINE_TILE_SOURCE_LABELS[id])}</option>`).join('')}</select>
-          <button class="td-btn" id="td-pack-tiles">打包行程离线地图</button>
-        </div>
-        <div id="td-tile-status" class="td-muted" style="margin-top:6px">点位周边与当日行程走廊一并打包；断网后在地图页切到对应底图即可离线查看。</div>
+        ${hasNativeOfflineKit() ? `
+          <div class="td-muted" style="margin-top:10px">App 离线地图（原生瓦片库，支持高德/腾讯/天地图/OSM/Esri 自选范围离线缓存，不受飞行模式限制）：</div>
+          <div class="td-actions" style="margin-top:6px">
+            <button class="td-btn primary" type="button" id="td-open-native-tiles">打开离线地图与缓存表盘</button>
+          </div>
+        ` : `
+          <div class="td-muted" style="margin-top:10px">行程离线地图瓦片（网页离线缓存，跨版本保留）：</div>
+          <div class="td-actions" style="margin-top:6px">
+            <select id="td-tile-src" class="td-btn" aria-label="离线瓦片来源">${OFFLINE_TILE_SOURCE_IDS.map(id => `<option value="${id}"${id === defaultTileSource() ? ' selected' : ''}>${esc(OFFLINE_TILE_SOURCE_LABELS[id])}</option>`).join('')}</select>
+            <button class="td-btn" id="td-pack-tiles">打包行程离线地图</button>
+          </div>
+          <div id="td-tile-status" class="td-muted" style="margin-top:6px">点位周边与当日行程走廊一并打包；断网后在地图页切到对应底图即可离线查看。</div>`}
       </div>`;
   }
 
@@ -442,6 +450,7 @@ export function mountTodayPage(el = null, ctx = {}) {
     const t = await store.getTrip(id);
     if (!t) { toast('行程不存在'); await refreshTrips(); current = null; render(); return; }
     current = t;
+    if (store && typeof store.setMeta === 'function') void store.setMeta('today.activeTripId', id).catch(() => {});
     const near = nearestDay(t, localToday());
     dayIndex = near ? near.dayIndex : 0;
     await reloadFacts();
@@ -572,6 +581,8 @@ export function mountTodayPage(el = null, ctx = {}) {
     });
     const packBtn = document.getElementById('td-pack-tiles');
     if (packBtn) packBtn.onclick = () => { void doPackTiles(); };
+    const nativeTilesBtn = document.getElementById('td-open-native-tiles');
+    if (nativeTilesBtn) nativeTilesBtn.onclick = () => { void openOfflineMapManager({ map: null, points: [...pointsById.values()], onToast: toast }); };
     const remindBtn = document.getElementById('td-native-remind');
     if (remindBtn) remindBtn.onclick = () => { void doNativeRemind(); };
   }
@@ -596,11 +607,9 @@ export function mountTodayPage(el = null, ctx = {}) {
   async function openDefault() {
     await refreshTrips();
     if (!trips.length) { current = null; render(); return; }
-    const today = localToday();
-    const pick = trips.find(t => t.status === 'active')
-      || trips.find(t => t.startDate && t.endDate && t.startDate <= today && today <= t.endDate)
-      || trips[0];
-    await openTrip(pick.id);
+    const savedId = (store && typeof store.getMeta === 'function') ? await store.getMeta('today.activeTripId').catch(() => null) : null;
+    const pick = pickDefaultTodayTrip(trips, savedId, localToday());
+    if (pick) await openTrip(pick.id);
   }
 
   const ready = (async () => {
@@ -630,10 +639,23 @@ export function mountTodayPage(el = null, ctx = {}) {
       getCurrent: () => current,
       onPickTrip: async (id) => {
         await refreshTrips();
-        if (!id) { current = null; render(); return; }
+        if (!id) {
+          current = null;
+          if (store && typeof store.setMeta === 'function') void store.setMeta('today.activeTripId', null).catch(() => {});
+          render();
+          return;
+        }
         await openTrip(id);
       },
-      onRefreshCurrent: async () => { await refreshTrips(); await reloadTrip(); },
+      onRefreshCurrent: async () => {
+        await refreshTrips();
+        if (!current) { render(); return; }
+        const exists = trips.some((t) => t.id === current.id);
+        if (!exists) { current = null; render(); return; }
+        await reloadTrip();
+      },
+      getMatrix: () => matrix,
+      getFacts: () => factIndex,
       onToast: toast,
     });
     _cleanups.push(() => { if (tripManager) { tripManager.dispose(); tripManager = null; } });

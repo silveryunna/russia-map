@@ -1,10 +1,12 @@
-// 同步状态胶囊（纯文本 + 设计令牌色，无内联颜色字面量、无 emoji 图标）：
-// 右下角悬浮胶囊：「已同步 / 同步中… / 离线待传 N / 待传 N / 失败 N / 冲突 N / 需重新登录」
-// 点开面板：逐条 Retry / Discard、冲突「保留我的 / 保留服务端」、一键重试全部失败、立即同步。
-// 刀 3 起支持 rebind 换号热重绑与 destroy 彻底解绑（修复旧版「DOM 存在即返回空 refresh」假幂等死胶囊）。
+// 同步状态胶囊（纯云朵图标 + 状态色点 + 数字角标，设计令牌色，无内联颜色字面量）：
+// - 地图页：挂载后由 map-bottom-tools 移入 .mbt-sync-slot（静态定位），与工具钮并排半透明圆钮；
+// - 非地图页：挂到 .page-nav 标题栏右端（.is-in-nav），不再在右下角飘一朵云遮挡列表书签按钮；
+// - 同步详情面板以「非 inPlace 模态层」进共享 OverlayStack（视觉 zIndex 随栈递增永远在最顶、带遮罩点击关闭、Esc/安卓返回 LIFO 只关面板不误关底层详情或触发 history.back）；
+// - 支持 rebind 换号热重绑与 destroy 彻底解绑。
+import { getAppOverlayStack } from '../../shared/ui/back-manager.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const ENTITY_LABELS = { trip: '行程', visit: '打卡', leg: '通行段', moment: '心得', place_rating: '私人米其林评分', prefs: '外观偏好', taxonomy_personal: '个人分类', track_meta: '轨迹信息' };
+const ENTITY_LABELS = { trip: '行程', visit: '打卡', leg: '通行段', moment: '心得', place_rating: '私人米其林评分', prefs: '外观偏好', taxonomy_personal: '个人分类', track_meta: '轨迹信息', note_fav: '笔记收藏' };
 
 function describeItem(i) {
   const kind = ENTITY_LABELS[i.entity] || i.entity || '记录';
@@ -13,7 +15,7 @@ function describeItem(i) {
   return `${kind} · ${opLabel} · ${String(name || '').slice(0, 24)}`;
 }
 
-let activeBadgeHandle = null; // 全页唯一胶囊句柄（支持 rebind 换号重绑与 destroy 销毁）
+let activeBadgeHandle = null;
 
 export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
   if (!doc || !doc.body || !engine) return null;
@@ -28,6 +30,7 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
   styleEl.textContent = `
 .sb-root { position: fixed; right: var(--sp-4); bottom: calc(var(--sp-8) * 2 + var(--sp-3) + var(--native-safe-bottom, env(safe-area-inset-bottom))); z-index: calc(var(--z-sheet) - 10); font-family: var(--font-ui); font-size: 12px; color: var(--text-1); }
 .sb-root.is-docked { position: static; z-index: auto; display: flex; align-items: center; }
+.sb-root.is-in-nav { margin-left: auto; }
 .sb-pill { position: relative; display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 74%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: var(--text-1); border: 1px solid var(--border-subtle); box-shadow: var(--e1); cursor: pointer; }
 .sb-pill svg { width: 17px; height: 17px; display: block; }
 .sb-pill::after { content: ''; position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--muted); border: 1px solid var(--surface); }
@@ -36,12 +39,12 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
 .sb-pill[data-tone="warn"]::after { background: var(--danger); }
 .sb-badge { position: absolute; top: -5px; left: -5px; min-width: 14px; height: 14px; border-radius: var(--r-pill); background: var(--danger); color: var(--surface); font-size: 12px; line-height: 14px; text-align: center; }
 .sb-badge[hidden] { display: none; }
-.sb-panel { position: absolute; right: 0; bottom: calc(100% + var(--sp-2)); z-index: var(--z-sheet); width: min(360px, calc(100vw - 24px)); max-height: 60vh; overflow: auto; background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--e2); padding: var(--sp-3); display: none; }
-.sb-root.is-docked .sb-panel { position: fixed; right: var(--sp-3); bottom: calc(var(--sp-8) * 2 + var(--sp-6) + var(--native-safe-bottom, env(safe-area-inset-bottom))); }
-.sb-panel.open { display: block; }
+.sb-panel { position: fixed; right: var(--sp-3); bottom: calc(var(--sp-8) * 2 + var(--sp-6) + var(--native-safe-bottom, env(safe-area-inset-bottom))); z-index: 1; width: min(360px, calc(100vw - 24px)); max-height: 68dvh; overflow: auto; background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--e2); padding: var(--sp-3); pointer-events: auto; }
+.sb-panel-ov.is-from-nav .sb-panel { top: calc(var(--native-status-top, 0px) + 56px); bottom: auto; }
+.sb-panel-ov .ov-scrim { background: var(--ef-backdrop); }
 .sb-item { border-top: 1px solid var(--border-subtle); padding-top: var(--sp-2); margin-top: var(--sp-2); }
 .sb-ops { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-1); }
-.sb-btn { min-height: 32px; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-1); cursor: pointer; font-size: 12px; }
+.sb-btn { min-height: 32px; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-1); cursor: pointer; font-size: 12px; text-decoration: none; display: inline-flex; align-items: center; }
 .sb-btn-primary { background: var(--brand); color: var(--surface); border-color: var(--brand); }
 `;
   doc.head.appendChild(styleEl);
@@ -50,18 +53,28 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
   root.className = 'sb-root';
   root.id = 'niuma-sync-badge-root';
   root.innerHTML = `
-    <div class="sb-panel" id="sb-panel"></div>
     <button type="button" class="sb-pill" id="sb-pill" aria-expanded="false" aria-controls="sb-panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 17.8 8a5 5 0 0 1-.3 10H6.5z"/></svg><span class="sb-badge" data-sb-badge hidden></span></button>
   `;
-  doc.body.appendChild(root);
+
+  const pageNav = doc.querySelector('.page-nav');
+  const isMapPage = !!doc.querySelector('.map-layout, .map-wrap');
+  if (!isMapPage && pageNav) {
+    pageNav.appendChild(root);
+    root.classList.add('is-docked', 'is-in-nav');
+  } else {
+    doc.body.appendChild(root);
+  }
+
+  const appStack = getAppOverlayStack(doc);
+  const PANEL_STACK_ID = 'sync-status-panel';
+  const pill = root.querySelector('#sb-pill');
 
   let open = false;
+  let panel = null;
   let currentEngine = engine;
   let unsub = null;
   let latestStatus = engine.getStatus();
   let latestItems = [];
-  const pill = root.querySelector('#sb-pill');
-  const panel = root.querySelector('#sb-panel');
 
   function toneAndText(st) {
     if (st.schemaBlocked) return { tone: 'warn', text: '需升级后同步' };
@@ -76,7 +89,7 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
   }
 
   function renderPanel(st, items) {
-    if (!open) { panel.classList.remove('open'); return; }
+    if (!open || !panel) return;
     panel.classList.add('open');
     const rows = items.filter((i) => ['failed', 'conflict', 'blocked'].includes(i.status));
     const extra = items.filter((i) => i.status === 'pending' || i.status === 'retrying');
@@ -113,7 +126,7 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
     }
     panel.innerHTML = html;
 
-    panel.querySelector('[data-act="close"]').onclick = () => { open = false; pill.setAttribute('aria-expanded', 'false'); renderPanel(currentEngine.getStatus(), []); };
+    panel.querySelector('[data-act="close"]').onclick = () => closePanel('close-btn');
     panel.querySelector('[data-act="sync"]').onclick = (e) => { e.currentTarget.disabled = true; currentEngine.syncNow().catch(() => {}); };
     const ra = panel.querySelector('[data-act="retry-all"]');
     if (ra) ra.onclick = () => { ra.disabled = true; currentEngine.retryAllFailed().catch(() => {}); };
@@ -149,14 +162,38 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
     const badge = pill.querySelector('[data-sb-badge]');
     if (badge) { badge.hidden = n === 0; badge.textContent = n > 99 ? '99+' : String(n); }
     pill.setAttribute('aria-expanded', open ? 'true' : 'false');
-    renderPanel(latestStatus, latestItems);
+    if (open) renderPanel(latestStatus, latestItems);
   }
 
-  pill.onclick = async () => {
-    open = !open;
-    if (open) latestItems = await currentEngine.outbox.list();
+  function openPanel() {
+    if (open && appStack.isOpen(PANEL_STACK_ID)) return;
+    open = true;
+    const old = root.querySelector('#sb-panel');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    panel = doc.createElement('div');
+    panel.className = 'sb-panel';
+    panel.id = 'sb-panel';
+    panel.setAttribute('data-sync-panel', '1');
+    const isFromNav = root.classList.contains('is-in-nav');
+    appStack.open({
+      id: PANEL_STACK_ID,
+      modal: true,
+      className: isFromNav ? 'sb-panel-ov is-from-nav' : 'sb-panel-ov',
+      el: panel,
+      onClose: () => { open = false; panel = null; pill.setAttribute('aria-expanded', 'false'); },
+    });
     renderFromLatest();
-  };
+    currentEngine.outbox.list().then((items) => {
+      if (open && appStack.isOpen(PANEL_STACK_ID)) { latestItems = items; renderFromLatest(); }
+    }).catch(() => {});
+  }
+
+  function closePanel(reason = 'close') {
+    if (appStack.isOpen(PANEL_STACK_ID)) appStack.close(PANEL_STACK_ID, reason);
+    else { open = false; pill.setAttribute('aria-expanded', 'false'); }
+  }
+
+  pill.onclick = () => { if (open) closePanel('toggle'); else openPanel(); };
 
   function bindEngine(eng) {
     if (unsub) { try { unsub(); } catch { /* ignore */ } unsub = null; }
@@ -164,23 +201,25 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
     latestStatus = eng.getStatus();
     latestItems = [];
     unsub = eng.subscribe((st) => {
-      if (currentEngine !== eng) return; // 旧引擎迟到回调绝不污染新引擎胶囊
+      if (currentEngine !== eng) return;
       latestStatus = st;
       if (open) eng.outbox.list().then((items) => { if (currentEngine === eng) { latestItems = items; renderFromLatest(); } }).catch(() => {});
       else renderFromLatest();
     });
+    renderFromLatest();
   }
   bindEngine(engine);
 
   const handle = {
     refresh: () => renderFromLatest(),
     rebind(newEngine) {
-      if (newEngine && newEngine !== currentEngine) { open = false; bindEngine(newEngine); }
+      if (newEngine && newEngine !== currentEngine) { closePanel('rebind'); bindEngine(newEngine); }
       renderFromLatest();
       return handle;
     },
-    close() { open = false; renderFromLatest(); },
+    close() { closePanel('api'); },
     destroy() {
+      closePanel('destroy');
       if (unsub) { try { unsub(); } catch { /* ignore */ } unsub = null; }
       styleEl.remove();
       root.remove();
@@ -188,6 +227,5 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
     },
   };
   activeBadgeHandle = handle;
-  renderFromLatest();
   return handle;
 }

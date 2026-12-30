@@ -59,7 +59,13 @@ export function createMapInit(ctx) {
       ctx.renderSidebar();
       ctx.mapToast(first ? '定位成功：清单已显示各点位距离，可按距离排序' : '已更新到我的位置');
     });
-    ctx.map.on('locationerror', () => ctx.mapToast('定位失败：请检查浏览器定位权限'));
+    ctx.map.on('locationerror', (e) => {
+      const code = e && e.code;
+      const msg = code === 1
+        ? '定位权限未开启：请在系统设置中允许本应用访问位置信息'
+        : (code === 2 ? '暂时收不到定位信号：请到开阔室外或开启系统定位服务后重试' : '定位超时：当前位置信号较弱，请稍后重试');
+      ctx.mapToast('定位失败：' + msg);
+    });
   }
 
   return { initMap };

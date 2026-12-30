@@ -73,8 +73,7 @@ export function mountMapBottomTools(opts = {}) {
     stack.open({
       id: POP_STACK_ID, modal: false, inPlace: true, el: pop,
       onClose: () => {
-        // OverlayStack inPlace 关闭会 remove(inPlaceEl)；常驻节点重新挂回 wrap 以支持反复打开
-        if (wrap.isConnected && pop.parentNode !== wrap) wrap.appendChild(pop);
+        // inPlace 层栈不再 remove DOM；此处只复位显隐状态（pop 保持原位不动）
         pop.hidden = true; toolsBtn.classList.remove('is-on'); toolsBtn.setAttribute('aria-expanded', 'false');
         hideAttr();
       },
@@ -88,7 +87,25 @@ export function mountMapBottomTools(opts = {}) {
   pop.addEventListener('click', (e) => e.stopPropagation());
   wrap.querySelector('[data-mbt-zoom-in]').addEventListener('click', () => map.zoomIn());
   wrap.querySelector('[data-mbt-zoom-out]').addEventListener('click', () => map.zoomOut());
-  wrap.querySelector('[data-mbt-locate]').addEventListener('click', () => map.locate({ enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }));
+  const locateBtn = wrap.querySelector('[data-mbt-locate]');
+  let locateTimer = null;
+  const finishLocateUi = () => {
+    locateBtn.disabled = false;
+    locateBtn.classList.remove('is-locating');
+    map.off('locationfound', finishLocateUi);
+    map.off('locationerror', finishLocateUi);
+    if (locateTimer) { clearTimeout(locateTimer); locateTimer = null; }
+  };
+  locateBtn.addEventListener('click', () => {
+    if (locateBtn.disabled) return;
+    locateBtn.disabled = true;
+    locateBtn.classList.add('is-locating');
+    locateBtn.title = '正在定位…';
+    map.on('locationfound', finishLocateUi);
+    map.on('locationerror', finishLocateUi);
+    locateTimer = setTimeout(finishLocateUi, 22000);
+    map.locate({ enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 });
+  });
   wrap.querySelector('[data-mbt-fs]').addEventListener('click', () => {
     if (doc.fullscreenElement) {
       Promise.resolve(doc.exitFullscreen()).catch(() => {}).finally(() => map.invalidateSize());
@@ -115,15 +132,18 @@ export function mountMapBottomTools(opts = {}) {
     if (typeof opts.onOpenOffline === 'function') opts.onOpenOffline();
     else win.location.href = './today.html#offline-pack';
   });
+  const refreshAttrText = () => {
+    const info = layersApi && layersApi.getActiveBasemapInfo ? layersApi.getActiveBasemapInfo() : null;
+    attrBox.textContent = (info && info.attribution) || '© OpenStreetMap contributors';
+  };
   attrBtn.addEventListener('click', () => {
     const show = attrBox.hidden;
     attrBox.hidden = !show;
     attrBtn.setAttribute('aria-expanded', show ? 'true' : 'false');
-    if (show) {
-      const info = layersApi && layersApi.getActiveBasemapInfo ? layersApi.getActiveBasemapInfo() : null;
-      attrBox.textContent = (info && info.attribution) || '© OpenStreetMap contributors';
-    }
+    if (show) refreshAttrText();
   });
+  const onBasemapChanged = () => { if (!attrBox.hidden) refreshAttrText(); };
+  win.addEventListener('niuma-basemap-changed', onBasemapChanged);
 
   guestBtn.addEventListener('click', () => { win.location.href = './account.html'; });
 
@@ -137,6 +157,19 @@ export function mountMapBottomTools(opts = {}) {
   syncDockedClass();
   const mo = typeof MutationObserver === 'function' ? new MutationObserver(() => syncDockedClass()) : null;
   if (mo) mo.observe(doc.body, { childList: true });
+
+  // 搜索专注隐藏 .mbt-wrap 时同步把展开栏从 OverlayStack 关闭，杜绝「DOM 看不见但栈里还有隐形层」
+  const syncSearchFocus = () => {
+    if (doc.documentElement && doc.documentElement.classList.contains('mc-search-focus') && stack.isOpen(POP_STACK_ID)) {
+      closePop('search-focus');
+    }
+  };
+  const onDocFocusIn = (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains('mc-hu-input')) closePop('search-focus');
+  };
+  doc.addEventListener('focusin', onDocFocusIn);
+  const htmlMo = typeof MutationObserver === 'function' ? new MutationObserver(syncSearchFocus) : null;
+  if (htmlMo && doc.documentElement) htmlMo.observe(doc.documentElement, { attributes: true, attributeFilter: ['class'] });
 
   const onMapAway = () => closePop('map');
   map.on('click', onMapAway);
@@ -152,6 +185,10 @@ export function mountMapBottomTools(opts = {}) {
     dispose() {
       closePop('dispose');
       if (mo) mo.disconnect();
+      if (htmlMo) htmlMo.disconnect();
+      doc.removeEventListener('focusin', onDocFocusIn);
+      win.removeEventListener('niuma-basemap-changed', onBasemapChanged);
+      finishLocateUi();
       map.off('click', onMapAway);
       map.off('dragstart', onMapAway);
       win.removeEventListener('sw-update', onSwUpdate);

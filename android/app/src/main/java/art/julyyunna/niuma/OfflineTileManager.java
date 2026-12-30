@@ -82,6 +82,40 @@ public final class OfflineTileManager {
         try (SQLiteDatabase db = helper.getReadableDatabase()) {
             db.execSQL("UPDATE packs SET status='paused' WHERE status='running' OR status='queued'");
         } catch (Exception ignored) { }
+        migrateCacheFormat(ctx);
+    }
+
+    /**
+     * 瓦片缓存格式一次性迁移（CACHE_FORMAT_VERSION 升级时执行）：
+     * v2 引入高德样式分桶 amap:s7 —— 旧无样式桶 'amap'（含 style=8 简化样式/低缩放空白瓦片）全部作废清除；
+     * 引用旧桶的离线包清空关联与进度并置为 outdated（提示用户一键重下，绝不假装 100% 已缓存旧样式瓦片）。
+     */
+    private void migrateCacheFormat(Context ctx) {
+        final int CACHE_FORMAT_VERSION = 2;
+        try {
+            android.content.SharedPreferences prefs = ctx.getSharedPreferences("niuma_offline_cfg", Context.MODE_PRIVATE);
+            int ver = prefs.getInt("cache_format_version", 1);
+            if (ver >= CACHE_FORMAT_VERSION) return;
+            synchronized (dbLock) {
+                SQLiteDatabase d = db();
+                d.beginTransaction();
+                try {
+                    d.execSQL("DELETE FROM pack_tiles WHERE layer_key='amap' OR pack_id IN (SELECT id FROM packs WHERE provider='amap')");
+                    ContentValues pv = new ContentValues();
+                    pv.put("done", 0);
+                    pv.put("bytes", 0);
+                    pv.put("status", "outdated");
+                    pv.put("error", "底图已升级为高德标准地图，旧缓存样式不再使用，请点「重新缓存新版底图」");
+                    pv.put("updated_at", System.currentTimeMillis());
+                    d.update("packs", pv, "provider='amap'", null);
+                    d.execSQL("DELETE FROM tiles WHERE layer_key='amap'");
+                    d.setTransactionSuccessful();
+                } finally {
+                    d.endTransaction();
+                }
+            }
+            prefs.edit().putInt("cache_format_version", CACHE_FORMAT_VERSION).apply();
+        } catch (Exception ignored) { }
     }
 
     public static synchronized OfflineTileManager get() {

@@ -114,6 +114,16 @@ export function createDetailPresenter({
     }
   }
 
+  function syncUrlPid(pid) {
+    if (typeof window === 'undefined' || !window.history || typeof window.history.replaceState !== 'function') return;
+    try {
+      const u = new URL(window.location.href);
+      if (pid) u.searchParams.set('pid', pid);
+      else u.searchParams.delete('pid');
+      window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
+    } catch { /* ignore */ }
+  }
+
   function cleanupLocal() {
     if (cleaning) return;
     cleaning = true;
@@ -121,6 +131,7 @@ export function createDetailPresenter({
     if (cardApi) { try { cardApi.dispose(); } catch { /* ignore */ } cardApi = null; }
     if (sheetEl) sheetEl.innerHTML = '';
     currentPoint = null;
+    if (isPageMode) syncUrlPid(null);
     localMineCache = null;
     if (map && typeof map.closePopup === 'function') { try { map.closePopup(); } catch { /* ignore */ } }
     cleaning = false;
@@ -139,6 +150,7 @@ export function createDetailPresenter({
       return; // 同一点位已开：幂等忽略，绝不因后台 refreshMarkers/pull 重开而清空用户未保存的评分表单
     }
     currentPoint = point;
+    if (isPageMode) syncUrlPid(point.id);
     if (internalStack.isOpen(PLACE_DETAIL_OVERLAY_ID)) {
       // 已开时原地换不同点位内容：不关闭重开栈层，避免闪烁与 replace 回调抖动
       mountCard(point);
@@ -153,7 +165,7 @@ export function createDetailPresenter({
       el: ensureSheetEl(),
       onClose: onStackClosed,
     });
-    if (onModalChange) { try { onModalChange(false); } catch { /* ignore */ } }
+    if (onModalChange) { try { onModalChange(isPageMode ? true : false); } catch { /* ignore */ } }
     if (onLayoutChange) { try { onLayoutChange(); } catch { /* ignore */ } }
   }
 

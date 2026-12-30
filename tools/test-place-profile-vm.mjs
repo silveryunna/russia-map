@@ -68,7 +68,7 @@ assert.ok(!secLabels.includes('高德导航'), '次级链接不与主导航按�
 // 图片 URL 工厂：网页固定路径 vs 原生虚拟源；笔记插图为主域永久固定绝对 URL
 assert.equal(photoImageUrl('abc', 'thumb', { localBundle: false }), '/api/v1/photos/abc/image?size=thumb');
 assert.equal(photoImageUrl('abc', 'view', { localBundle: true }), '/api/v1/photos/abc/image?size=view');
-assert.equal(photoMarkdownSnippet('abc'), `![照片](${PHOTO_SERVER_ORIGIN}/api/v1/photos/abc/image?size=view)`);
+assert.equal(photoMarkdownSnippet('abc'), '![照片](/api/v1/photos/abc/image?size=view)', '笔记插图存同源相对路径：网页同源 Cookie、本地包原生拦截 Bearer 拉流，不焊死域名');
 assert.ok(!photoMarkdownSnippet('abc').includes('sig=') && !photoMarkdownSnippet('abc').includes('exp='), '插图 URL 不含过期签名参数');
 
 console.log('✅ 详情卡 FieldSpec/ProfileVM/Section 预设与导航图片 URL 纯函数测试全部通过');

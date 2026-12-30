@@ -124,3 +124,21 @@ export async function shareTextFile(name, text, win = globalThis.window) {
   await callNative('Share', 'share', { title: safeName, files: [uriRes.uri], dialogTitle: '保存或分享文件' }, win);
   return { ok: true, mode: 'share', uri: uriRes.uri };
 }
+
+let lastSyncedServerOrigin = '';
+
+/**
+ * 本地包/原生壳服务器源同步：前端 localStorage['niuma-api-origin'] 是唯一个人配置入口，
+ * 同步写入原生 AppRuntime Preferences（供原生照片拉流、原生后台上传、天地图反代与界面包下载使用），
+ * 杜绝「apiFetch 走 A 源、原生拉流/上传走 B 源」双配置源分裂。
+ */
+export function syncServerOriginToNative(win = globalThis.window) {
+  if (!isNativeApp(win)) return Promise.resolve(false);
+  let custom = '';
+  try { custom = (win.localStorage && win.localStorage.getItem('niuma-api-origin') || '').trim(); } catch { custom = ''; }
+  const target = custom || 'https://julyyunna.art';
+  if (lastSyncedServerOrigin === target) return Promise.resolve(true);
+  return callNative('NativeShell', 'setServerUrl', { url: target }, win)
+    .then(() => { lastSyncedServerOrigin = target; return true; })
+    .catch(() => false);
+}

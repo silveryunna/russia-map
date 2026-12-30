@@ -116,6 +116,7 @@ export function mountMapMobileShell(opts) {
       onClose: () => {
         lensOpen = false;
         if (stackEl) stackEl.classList.remove('lens-open');
+        if (lensWrap && lensWrap.parentNode) lensWrap.parentNode.removeChild(lensWrap);
         syncLensBtn();
       },
     });
