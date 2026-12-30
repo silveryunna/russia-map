@@ -14,7 +14,7 @@ function esc(s) {
 export function createLensSheets(deps) {
   const {
     doc, win, getStack, groupList, getLensState, commitLens, getVisibleCount,
-    getRoutes, onSelectRoute, onPlayRoute, onOpenGpx, onOpenCalendar, onOpenLens, onSetCollapsed, onOpenTheme,
+    getRoutes, onSelectRoute, onPlayRoute, onOpenGpx, onOpenCalendar, onOpenLens, onSetCollapsed, onOpenTheme, onOpenOffline,
   } = deps;
 
   // ===== 更多筛选（模态底部 Sheet） =====
@@ -137,7 +137,7 @@ export function createLensSheets(deps) {
       'routes': () => { stack.close('mc-tools', 'pick'); openRoutesSheet(); },
       'gpx': () => { stack.close('mc-tools', 'pick'); openGpxActions(); },
       'calendar': () => { stack.close('mc-tools', 'pick'); onOpenCalendar(); },
-      'offline': () => { stack.close('mc-tools', 'pick'); win.location.href = './today.html#offline-pack'; },
+      'offline': () => { stack.close('mc-tools', 'pick'); if (onOpenOffline) onOpenOffline(); else win.location.href = './today.html#offline-pack'; },
       'theme': () => { stack.close('mc-tools', 'pick'); if (onOpenTheme) onOpenTheme(); },
       'data-settings': () => { stack.close('mc-tools', 'pick'); win.location.href = './account.html?view=settings'; },
     });

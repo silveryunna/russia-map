@@ -23,6 +23,7 @@ import { initDataSafety } from '../../shared/data-safety.js';
 import { loadRegions, visiblePoints as filterVisiblePoints } from '../../shared/regions.js';
 import { getPlaceDirectory } from '../../shared/place-directory.js';
 import { mountMapBottomTools } from './map-bottom-tools.js';
+import { openOfflineMapManager } from '../../client/offline/native-offline-service.js';
 
 export function createMapBoot(ctx) {
   async function main() {
@@ -222,6 +223,7 @@ export function createMapBoot(ctx) {
         ctx.miniCards?.setModalOpen(true);
         openThemeDialog({ onClose: () => ctx.miniCards?.setModalOpen(false) });
       },
+      onOpenOffline: () => { void openOfflineMapManager({ map: ctx.map, points: ctx.points, onToast: ctx.mapToast }); },
       openGpx: () => { if (ctx.gpxToolbox) void ctx.gpxToolbox.open(); },
       openCalendar: () => { if (ctx.trackCalendar) void ctx.trackCalendar.open(); },
       onToast: (s) => ctx.mapToast(s),
@@ -250,6 +252,7 @@ export function createMapBoot(ctx) {
     });
     ctx.mapBottomTools = mountMapBottomTools({
       map: ctx.map, mapWrap: document.querySelector('.map-wrap'), overlayStack: ctx.mapOverlayStack, layersApi: ctx.layersApi,
+      onOpenOffline: () => { void openOfflineMapManager({ map: ctx.map, points: ctx.points, onToast: ctx.mapToast }); },
     });
     window.__mapTrackTools__ = {
       openGpx: () => ctx.gpxToolbox && ctx.gpxToolbox.open(),

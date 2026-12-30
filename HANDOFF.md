@@ -14,6 +14,27 @@
 - **上线与回滚**：`npm run publish`（自动 `build:data` + `check-data` + `npm test` + vite build/assemble + ESM/产物门 + **生产产物全 9 页浏览器行为门** → commit → push VPS `post-receive` → 服务器装配 `public/` + 后端 `npm ci` → 原子切 `/srv/niuma/current` 软链 + 重启 `niuma-api` → **自检 version.json sha 与 `/api/v1/health`（已不查 PHP）**，失败自动回滚）。
 - **安卓 APK**：当前分发 `v1.0.4`（build 5）在服务器 `/srv/niuma/app/`（含持久 `release.json` 与 `niuma-travel.apk`），下载页 `https://julyyunna.art/app/`。构建需 **JDK 21**（`D:\DevTools\jdk-21`）+ SDK `D:\DevTools\Android\Sdk`，命令 `npm run build:android`；APK 输出在 `build-android/`，上传 `scp build-android/niuma-travel.apk build-android/release.json russia-vps:/srv/niuma/app/` 即可（钩子每次会自动合并进 `public/app/`，不随发版丢失）。签名密钥备份三处：`D:\DevTools\android-keystore\`、`D:\KIMI\MAP\密钥归档-待转移NAS\android-keystore\`、VPS `/root/niuma-android-keystore-backup/`（密码不打印、不入 git；归档目录待转 NAS `dev/key-archive/`）。
 
+## 0.9 最新交接 · 2026-12-30（里程碑二：本地包 APK 架构、原生离线瓦片库、原生选图后台上传、手动界面更新包）
+
+- **里程碑二全部代码已落地（本文件首次交接时若 APK 尚未构建上传，按「构建与发布」小节命令执行；已完成则以线上实测记录为准）**。技术契约已同步进 `AGENTS.md`「安卓本地包架构」「原生拦截与本地包网络规则」「APK 构建、测试与签名」「APK 分发与手动界面更新包」四个专条，接手前务必先读那四条。
+
+- **架构骨架速览**：
+  - `capacitor.config.json`：`webDir: "site-out"`，`allowNavigation: []`，无 `server.url`。已物理删除 `NiumaBridgeInjector.java` 与整个 `android-shell/`（远程直载壳退役）。本地 HTML 桥脚本由官方 `WebViewLocalServer` 自动注入。
+  - `MainActivity` 注册 `NativeShellPlugin` + `TrackRecorderPlugin`（`super` 前），启动安全网 `UiBundleManager.guardStartup` 在 `super` 前跑，`super` 后 `setWebViewClient(new NiumaWebViewClient(bridge))` + `bridge.reload()`。返回键完全走 `AppPlugin` → OverlayStack LIFO（`sw-register` 对全 9 页兜底 `installAppBackHandlers` 并在原生壳注销旧 SW、清 `tn-*` 缓存）。
+  - 原生 Java 文件全在 `android/app/src/main/java/art/julyyunna/niuma/`：`AppRuntime`（token/userKey 用户隔离键/serverOrigin/HTTP 工具）、`PhotoCacheManager`（按 userKey 分目录缓存照片 GET）、`OfflineTileManager`（SQLite `tiles`/`packs`/`pack_tiles` 三表，XYZ 坐标系，多包共享瓦片引用保护、单线程礼貌限速队列、断点续传、浏览自动缓存 LRU 与容量/磁盘闸）、`TileGridMath`（与前端 `src/domain/offline/tile-grid.js` 同公式）、`NativeUploadManager`（`inJustDecodeBounds`+`inSampleSize` 防 OOM 解 HEIC/JPEG，原生压 2560/480，可选原图，`android.media.ExifInterface.getLatLong(float[])` 读经纬度，单线程 ScheduledExecutor 队列带每任务 `nextRetryAt` 退避、401 停机不空转、201/200 且响应无 error 判成功、持久化重启恢复）、`MultipartBuilder`、`ZipBundleVerifier`（防 Zip Slip、总字节上限、逐文件 sha256/大小/清单外夹带校验）、`UiBundleManager`（`hostFiles`/`setServerBasePath` 切外部目录 + `CAP_SERVER_PATH` 持久化，`pending_confirm` 冷启动回滚 + `isNewBinary` 新 APK 自动弃用外部包双保险）。薄桥入口全在 `NativeShellPlugin`（含 `openExternalUrl` 地图 App 直拉与 `getWindowInsets` 返回 `topCssPx`/`bottomCssPx`）。
+  - 前端新增：`src/shared/native-env.js`（三形态判定、`normalizeServerUrl`/`evaluateHandshake` 原壳纯逻辑已迁入此处）、`src/shared/local-bundle-boot.js`（sessionStorage 一次性开屏进地图）、`src/client/offline/native-offline-service.js`（桥能力探测封装，`hasNativeOfflineKit`/`hasNativeUploadKit`/`hasNativeUiBundleKit` 保证旧远程壳 v1.0.4 安全回退）、`offline-pack-sheet.js`（离线瓦片表盘，含智能级别推荐 `suggestOfflineZoomRange` 默认约 6000 张预算开箱不超上限，取当前视野用 `projector.fromMap` 把 GCJ 边界换回 WGS）、`ui-bundle-sheet.js`（手动更新面板），原生选图上传接入相册「导入」页与详情卡「传照片」，「从备份 JSON 恢复」在 `settings-sheet.js`「数据」Tab。
+
+- **测试与验证链（无真机环境下的多层兜底，务必如实对外说明未在实体安卓机测试）**：
+  1. JVM 纯逻辑单测：`cd android && gradlew.bat :app:testReleaseUnitTest`（JDK 21 环境变量）——已验证全部 Android Java 编译通过，`NativePureLogicTest` 3 项（瓦片 XYZ/TMS、Zip Slip 攻击与 sha 篡改/夹带拦截、multipart 二进制）全部通过（报告在 `android/app/build/test-results/testReleaseUnitTest/`）。
+  2. Node 质量门新增并登记 manifest：`tools/test-tile-grid.mjs`（含智能级别推荐边界断言）与 `tools/test-ui-bundle.mjs`（纯 Node 解析 ZIP EOCD/中央目录/Local Header + `inflateRawSync` + CRC32 往返校验、密钥排除与 sha 清单验证）；`test-native-bridge.mjs` 改为从 `src/shared/native-env.js` 测握手并新增三形态 origin/apiBase/token 同步测试。
+  3. 浏览器行为门新增 **C22a/C22b**（注入模拟 `window.Capacitor` 桥记录参数，真实点击测离线表盘入口/估算/创建/暂停/Esc，以及界面更新包检查/安装 sha 透传/回退/Esc）——连同 C0–C21 全绿。
+
+- **构建、发布与上线顺序（严格按顺序执行）**：
+  1. 先 commit 源码改动（干净工作区），跑 `npm run publish` 上线网页与后端（同时让新版 `post-receive` 含 `ui-bundles` 持久合并段生效；或者先 commit 后手动同步一次 `tools/deploy/post-receive` 到 VPS `/srv/niuma/git/russia-map.git/hooks/post-receive` 并 `bash -n`）。
+  2. 构建签名 APK v2.0.0：把 `android/version.properties` 设为 `versionCode=6` / `versionName=2.0.0`（若用 bump 则确认版本递增），执行 `npm run build:android -- --no-bump`（生成 `build-android/niuma-travel.apk`、`release.json` 与 `build-android/ui-bundles/` 同版界面更新包）。**先解包/检查 APK 内 `assets/public/index.html` 与 `map.html`、无 `shell-logic.js` 远程壳残留、assets 为新 hash 文件**（可用 Python `zipfile` 验证）。
+  3. 上传服务器分发：`node tools/upload-apk.mjs`（自动先备份旧 APK v1.0.4 到 `/srv/niuma/app-backups/`、原子替换并公网下载核验完整 sha256）和 `node tools/upload-ui-bundle.mjs`（上传同版界面基线包并公网核验 zip sha256 一致，使新装 App 点「检查更新」看到与内置一致的基线包）。
+  4. 公网核验：`https://julyyunna.art/app/` 下载页显示 v2.0.0 且按钮可用，`https://julyyunna.art/app/release.json` sha 匹配，`https://julyyunna.art/ui-bundles/index.json` 可访问，`https://julyyunna.art` 网页版地图/相册/详情卡行为门全绿且**旧远程壳页面仍正常加载**（未升级的旧 v1.0.4 用户不受影响）。
+
 ## 1.0 最新交接 · 2026-12-30（里程碑一：照片库 V2 + 唯一详情卡 + 地图外壳收口 + 去在线 NAS）
 
 > **最高优先级提醒**：下文 §1.1 / §1.1a 及更早条目是历史交接记录，其中涉及的 `014 media`/`place-covers`、Immich 导入、`HMAC 签名 URL`、`place-link` 旧接口、`onOpenLegacyPopup`「完整档案」旧弹窗、`popupHtml` 换肤、`China 用 WGS 天地图不做 GCJ` 等**已全部被本轮里程碑一替代并物理删除，切勿按旧条目写代码**。现行契约以 `AGENTS.md` 顶部各专条与代码测试为准。

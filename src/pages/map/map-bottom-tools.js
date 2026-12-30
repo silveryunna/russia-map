@@ -40,6 +40,7 @@ export function mountMapBottomTools(opts = {}) {
       </div>
       <div class="mbt-row">
         <button type="button" class="mbt-text-btn" data-mbt-reload>刷新页面</button>
+        <button type="button" class="mbt-text-btn" data-mbt-offline>离线地图</button>
         <button type="button" class="mbt-text-btn" data-mbt-attr-btn aria-expanded="false">版权信息</button>
       </div>
       <div class="mbt-attr" data-mbt-attr hidden></div>
@@ -105,6 +106,11 @@ export function mountMapBottomTools(opts = {}) {
     }
   });
   wrap.querySelector('[data-mbt-reload]').addEventListener('click', () => { win.location.reload(); });
+  wrap.querySelector('[data-mbt-offline]').addEventListener('click', () => {
+    closePop('open-offline');
+    if (typeof opts.onOpenOffline === 'function') opts.onOpenOffline();
+    else win.location.href = './today.html#offline-pack';
+  });
   attrBtn.addEventListener('click', () => {
     const show = attrBox.hidden;
     attrBox.hidden = !show;

@@ -157,14 +157,15 @@ npm run publish
   2. 在该目录或项目 `android/` 建 `keystore.properties`（不入库）写 `storeFile=<正斜杠绝对路径>`、`storePassword`、`keyAlias=niuma`、`keyPassword`（值见 `keystore-credentials.txt`）；
   3. `npm ci && npm run build:android`，用 `apksigner verify --print-certs` 对比下载页公布的证书 SHA-256 与旧包一致，确认可用同证书覆盖安装。
 
-### 安卓壳远程加载的维护注意
-- `capacitor.config.json` 保持**不配 `server.url`**（原因见 `AGENTS.md`：避免 `WebViewLocalServer` 代理 HTML 压缩流）。
-- 改 `android-shell/` 后必须重跑 `npm run build:android` 并重发 APK（壳页在 APK assets 里）；只改 `src/` 网页代码只需 `npm run publish`（远程页即时生效，用户不用重装 APK）。
-- 若以后后端改了 `/api/v1/health` 的 `nativeApi`/`minNativeApi` 区间，记得同步 `android-shell/shell-logic.js` 的 `CLIENT_NATIVE_API` 并重发 APK。
+### 安卓本地包与界面更新包的维护注意（里程碑二起，远程加载壳与 android-shell/ 已退役）
+- `capacitor.config.json` 保持**不配 `server.url`**，`webDir` 固定为 `site-out`（先 `npm run build` 再 `node tools/assemble.mjs` 生成 `site-out`，`npm run build:android` 会自动完成这一步）。`allowNavigation: []`，网页跳 `https://julyyunna.art` 的外链一律由系统浏览器打开。
+- 改了原生 Java（`android/app/src/main/java/...`）或需要用户获得新原生能力：必须跑 `npm run build:android`（传 `-- --no-bump` 不递增版本；传 `-- --upload` 自动备份旧 APK 并上传新 APK 与同版界面更新包到 VPS），用户在下载页覆盖安装。签名证书保持一致时覆盖安装不清除本机数据；但**跨 origin（v1.0.x 公网源 → v2.0 localhost 源）换包时 IndexedDB 不自动跟随**，用户需先导出备份 JSON 再在新版恢复。
+- 只改了 Web 界面/交互代码（`src/`）且没改原生接口：跑 `npm run publish` 更新网页版，再跑 `npm run publish:ui-bundle` 把界面更新包推到服务器（或只在已 commit 后跑后者只推界面不动网页）。本地包用户在「设置 → 数据 → 界面资源更新包」手动检查安装即可，无需重装 APK；更新包出错或没来得及启动确认会自动回退内置界面。
+- 原生能力清单在 `NativeShellPlugin.java` 与 `src/client/offline/native-offline-service.js`（前端用方法存在性探测降级，旧远程壳 v1.0.4 不会误调新方法）；原生接口版本握手常量为 `src/shared/native-env.js` 的 `CLIENT_NATIVE_API` 与 `UiBundleManager.RUNTIME_NATIVE_API`（手动界面包包内 `minNativeApi` 不高于本机原生接口才允许安装）。
 
 
 ## SharePack 只读分享短链与同步运维（P1 完成后）
-- **唯一同步协议**：`/api/v1/sync/v2/push|pull|entity`（写 `sync_ops`）；旧 `/api/v1/sync/push|pull` 已 404 退役。偏好、个人分类、轨迹元数据的旧 PUT 兼容路由仍开放给旧缓存页面过渡期调用，但服务端内部统一走 `syncCore.applySingle` 写同一 `sync_ops`（不产生第二套流水）。
+- **唯一同步协议**：`/api/v1/sync/v2/push|pull|entity`（写 `sync_ops`）；旧 `/api/v1/sync/push|pull` 已 404 退役。偏好、个人分类、轨迹元数据均只走 SyncCore `/api/v1/sync/v2/push|pull|entity`（旧 PUT/REST 兼容路由已删除返回 404）。
 - **SharePack**：存 `share_packs` 表（含 `trip`/`track`/`note` 三类），公开读取 `GET /api/v1/public/share-packs/:token`（`Cache-Control: no-store`）。撤销立即物理删行；过期快照返回 404。
 - **nginx `/s/` 配置**：vhost `/www/server/panel/vhost/nginx/julyyunna.art.conf` 必须含 `location ^~ /s/ { try_files $uri /s.html; }`（改配置先 `cp -a` 备份到 `/root/niuma-ops-backup-nginx-<时间戳>.conf`，再 `nginx -t && nginx -s reload`）。`s.html` 内带 `<base href="/">`，资源按站点根加载。天地图 Key 所在的 `location ^~ /tdt/` 与 ACME 续期段 `/.well-known/acme-challenge/` 严禁改动。
 - **旧 PHP 状态**：`/www/wwwroot/julyyunna.art/api/` 已移出 webroot 至 `/root/niuma-php-retired-backup/`（归档留底，不再被 PHP-FPM 执行）；`location ^~ /api/` 对非 `/api/v1/` 请求直接 `return 404` JSON。切勿把 PHP 文件放回 webroot 或恢复 PHP-FPM location。

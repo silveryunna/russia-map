@@ -22,7 +22,7 @@ html:not(.mc-mobile-on) .mbt-wrap { right: var(--sp-3); bottom: calc(var(--sp-3)
 }
 .mbt-dot[hidden] { display: none; }
 .mbt-pop {
-  position: absolute; right: 0; bottom: calc(100% + var(--sp-1)); width: 208px;
+  position: absolute; right: 0; bottom: calc(100% + var(--sp-1)); width: 236px;
   background: var(--surface); color: var(--text-1);
   border: 1px solid var(--border-strong); border-radius: var(--r-sm); box-shadow: var(--e2);
   padding: var(--sp-2);

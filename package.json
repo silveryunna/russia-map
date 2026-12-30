@@ -12,7 +12,9 @@
     "test:behavior": "node tools/behavior-contract-test.mjs",
     "publish": "node tools/publish.mjs",
     "report": "node tools/run-tests.mjs --kind report",
-    "build:android": "node tools/build-android.mjs"
+    "build:android": "node tools/build-android.mjs",
+    "build:ui-bundle": "node tools/build-ui-bundle.mjs",
+    "publish:ui-bundle": "node tools/publish-ui-bundle.mjs"
   },
   "author": "",
   "type": "module",

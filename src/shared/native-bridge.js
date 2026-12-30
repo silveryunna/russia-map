@@ -22,6 +22,24 @@ export function callNative(pluginName, methodName, options = {}, win = globalThi
   return Promise.reject(new Error(`原生插件未就绪：${pluginName}`));
 }
 
+/** 把网页 localStorage 中的登录 token/userId 同步给原生插件内存（供原生照片 <img> 缓存拉流与原生后台上传队列携带 Bearer） */
+export function syncNativeAuthToken(win = globalThis.window) {
+  try {
+    if (!isNativeApp(win)) return false;
+    const cap = win.Capacitor;
+    const ns = cap.Plugins && cap.Plugins.NativeShell;
+    if (!ns || typeof ns.setAuthSession !== 'function') return false; // 旧壳无此方法安静跳过
+    let token = '', userId = '';
+    try {
+      token = (win.localStorage && win.localStorage.getItem('niuma-token-v1')) || '';
+      const rawUser = win.localStorage && win.localStorage.getItem('niuma-user-v1');
+      if (rawUser) { const u = JSON.parse(rawUser); userId = u && u.id ? String(u.id) : ''; }
+    } catch { /* ignore */ }
+    Promise.resolve(ns.setAuthSession({ token, userId })).catch(() => {});
+    return true;
+  } catch { return false; }
+}
+
 /** 纯函数：整数分钟 → HH:MM（非负有限数，可超 1440 取模） */
 export function minutesToHHMM(min) {
   const m = ((Math.round(Number(min)) % 1440) + 1440) % 1440;

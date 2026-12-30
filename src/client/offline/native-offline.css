@@ -1,0 +1,55 @@
+/* 原生离线瓦片表盘 / 手动界面更新包 / 原生上传队列共享样式（全令牌色、字号 ≥12px、间距走 --sp-*） */
+.noff-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 88dvh;
+  background: var(--surface); color: var(--text-1);
+  border-radius: var(--r-md) var(--r-md) 0 0; border-top: 1px solid var(--border-strong);
+  display: flex; flex-direction: column; pointer-events: auto;
+  padding-bottom: var(--native-safe-bottom);
+  box-shadow: var(--e2);
+}
+@media (min-width: 48rem) {
+  .noff-sheet { left: 50%; right: auto; transform: translateX(-50%); width: min(680px, calc(100vw - var(--sp-8))); bottom: var(--sp-6); border: 1px solid var(--border-strong); }
+}
+.noff-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border-subtle); flex: none;
+}
+.noff-title { font-size: 16px; font-weight: 800; }
+.noff-close {
+  width: 32px; height: 32px; border: 1px solid var(--border-subtle); background: var(--surface-sunken);
+  color: var(--text-1); border-radius: var(--r-pill); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+}
+.noff-close svg { width: 16px; height: 16px; }
+.noff-body { overflow-y: auto; padding: var(--sp-3) var(--sp-4); flex: 1; min-height: 0; overscroll-behavior: contain; }
+.noff-card { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--r-sm); padding: var(--sp-3); margin-bottom: var(--sp-3); }
+.noff-card-title { font-size: 14px; font-weight: 700; margin-bottom: var(--sp-2); }
+.noff-stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.noff-stat { background: var(--surface-sunken); border-radius: var(--r-xs); padding: var(--sp-2); }
+.noff-stat b { display: block; font-size: 15px; color: var(--text-1); }
+.noff-stat span { font-size: 12px; color: var(--text-3); }
+.noff-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
+.noff-row-between { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-top: var(--sp-2); flex-wrap: wrap; }
+.noff-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); margin-top: var(--sp-2); }
+.noff-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-1); margin-top: var(--sp-2); }
+.noff-label { display: flex; flex-direction: column; gap: var(--sp-1); font-size: 12px; color: var(--text-2); }
+.noff-input, .noff-select {
+  width: 100%; box-sizing: border-box; min-height: 36px; padding: 0 var(--sp-2);
+  background: var(--surface); color: var(--text-1); border: 1px solid var(--border-strong); border-radius: var(--r-xs); font-size: 14px;
+}
+.noff-btn {
+  min-height: 36px; padding: var(--sp-1) var(--sp-3); border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--text-1); border-radius: var(--r-sm); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.noff-btn.is-primary { background: var(--ef-signal); color: var(--ef-signal-ink); border-color: var(--ef-signal-ink); font-weight: 700; }
+.noff-btn.is-danger { color: var(--danger); }
+.noff-btn:disabled { opacity: .45; cursor: default; }
+.noff-tip { font-size: 12px; color: var(--text-3); line-height: 1.5; margin-top: var(--sp-2); }
+.noff-est { font-size: 13px; font-weight: 700; margin-top: var(--sp-2); color: var(--text-1); }
+.noff-est.is-bad { color: var(--danger); }
+.noff-track { height: 8px; border-radius: var(--r-pill); background: var(--surface-sunken); overflow: hidden; margin-top: var(--sp-2); border: 1px solid var(--border-subtle); }
+.noff-fill { height: 100%; background: var(--ef-signal); transition: width var(--dur-2) var(--ease-1); }
+.noff-badge { font-size: 12px; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--surface-sunken); border: 1px solid var(--border-subtle); color: var(--text-2); }
+.noff-badge.is-on { background: var(--brand-soft); color: var(--text-1); }
+.noff-sub { font-size: 12px; color: var(--text-3); }
+.noff-pack-item { border-top: 1px solid var(--border-subtle); padding-top: var(--sp-2); margin-top: var(--sp-2); }
+.noff-pack-item:first-child { border-top: 0; padding-top: 0; margin-top: 0; }

@@ -16,7 +16,11 @@ import { openPlacePicker } from '../client/ui/place-picker-sheet.js';
 import { openOptionSheet } from '../client/ui/option-sheet.js';
 import { libraryHtml, photoGridHtml } from './album/library-view.js';
 import { albumsHomeHtml, albumDetailHtml } from './album/albums-view.js';
-import { importHtml, uploadStatusHtml } from './album/import-view.js';
+import { importHtml, uploadStatusHtml, nativeUploadStatusHtml } from './album/import-view.js';
+import {
+  hasNativeUploadKit, pickNativePhotosUpload, getNativeUploadStatus,
+  retryNativeUpload, retryAllNativeUploads, cancelNativeUpload, onNativeUploadChanged,
+} from '../client/offline/native-offline-service.js';
 import { createPhotoMapController } from './album/map-photos-view.js';
 import { bindPlaceTileCoverLoader } from '../shared/ui/place-tile.js';
 
@@ -61,7 +65,9 @@ export function mountAlbumPage(el = null, ctx = {}) {
     uploading: false,
     uploadState: null,
     pendingUploads: [],
+    nativeUploadKit: hasNativeUploadKit(win),
   };
+  let lastNuCount = null;
   let failedJobs = []; // [{ job, name }] 保留已压缩 Blob，一键重试不丢文件
 
   function toast(msg) {
@@ -104,6 +110,49 @@ export function mountAlbumPage(el = null, ctx = {}) {
       panel.innerHTML = st.albumDetail ? albumDetailHtml(st.albumDetail, st) : albumsHomeHtml(st);
     } else {
       panel.innerHTML = importHtml(st, st.albums.filter((a) => a.mine !== false), st.uploadTarget.placeName);
+      if (st.nativeUploadKit) void refreshNativeQueue();
+    }
+  }
+
+  async function refreshNativeQueue() {
+    if (!st.nativeUploadKit || disposed) return;
+    try {
+      const q = await getNativeUploadStatus();
+      if (disposed) return;
+      const box = appEl.querySelector('[data-am-native-upload-box]');
+      if (box) box.innerHTML = nativeUploadStatusHtml(q);
+      if (lastNuCount !== null && Number(q.count || 0) < lastNuCount) {
+        void loadPhotos();
+        void loadAlbums();
+      }
+      lastNuCount = Number(q.count || 0);
+    } catch { /* 轮询失败稍后重试 */ }
+  }
+
+  async function runNativePickUpload() {
+    if (!st.loggedIn) { toast('请先登录后再上传照片'); return; }
+    let albumId = st.uploadTarget.albumId === '__new__' ? '' : (st.uploadTarget.albumId || '');
+    if (st.uploadTarget.albumId === '__new__') {
+      const title = (st.uploadTarget.newAlbumTitle || '').trim() || `相册 ${new Date().toLocaleDateString('zh-CN')}`;
+      try {
+        const created = await api.createAlbum({ title, visibility: st.uploadTarget.visibility });
+        albumId = created.album.id;
+        st.uploadTarget.albumId = albumId;
+      } catch (e) { toast('新建相册失败：' + (e.message || '')); return; }
+    }
+    try {
+      const r = await pickNativePhotosUpload({
+        visibility: st.uploadTarget.visibility,
+        placeId: st.uploadTarget.placeId,
+        albumId,
+        isFavorite: st.uploadTarget.isFavorite,
+        keepOriginal: st.uploadTarget.keepOriginal,
+      });
+      if (r && r.canceled) { toast('已取消选图'); return; }
+      toast('已交给原生后台队列处理并上传（支持 HEIC 原图），可继续浏览其它页面');
+      await refreshNativeQueue();
+    } catch (e) {
+      toast('原生选图失败：' + (e && e.message || ''));
     }
   }
 
@@ -449,6 +498,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
       }
 
       // 上传相关
+      if (act === 'native-pick-upload') { void runNativePickUpload(); return; }
       if (act === 'pick-upload-files') { const inp = doc.querySelector('[data-am-file-input]'); if (inp) inp.click(); return; }
       if (act === 'pick-upload-place') {
         openPlacePicker({
@@ -464,6 +514,14 @@ export function mountAlbumPage(el = null, ctx = {}) {
         return;
       }
     }
+
+    // 原生上传队列操作按钮（非 data-act 属性，独立处理）
+    const nuRetryAll = t.closest('[data-nu-retry-all]');
+    if (nuRetryAll) { retryAllNativeUploads().then(() => refreshNativeQueue()).catch((e) => toast(e.message || '操作失败')); return; }
+    const nuRetry = t.closest('[data-nu-retry]');
+    if (nuRetry) { retryNativeUpload(nuRetry.getAttribute('data-nu-retry')).then(() => refreshNativeQueue()).catch((e) => toast(e.message || '重试失败')); return; }
+    const nuCancel = t.closest('[data-nu-cancel]');
+    if (nuCancel) { cancelNativeUpload(nuCancel.getAttribute('data-nu-cancel')).then(() => refreshNativeQueue()).catch((e) => toast(e.message || '取消失败')); return; }
 
     // 点击照片卡（多选切换或打开大图）
     const phCard = t.closest('[data-photo-card]');
@@ -547,6 +605,11 @@ export function mountAlbumPage(el = null, ctx = {}) {
     appEl.removeEventListener('click', onClick);
     appEl.removeEventListener('change', onChange);
   });
+  if (st.nativeUploadKit) {
+    const nuIv = setInterval(() => { if (!disposed) void refreshNativeQueue(); }, 2500);
+    disposers.push(() => clearInterval(nuIv));
+    disposers.push(onNativeUploadChanged(() => { if (!disposed) void refreshNativeQueue(); }));
+  }
   void bindPlaceTileCoverLoader(appEl, disposers);
 
   const ready = (async () => {

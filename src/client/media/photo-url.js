@@ -1,14 +1,15 @@
 // 全站统一照片展示 URL 工厂（唯一出口，禁止组件里手拼 /api/v1/media 或带签名参数的 URL）
-// - 网页版（含旧远程加载壳 App）：固定同源相对路径 /api/v1/photos/<id>/image?size=...（HttpOnly Cookie 鉴权 + 服务端实时权限 + 浏览器缓存）；
-// - 新本地包 App（里程碑二启用 isNativeLocalBundle()）：原生虚拟媒体域 https://media.niuma.local/<id>/<size>，
-//   由原生 PhotoCache 拦截带 Bearer 拉流并落盘缓存（离线可看、跨源不裂图、不受 SameSite Cookie 限制）。
-import { isNativeAppShell } from '../../shared/native-safe-area.js';
+// - 网页版与旧远程壳 App：同源相对路径 /api/v1/photos/<id>/image?size=...（Cookie 同源或 Bearer 由前端 fetch 注入，服务端实时权限）；
+// - 新本地包 App（页面跑在 https://localhost 本地源）：同样输出相对路径 /api/v1/photos/<id>/image?size=...，
+//   由原生 NiumaWebViewClient 拦截本地源 GET 照片请求走用户隔离的照片磁盘缓存 + Bearer 拉流（离线可看、<img> 自动鉴权）；
+//   旧远程壳因页面在公网源，不会误判为本地包，继续走普通同源加载（彻底杜绝旧壳不认识 media.niuma.local 而裂图）。
+import { isLocalBundleOrigin } from '../../shared/native-env.js';
 
 export const PHOTO_SERVER_ORIGIN = 'https://julyyunna.art';
 export const PHOTO_VIRTUAL_ORIGIN = 'https://media.niuma.local';
 
 export function isLocalBundleEnv() {
-  return isNativeAppShell();
+  return isLocalBundleOrigin();
 }
 
 export function photoImageUrl(photoOrId, size = 'thumb', { localBundle = isLocalBundleEnv() } = {}) {
@@ -16,7 +17,6 @@ export function photoImageUrl(photoOrId, size = 'thumb', { localBundle = isLocal
   if (!id) return '';
   const s = size === 'orig' ? 'orig' : (size === 'thumb' ? 'thumb' : 'view');
   const eid = encodeURIComponent(String(id));
-  if (localBundle) return `${PHOTO_VIRTUAL_ORIGIN}/${eid}/${s}`;
   return `/api/v1/photos/${eid}/image?size=${s}`;
 }
 

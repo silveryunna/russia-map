@@ -6,6 +6,7 @@ import { createPhotosApi } from '../../api/modules/photos.js';
 import { photoImageUrl } from '../../media/photo-url.js';
 import { openPhotoViewer } from '../photo-viewer.js';
 import { handlePhotoViewerAction, FULL_VIEWER_ACTIONS } from '../../media/photo-actions.js';
+import { hasNativeUploadKit, pickNativePhotosUpload, getNativeUploadStatus } from '../../offline/native-offline-service.js';
 
 const OVERALL_SCORES = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 const DIM_SCORES = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
@@ -390,9 +391,46 @@ export function mediaSection(sctx) {
     } catch { /* ignore */ }
   }
 
-  const onUpClick = (e) => {
+  let nativeWatchTimer = null;
+  const stopNativeWatch = () => { if (nativeWatchTimer) { clearInterval(nativeWatchTimer); nativeWatchTimer = null; } };
+  const startNativeWatch = () => {
+    stopNativeWatch();
+    const startedAt = Date.now();
+    nativeWatchTimer = setInterval(async () => {
+      if (disposed || Date.now() - startedAt > 180000) {
+        stopNativeWatch();
+        if (!disposed) { upBtn.textContent = '传照片'; upBtn.disabled = false; void reloadPhotos(); }
+        return;
+      }
+      try {
+        const st = await getNativeUploadStatus();
+        const remain = (st.items || []).filter((x) => x.placeId === curPid).length;
+        upBtn.textContent = remain ? `后台上传中(${remain})` : '已入队';
+        if (!remain) { stopNativeWatch(); await reloadPhotos(); upBtn.textContent = '传照片'; upBtn.disabled = false; }
+      } catch { /* 轮询异常稍后继续 */ }
+    }, 2500);
+  };
+  const onUpClick = async (e) => {
     e.stopPropagation();
-    if (!uploading) fileInput.click();
+    if (uploading) return;
+    const toastFn = (m) => { const act = sctx.getActions(); if (act.showToast) act.showToast(m); };
+    if (hasNativeUploadKit()) {
+      try {
+        upBtn.disabled = true;
+        const r = await pickNativePhotosUpload({ placeId: curPid, visibility: 'private', keepOriginal: true });
+        if (r && r.canceled) { upBtn.textContent = '传照片'; upBtn.disabled = false; return; }
+        toastFn('已交给原生后台队列上传（支持 HEIC 原图，可继续浏览其它页面）');
+        upBtn.textContent = '后台处理中…';
+        startNativeWatch();
+      } catch (err) {
+        toastFn('原生选图失败：' + ((err && err.message) || ''));
+        upBtn.textContent = '传照片';
+      } finally {
+        if (!nativeWatchTimer) upBtn.disabled = false;
+      }
+      return;
+    }
+    fileInput.click();
   };
   const onFileChange = async (e) => {
     const f = fileInput.files && fileInput.files[0];
@@ -430,7 +468,7 @@ export function mediaSection(sctx) {
         void loadPhotos(curPid);
       }
     },
-    dispose() { disposed = true; upBtn.removeEventListener('click', onUpClick); fileInput.removeEventListener('change', onFileChange); wrap.remove(); },
+    dispose() { disposed = true; stopNativeWatch(); upBtn.removeEventListener('click', onUpClick); fileInput.removeEventListener('change', onFileChange); wrap.remove(); },
   };
 }
 

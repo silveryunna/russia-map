@@ -1,0 +1,151 @@
+package art.julyyunna.niuma;
+
+import static org.junit.Assert.*;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import org.junit.Rule;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+public class NativePureLogicTest {
+
+    @Rule
+    public TemporaryFolder temp = new TemporaryFolder();
+
+    @Test
+    public void tileGridXyzAndTmsConsistent() {
+        assertEquals(2, TileGridMath.lon2x(0, 2));
+        assertEquals(2, TileGridMath.lat2y(0, 2));
+        assertTrue(TileGridMath.lat2y(60, 10) < TileGridMath.lat2y(50, 10)); // 北在上
+        for (int z = 1; z <= 18; z += 4) {
+            for (int y = 0; y < (1 << z); y += Math.max(1, (1 << z) / 7)) {
+                assertEquals(y, TileGridMath.xyzToTmsY(TileGridMath.xyzToTmsY(y, z), z));
+            }
+        }
+        String tencentUrl = TileGridMath.buildUpstreamUrl("https://example.test", "tencent", 2, 1, 2, 0);
+        assertTrue(tencentUrl.contains("x=1") && tencentUrl.contains("y=1") && tencentUrl.contains("z=2"));
+        String tdtUrl = TileGridMath.buildUpstreamUrl("https://julyyunna.art", "tdt:cva_w", 5, 26, 12, 0);
+        assertEquals("https://julyyunna.art/tdt/DataServer?T=cva_w&x=26&y=12&l=5", tdtUrl);
+
+        assertEquals(2, TileGridMath.layerKeysForProvider("tianditu").size());
+        TileGridMath.Estimate a = TileGridMath.estimate("amap", 36, 55, 38, 56, 10, 11);
+        TileGridMath.Estimate t = TileGridMath.estimate("tianditu", 36, 55, 38, 56, 10, 11);
+        assertNull(a.error);
+        assertEquals(a.cells * 2, t.totalTiles);
+        TileGridMath.Estimate huge = TileGridMath.estimate("amap", -180, -85, 180, 85, 1, 18);
+        assertNotNull(huge.error);
+    }
+
+    private static byte[] makeZip(Map<String, byte[]> files) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(bos)) {
+            for (Map.Entry<String, byte[]> e : files.entrySet()) {
+                zos.putNextEntry(new ZipEntry(e.getKey()));
+                zos.write(e.getValue());
+                zos.closeEntry();
+            }
+        }
+        return bos.toByteArray();
+    }
+
+    @Test
+    public void zipSlipRejectedAndHashVerificationCatchesTamper() throws Exception {
+        byte[] htmlBytes = "<!doctype html><html><body>ok</body></html>".getBytes(StandardCharsets.UTF_8);
+        byte[] mapBytes = "<!doctype html><html><body>map</body></html>".getBytes(StandardCharsets.UTF_8);
+        byte[] jsBytes = "console.log('m2')".getBytes(StandardCharsets.UTF_8);
+
+        Map<String, byte[]> goodFiles = new HashMap<>();
+        goodFiles.put("index.html", htmlBytes);
+        goodFiles.put("map.html", mapBytes);
+        goodFiles.put("assets/a.js", jsBytes);
+        goodFiles.put(ZipBundleVerifier.MANIFEST_NAME, "{}".getBytes(StandardCharsets.UTF_8));
+        byte[] zipBytes = makeZip(goodFiles);
+
+        File outDir = new File(temp.getRoot(), "bundle-ok");
+        ZipBundleVerifier.unzipSafely(new ByteArrayInputStream(zipBytes), outDir);
+
+        Map<String, String> sha = new HashMap<>();
+        Map<String, Long> sizes = new HashMap<>();
+        sha.put("index.html", ZipBundleVerifier.sha256Bytes(htmlBytes)); sizes.put("index.html", (long) htmlBytes.length);
+        sha.put("map.html", ZipBundleVerifier.sha256Bytes(mapBytes)); sizes.put("map.html", (long) mapBytes.length);
+        sha.put("assets/a.js", ZipBundleVerifier.sha256Bytes(jsBytes)); sizes.put("assets/a.js", (long) jsBytes.length);
+
+        ZipBundleVerifier.verifyDirectory(outDir, sha, sizes, Arrays.asList("index.html", "map.html"));
+
+        // 篡改一个文件内容必须被 sha256 校验拦截
+        Files.write(new File(outDir, "assets/a.js").toPath(), "tampered".getBytes(StandardCharsets.UTF_8));
+        try {
+            ZipBundleVerifier.verifyDirectory(outDir, sha, sizes, Arrays.asList("index.html", "map.html"));
+            fail("篡改文件必须校验失败");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("SHA-256") || expected.getMessage().contains("大小"));
+        }
+
+        // 清单外夹带文件也必须拦截
+        Files.write(new File(outDir, "assets/evil.js").toPath(), "alert(1)".getBytes(StandardCharsets.UTF_8));
+        try {
+            ZipBundleVerifier.verifyDirectory(outDir, sha, sizes, Arrays.asList("index.html", "map.html"));
+            fail("清单外文件必须拦截");
+        } catch (IOException expected) { }
+
+        // Zip Slip 攻击样本：解压抛错且目录外绝不产生文件
+        Map<String, byte[]> evilFiles = new HashMap<>();
+        evilFiles.put("../escape-pwn.txt", "pwn".getBytes(StandardCharsets.UTF_8));
+        byte[] evilZip = makeZip(evilFiles);
+        File parentForEvil = new File(temp.getRoot(), "evil-parent");
+        parentForEvil.mkdirs();
+        File targetSub = new File(parentForEvil, "extract");
+        try {
+            ZipBundleVerifier.unzipSafely(new ByteArrayInputStream(evilZip), targetSub);
+            fail("Zip Slip 必须被拒绝");
+        } catch (IOException expected) { }
+        assertFalse(new File(parentForEvil, "escape-pwn.txt").exists());
+        assertFalse(new File(temp.getRoot(), "escape-pwn.txt").exists());
+
+        // 绝对路径 entry 也拒绝
+        Map<String, byte[]> absFiles = new HashMap<>();
+        absFiles.put("/abs-pwn.txt", "pwn".getBytes(StandardCharsets.UTF_8));
+        try {
+            ZipBundleVerifier.unzipSafely(new ByteArrayInputStream(makeZip(absFiles)), new File(parentForEvil, "abs-target"));
+            fail("绝对路径必须被拒绝");
+        } catch (IOException expected) { }
+    }
+
+    @Test
+    public void multipartBuildsValidBodyWithBinaryPayload() throws Exception {
+        String boundary = "----TestBoundary123";
+        List<MultipartBuilder.Field> fields = new ArrayList<>();
+        fields.add(new MultipartBuilder.Field("clientId", "uuid-1234"));
+        fields.add(new MultipartBuilder.Field("visibility", "private"));
+        byte[] bin = new byte[]{ 0x00, (byte) 0xff, (byte) 0xd8, 0x01, 0x02, (byte) 0x0d, (byte) 0x0a, (byte) 0x80 };
+        List<MultipartBuilder.FilePart> files = new ArrayList<>();
+        files.add(new MultipartBuilder.FilePart("view", "view.jpg", "image/jpeg", bin));
+        byte[] body = MultipartBuilder.build(boundary, fields, files);
+        assertEquals("multipart/form-data; boundary=" + boundary, MultipartBuilder.contentType(boundary));
+
+        // 二进制内容完整包含在 body 中（查找子序列）
+        boolean found = false;
+        for (int i = 0; i <= body.length - bin.length; i++) {
+            boolean eq = true;
+            for (int j = 0; j < bin.length; j++) if (body[i + j] != bin[j]) { eq = false; break; }
+            if (eq) { found = true; break; }
+        }
+        assertTrue(found);
+        int tailStart = Math.max(0, body.length - (boundary.length() + 8));
+        String tail = new String(body, tailStart, body.length - tailStart, StandardCharsets.US_ASCII);
+        assertTrue(new String(body, StandardCharsets.ISO_8859_1).contains("name=\"clientId\""));
+        assertTrue(tail.contains("--" + boundary + "--"));
+    }
+}

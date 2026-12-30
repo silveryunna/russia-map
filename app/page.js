@@ -32,7 +32,7 @@
   fetch('/api/v1/health', { cache: 'no-store' })
     .then((r) => (r && r.ok ? r.json() : null))
     .then((h) => {
-      if (h && h.version) srvLine.textContent = '线上服务版本：' + String(h.version).slice(0, 7) + '（网页内容实时同步，无需重装 App）';
+      if (h && h.version) srvLine.textContent = '线上服务版本：' + String(h.version).slice(0, 7) + '（服务器与云端同步已就绪）';
     })
     .catch(() => {});
 })();

@@ -2,7 +2,7 @@
 // 从 account.js 拆出；#ac-body 容器只在当前 settingsBox 内查找，保证全页唯一且不串其它弹层。
 import { apiFetch } from '../../shared/http.js';
 import { saveSession } from '../../shared/auth-session.js';
-import { isNativeApp, callNative } from '../../shared/native-bridge.js';
+import { openOfflineMapManager, hasNativeOfflineKit, hasNativeUiBundleKit } from '../../client/offline/native-offline-service.js';
 import { mountThemePanel } from '../../shared/theme/panel.js';
 import { download } from '../../shared/download.js';
 import { renderAdminMembers, renderAdminSystem } from './admin-panels.js';
@@ -206,29 +206,72 @@ export function createAccountSettingsSheet({
     } catch (e) { onToast('导出失败：' + (e.message || '未知错误')); }
   }
 
+  async function importBackupJson(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      if (!data || !Array.isArray(data.trips) || !Array.isArray(data.visits)) {
+        onToast('备份文件格式不正确（缺少 trips / visits 数据）');
+        return;
+      }
+      if (!globalThis.confirm('将把备份中的行程、打卡、轨迹与评分合并恢复到本机（本机已有较新记录不会被覆盖，已登录成员会自动排队上云同步）。是否继续？')) return;
+      const repo = await ensureVisitRepo();
+      const r = await repo.store.importAll(data, { mode: 'merge' });
+      if (!r || r.ok === false) {
+        onToast('恢复失败：' + ((r && r.error) || '备份校验未通过'));
+        return;
+      }
+      onToast(`恢复完成：新增行程 ${r.added || 0}、打卡 ${r.visitsAdded || 0}、轨迹 ${r.tracksImported || 0}（重复与冲突项已保留不覆盖）`);
+    } catch (e) {
+      onToast('备份导入失败：' + (e.message || '文件不是有效 JSON'));
+    }
+  }
+
   function renderDataSection() {
     const body = host();
     if (!body) return;
+    const nativeOffline = hasNativeOfflineKit();
+    const nativeUiBundle = hasNativeUiBundleKit();
     body.innerHTML = `
-      ${isNativeApp() ? `<div class="card fr-form">
-        <div class="ad-sec-title">安卓 App 设置</div>
-        <div class="fr-note">平时打开 App 直接进入本站，不再弹出服务器连接卡片。需要更换服务器地址或断网时手动打开本机离线缓存页时用下面按钮。</div>
-        <button class="pl-btn" id="ac-open-shell" type="button">服务器设置与离线缓存页</button>
+      ${nativeOffline || nativeUiBundle ? `<div class="card fr-form">
+        <div class="ad-sec-title">App 离线与界面</div>
+        <div class="fr-note">本机版 App 前端已内置在安装包中，飞行模式也能打开地图。离线瓦片包支持高德/腾讯/天地图/OSM/Esri 自选范围缓存；界面更新包可手动下载新界面并带回滚保护。</div>
+        <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap">
+          ${nativeOffline ? '<button class="pl-btn primary" id="ac-open-offline-packs" type="button">离线地图与缓存表盘</button>' : ''}
+          ${nativeUiBundle ? '<button class="pl-btn" id="ac-open-ui-bundle" type="button">界面资源更新包</button>' : ''}
+        </div>
       </div>` : ''}
       <div class="card fr-form">
-        <div class="ad-sec-title">本机数据备份</div>
-        <div class="fr-note">打卡、行程与未上云轨迹保存在本机 IndexedDB（按身份分区）。换设备或清理浏览器前建议导出一份全量备份。</div>
-        <button class="pl-btn primary" id="ac-export-json" type="button">导出全量备份 JSON</button>
+        <div class="ad-sec-title">本机数据备份与恢复</div>
+        <div class="fr-note">打卡、行程与未上云轨迹保存在本机 IndexedDB。从旧版 App 换新本地包 App 时，先在旧 App 点「导出全量备份 JSON」，再到新 App 这里点「从备份恢复」即可合并迁回；换设备或清理数据前也建议先导出备份。</div>
+        <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap">
+          <button class="pl-btn primary" id="ac-export-json" type="button">导出全量备份 JSON</button>
+          <button class="pl-btn" id="ac-import-json" type="button">从备份 JSON 恢复</button>
+          <input type="file" id="ac-import-file" accept=".json,application/json" hidden>
+        </div>
       </div>
       <div class="card fr-form">
         <div class="ad-sec-title">数据与隐私说明</div>
         <div class="fr-note">· 内容可见性统一为三态：私有（默认，仅本人可读，连管理员也不读正文）、团队（登录团队成员可读）、公开（须显式设置，互联网任何人可读）。</div>
-        <div class="fr-note">· 相册与照片取「相册 × 照片」中更严格的可见级别；照片精确 GPS 默认不向他人公开，除非你显式开启「公开显示坐标」。</div>
-        <div class="fr-note">· 照片挂到点位（placeId）后，仅你本人可见你自己挂的私有照片封面；对外展示的公共封面只取双重公开照片。</div>
+        <div class="fr-note">· 照片是否可见只看照片自身的可见级别（与是否放进公开相册无关）；照片精确 GPS 默认不公开，除非你显式开启「公开显示坐标」。</div>
+        <div class="fr-note">· 删除相册只会解除照片与相册的收录关系，绝不会删除照片本身；回收站删除的照片保留 30 天可恢复。</div>
       </div>`;
-    const shellBtn = body.querySelector('#ac-open-shell');
-    if (shellBtn) shellBtn.onclick = () => { callNative('NativeShell', 'openShell').catch((e) => onToast('打开失败：' + (e.message || e))); };
     body.querySelector('#ac-export-json').onclick = () => void exportBackupJson();
+    const importBtn = body.querySelector('#ac-import-json');
+    const importFile = body.querySelector('#ac-import-file');
+    if (importBtn && importFile) {
+      importBtn.onclick = () => importFile.click();
+      importFile.onchange = () => { const f = importFile.files && importFile.files[0]; importFile.value = ''; void importBackupJson(f); };
+    }
+    const offBtn = body.querySelector('#ac-open-offline-packs');
+    if (offBtn) offBtn.onclick = () => { void openOfflineMapManager({ map: null, points: [], onToast }); };
+    const uibBtn = body.querySelector('#ac-open-ui-bundle');
+    if (uibBtn) uibBtn.onclick = () => {
+      import('../../client/offline/ui-bundle-sheet.js')
+        .then((m) => m.openUiBundleSheet({ onToast }))
+        .catch((e) => onToast('界面更新面板打开失败：' + (e.message || '')));
+    };
   }
 
   return { open, close, isOpen, selectTab };

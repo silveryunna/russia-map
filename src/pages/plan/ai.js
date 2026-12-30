@@ -6,6 +6,7 @@
 // 契约由 tools/test-plan-ai.mjs 守护。
 
 import { TOKEN_KEY } from '../../shared/auth-session.js';
+import { apiBase } from '../../shared/http.js';
 import { buildAiPromptBody, parseAiPlanText } from '../../domain/ai-plan.js';
 
 export const AI_MODEL_KEY = 'planner-ai-model';
@@ -107,7 +108,7 @@ export function createAIClient({
     if (!fetchImpl) { info = null; return null; }
     try {
       const token = siteToken();
-      const r = await fetchImpl(SITE_POLICY_ENDPOINT, token ? { headers: { Authorization: `Bearer ${token}` } } : {});
+      const r = await fetchImpl(apiBase() + SITE_POLICY_ENDPOINT, token ? { headers: { Authorization: `Bearer ${token}` } } : {});
       const j = await r.json().catch(() => ({}));
       info = r.ok && !j.error ? j : null;
       if (info && Array.isArray(info.models) && info.models.length && !info.models.includes(model)) {
@@ -167,7 +168,7 @@ export function createAIClient({
         e.retryable = false;
         throw e;
       }
-      endpoint = SITE_PLAN_ENDPOINT;
+      endpoint = apiBase() + SITE_PLAN_ENDPOINT;
       headers.Authorization = `Bearer ${tok}`;
       const body = { params, context, idem: newIdem() };
       if (model) body.model = model;

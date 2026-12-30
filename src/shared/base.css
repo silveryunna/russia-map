@@ -1,6 +1,7 @@
 /* 全站共享样式：牛马打工人的旅行笔记 */
 /* 令牌是唯一色源（tools/design-lint.mjs 机检：本文件之外不得出现颜色字面量） */
 @import './tokens.css';
+@import '../client/offline/native-offline.css';
 @import '../client/ui/photo-viewer.css';
 @import './taxonomy/editor.css';
 

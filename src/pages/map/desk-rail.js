@@ -8,6 +8,7 @@ import { getMiniCardsEnabled, setMiniCardsEnabled, subscribeMiniCards } from '..
 import { openExpandDock } from '../../shared/ui/expand-dock.js';
 import { createMapToolRunner } from './map-tools-runner.js';
 import { LENS_DECK_INNER_HTML, createLensPanelController } from './lens/lens-panel.js';
+import { openOfflineMapManager } from '../../client/offline/native-offline-service.js';
 
 const DESK_LENS_ID = 'desk-lens-panel';
 
@@ -102,7 +103,7 @@ export function createDeskRail(ctx) {
     'routes': () => { setDirClosed(false); const t = document.getElementById('tab-routes'); if (t) t.click(); },
     'gpx': () => { if (ctx.gpxToolbox) void ctx.gpxToolbox.toggle(); else if (ctx.mapToast) ctx.mapToast('GPX 工具尚未就绪'); },
     'calendar': () => { if (ctx.trackCalendar) void ctx.trackCalendar.toggle(); else if (ctx.mapToast) ctx.mapToast('跑步日历尚未就绪'); },
-    'offline': () => { window.location.href = './today.html#offline-pack'; },
+    'offline': () => { void openOfflineMapManager({ map: ctx.map, points: ctx.points, onToast: ctx.mapToast }); },
     'theme': () => openTheme(),
     'data-settings': () => { window.location.href = './account.html?view=settings'; },
   });

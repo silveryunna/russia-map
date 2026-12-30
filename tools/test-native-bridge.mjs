@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import {
   isNativeApp, buildReminderNotifications, scheduleTodayReminders, shareTextFile, minutesToHHMM,
 } from '../src/shared/native-bridge.js';
-import { normalizeServerUrl, evaluateHandshake, CLIENT_NATIVE_API } from '../android-shell/shell-logic.js';
+import { normalizeServerUrl, evaluateHandshake, CLIENT_NATIVE_API, isLocalBundleOrigin, isLegacyRemoteShell, shouldRedirectHomeToMap } from '../src/shared/native-env.js';
+import { apiBase } from '../src/shared/http.js';
+import { syncNativeAuthToken } from '../src/shared/native-bridge.js';
 
 let bad = 0;
 const ok = (m) => console.log('✅ ' + m);
@@ -109,7 +111,43 @@ const fail = (m) => { console.error('❌ ' + m); bad++; };
   assert.equal(good.ok, true);
   assert.equal(evaluateHandshake({ ok: true, app: 'other', nativeApi: 1, minNativeApi: 1 }).ok, false);
   assert.equal(evaluateHandshake({ ok: true, app: 'niuma-travel', nativeApi: 5, minNativeApi: 3 }, { clientNativeApi: CLIENT_NATIVE_API }).ok, false);
-  ok('壳页服务器地址规范与 nativeApi/minNativeApi 握手区间校验通过');
+  ok('壳服务器地址规范与 nativeApi/minNativeApi 握手区间校验通过（纯函数已迁入 src/shared/native-env.js）');
+
+  // 本地包 origin 与旧远程壳严格区分（防旧远程壳 v1.0.4 误用本地媒体虚拟域/本地拦截）
+  const localWin = { location: { origin: 'https://localhost', pathname: '/index.html', search: '' }, sessionStorage: (() => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v) }; })() };
+  localWin.Capacitor = { isNativePlatform: () => true };
+  assert.equal(isLocalBundleOrigin(localWin), true);
+  const prevWin = globalThis.window;
+  try {
+    globalThis.window = localWin;
+    assert.equal(apiBase(), 'https://julyyunna.art', '本地包 apiBase 返回服务器绝对源');
+    localWin.location.origin = 'https://julyyunna.art';
+    assert.equal(apiBase(), '', '旧远程壳 apiBase 保持同源相对路径');
+    localWin.location.origin = 'https://localhost';
+  } finally {
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+  }
+  assert.equal(isLegacyRemoteShell(localWin), false);
+  assert.equal(shouldRedirectHomeToMap(localWin), true, '冷启动首次 index 跳地图');
+  assert.equal(shouldRedirectHomeToMap(localWin), false, 'App 内再次进入首页不再强制跳地图');
+
+  const legacyRemoteWin = { location: { origin: 'https://julyyunna.art', pathname: '/index.html', search: '' }, sessionStorage: { _v: '', getItem() { return this._v; }, setItem(k, v) { this._v = v; } } };
+  legacyRemoteWin.Capacitor = { isNativePlatform: () => true };
+  assert.equal(isLocalBundleOrigin(legacyRemoteWin), false, '旧远程壳在公网源下不判为本地包');
+  assert.equal(isLegacyRemoteShell(legacyRemoteWin), true);
+  assert.equal(shouldRedirectHomeToMap(legacyRemoteWin), true, '旧远程壳开屏也默认进地图（公网源不触本地拦截）');
+  assert.equal(isLocalBundleOrigin({ Capacitor: { isNativePlatform: () => false } }), false);
+
+  // syncNativeAuthToken 把 localStorage token 传给原生 setAuthSession
+  let sentAuth = null;
+  const store = new Map([['niuma-token-v1', 'tok-abc'], ['niuma-user-v1', JSON.stringify({ id: 'u-1' })]]);
+  const winWithBridge = {
+    Capacitor: { isNativePlatform: () => true, Plugins: { NativeShell: { setAuthSession: (o) => { sentAuth = o; return Promise.resolve({}); } } } },
+    localStorage: { getItem: (k) => store.get(k) || null },
+  };
+  assert.equal(syncNativeAuthToken(winWithBridge), true);
+  assert.deepEqual(sentAuth, { token: 'tok-abc', userId: 'u-1' });
+  ok('本地包/旧远程壳/网页三形态 origin 判定、开屏一次性跳地图与原生 token 同步测试通过');
 }
 
 if (bad) { console.error(`\n${bad} 项原生桥测试失败`); process.exit(1); }

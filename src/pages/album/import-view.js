@@ -11,9 +11,10 @@ export function importHtml(st, albums, placeName) {
     .concat(['<option value="__new__">＋ 新建相册…</option>']).join('');
   return `<div class="am-card-box" data-am-import-box>
       <div class="am-sec-title">上传照片</div>
-      <div class="am-sub-tip">支持 JPG / PNG / WebP；自动压缩为 2560px 高清图与 480px 缩略图，并保留 EXIF 拍摄时间与位置。HEIC 格式请在安卓 App 内直接选图上传。</div>
+      <div class="am-sub-tip">${st.nativeUploadKit ? '原生选图模式：直接读取手机相册原图（支持 HEIC），原生解码压缩并后台持续上传，切走页面也会继续传。' : '支持 JPG / PNG / WebP；自动压缩为 2560px 高清图与 480px 缩略图，并保留 EXIF 拍摄时间与位置。'}</div>
       <div class="am-btn-row" style="margin-top:var(--sp-3)">
-        <button type="button" class="pl-btn primary" data-act="pick-upload-files"${st.uploading ? ' disabled' : ''}>${st.uploading ? '上传中…' : '选择照片'}</button>
+        ${st.nativeUploadKit ? '<button type="button" class="pl-btn primary" data-act="native-pick-upload">原生相册选图（推荐）</button>' : ''}
+        <button type="button" class="${st.nativeUploadKit ? 'pl-btn' : 'pl-btn primary'}" data-act="pick-upload-files"${st.uploading ? ' disabled' : ''}>${st.uploading ? '上传中…' : (st.nativeUploadKit ? '网页选图（备用）' : '选择照片')}</button>
         <input type="file" data-am-file-input accept="image/jpeg,image/png,image/webp" multiple hidden />
       </div>
       <div class="am-form-grid">
@@ -32,6 +33,7 @@ export function importHtml(st, albums, placeName) {
         <label class="am-check-row"><input type="checkbox" data-up-check="isFavorite"${st.uploadTarget.isFavorite ? ' checked' : ''} /><span>加入我的「精选」标星</span></label>
       </div>
       <div id="am-upload-status" class="am-upload-status">${uploadStatusHtml(st.uploadState)}</div>
+      ${st.nativeUploadKit ? '<div data-am-native-upload-box style="margin-top:var(--sp-2)"></div>' : ''}
     </div>
     <div class="am-card-box am-nas-note">
       <div class="am-sec-title">NAS 只作备份，不做在线依赖</div>
@@ -45,4 +47,32 @@ export function uploadStatusHtml(us) {
   return `<div class="am-progress-track"><div class="am-progress-fill" data-am-progress-fill style="width:${pct}%"></div></div>
     <div class="am-sub-tip" data-am-progress-text>${us.finished ? (us.failed ? `完成：成功 ${us.total - us.failed} 张，失败 ${us.failed} 张` : `全部 ${us.total} 张照片已上传`) : `正在上传 ${us.done}/${us.total} · ${esc(us.currentName || '')}`}</div>
     ${us.failedItems && us.failedItems.length ? `<div class="am-btn-row" style="margin-top:var(--sp-2)"><button type="button" class="pl-btn small" data-act="retry-failed-uploads">重试失败的 ${us.failedItems.length} 张</button></div>` : ''}`;
+}
+
+/** 原生后台上传队列状态卡 HTML（纯视图函数，按钮由 album.js 事件委托分发） */
+export function nativeUploadStatusHtml(q) {
+  if (!q || !(Number(q.count) > 0)) {
+    return `<div class="noff-tip">原生后台上传队列当前为空。选择照片后会在这里实时显示预处理与上传进度。</div>`;
+  }
+  const items = Array.isArray(q.items) ? q.items.slice(0, 20) : [];
+  const rows = items.map((it) => {
+    const isFail = it.status === 'failed';
+    const stTxt = isFail ? '失败待处理' : (it.status === 'uploading' ? '上传中' : '排队待传');
+    return `<div class="noff-pack-item">
+      <div class="noff-row-between" style="margin-top:0"><span>${esc(it.label || '照片')}</span><span class="noff-badge${isFail ? '' : ' is-on'}">${stTxt}</span></div>
+      ${it.error && isFail ? `<div class="noff-sub" style="color:var(--text-1);margin-top:var(--sp-1)">${esc(it.error)}</div>` : ''}
+      <div class="noff-row">
+        ${isFail ? `<button type="button" class="noff-btn is-primary" data-nu-retry="${esc(it.id)}">重试</button>` : ''}
+        <button type="button" class="noff-btn" data-nu-cancel="${esc(it.id)}">${isFail ? '移除' : '取消此张'}</button>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="noff-card" style="margin-bottom:0;background:var(--surface-sunken)">
+    <div class="noff-row-between" style="margin-top:0">
+      <b class="noff-sub" style="color:var(--text-1)">原生后台队列：待传 ${Number(q.pending || 0)} · 失败 ${Number(q.failed || 0)} · 本次已传完 ${Number(q.sessionDone || 0)}</b>
+      ${Number(q.failed || 0) > 0 ? '<button type="button" class="noff-btn is-primary" data-nu-retry-all="1">重试全部失败</button>' : ''}
+    </div>
+    ${!q.hasToken ? '<div class="noff-tip">当前登录态为空，队列已暂停；重新登录后会自动继续上传。</div>' : ''}
+    ${rows}
+  </div>`;
 }

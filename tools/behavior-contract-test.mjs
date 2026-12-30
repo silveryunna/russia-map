@@ -1403,6 +1403,118 @@ try {
     await dctx.close();
   }
 
+  // ===== C22 · 里程碑二本地包原生能力 Web 侧行为（注入模拟原生桥，验证离线瓦片表盘与手动界面更新包的按钮流与桥参数契约） =====
+  {
+    const nctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    await nctx.addInitScript(() => {
+      window.__nativeCalls = [];
+      const state = {
+        packs: [],
+        statusSeq: 0,
+        uiBundle: { ok: true, mode: 'external', activeVersion: 'oldbundle1', bundledVersion: 'basever1', pendingConfirm: false, nativeApi: 2, lastRollbackFrom: '' },
+        latestUi: { ok: true, version: 'newbundle2', sha256: 'a'.repeat(64), sizeBytes: 2048000, minNativeApi: 2, url: 'newbundle2/bundle.zip' },
+      };
+      window.__mockNativeState = state;
+      const NS = {
+        setAuthSession: async () => ({}),
+        getWindowInsets: async () => ({ topCssPx: 24, bottomCssPx: 16 }),
+        confirmUiBundle: async () => { state.uiBundle.pendingConfirm = false; return {}; },
+        getOfflineTileStats: async () => ({ tileCount: 120, totalBytes: 2048000, autoBytes: 1024000, packBytes: 1024000, autoCacheMb: 300, packCacheMb: 2048, autoCacheEnabled: true, photoCacheBytes: 50000, freeDiskBytes: 5 * 1024 * 1024 * 1024 }),
+        listOfflinePacks: async () => ({ ok: true, packs: state.packs }),
+        startOfflinePack: async (o) => {
+          const p = { id: 'pack1', name: o.name || '测试包', provider: o.provider, minZ: o.minZ, maxZ: o.maxZ, minLon: o.minLon, minLat: o.minLat, maxLon: o.maxLon, maxLat: o.maxLat, total: 100, done: 40, bytes: 800000, status: 'running', error: '' };
+          state.packs = [p];
+          return { ok: true, id: 'pack1' };
+        },
+        pauseOfflinePack: async () => { state.packs[0].status = 'paused'; return {}; },
+        resumeOfflinePack: async () => { state.packs[0].status = 'running'; return {}; },
+        deleteOfflinePack: async () => { state.packs = []; return { ok: true }; },
+        setOfflineTileSettings: async () => ({ autoCacheMb: 300, packCacheMb: 2048, autoCacheEnabled: true }),
+        clearUnreferencedTiles: async () => ({ ok: true, freedBytes: 1024 }),
+        clearPhotoCache: async () => ({ ok: true }),
+        getUiBundleStatus: async () => state.uiBundle,
+        checkUiBundleUpdate: async () => state.latestUi,
+        installUiBundle: async (o) => { window.__lastInstallBundle = o; return { ok: true, version: o.version }; },
+        rollbackUiBundle: async () => { state.uiBundle.mode = 'bundled'; window.__rolledBackBundle = true; return { ok: true }; },
+      };
+      window.Capacitor = {
+        isNativePlatform: () => true,
+        Plugins: { NativeShell: NS },
+        nativePromise: async (plugin, method, opts) => {
+          window.__nativeCalls.push({ plugin, method, opts });
+          if (plugin === 'NativeShell' && NS[method]) return NS[method](opts || {});
+          return {};
+        },
+      };
+      window.addEventListener('unhandledrejection', (e) => { window.__c22Rej = String((e.reason && e.reason.message) || e.reason || ''); });
+    });
+    const np = await nctx.newPage();
+    const nErrs = [];
+    np.on('pageerror', (e) => nErrs.push(String((e && e.message) || e)));
+    np.on('dialog', (d) => d.accept());
+    try {
+      await np.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+      await np.waitForSelector('[data-testid="map-mobile-top"] .mc-hu-input', { timeout: 30000 });
+      await np.waitForTimeout(600);
+
+      // 底部工具小按钮展开栏里也有「离线地图」入口
+      await np.locator('[data-mbt-tools]').click();
+      await np.waitForSelector('[data-mbt-pop]:not([hidden])', { timeout: 5000 });
+      await np.locator('[data-mbt-offline]').click();
+      await np.waitForSelector('[data-offline-pack-sheet]', { timeout: 8000 });
+      await np.waitForTimeout(300);
+      const estText = (await np.locator('[data-noff-est]').textContent()) || '';
+      const startEnabled = await np.locator('[data-noff-start]').isEnabled();
+      await np.locator('[data-noff-f="name"]').fill('北京离线测试包');
+      await np.locator('[data-noff-start]').click();
+      await np.waitForTimeout(350);
+      const afterStart = await np.evaluate(() => ({
+        hasStartCall: window.__nativeCalls.some((c) => c.method === 'startOfflinePack' && c.opts && typeof c.opts.minLon === 'number' && c.opts.provider === 'amap'),
+        packShown: (document.querySelector('[data-noff-packs]')?.textContent || '').includes('北京离线测试包'),
+        progressShown: (document.querySelector('[data-noff-packs]')?.textContent || '').includes('40/100'),
+      }));
+      await np.locator('[data-offline-pack-sheet] [data-noff-act="pause"]').click();
+      await np.waitForTimeout(300);
+      const pauseCalled = await np.evaluate(() => window.__nativeCalls.some((c) => c.method === 'pauseOfflinePack' && c.opts && c.opts.id === 'pack1'));
+      await np.keyboard.press('Escape');
+      await np.waitForTimeout(250);
+      const sheetClosed = (await np.locator('[data-offline-pack-sheet]').count()) === 0;
+
+      ok('C22a 原生离线瓦片表盘：入口展开、估算瓦片数、创建参数正确、进度渲染、暂停与 Esc 关闭',
+        startEnabled && estText.includes('张瓦片') && afterStart.hasStartCall && afterStart.packShown && afterStart.progressShown && pauseCalled && sheetClosed && nErrs.length === 0,
+        JSON.stringify({ estText, startEnabled, afterStart, pauseCalled, sheetClosed, nErrs }));
+
+      await np.goto(BASE + '/account.html', { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await np.waitForSelector('.ef-dossier', { timeout: 20000 });
+      await np.locator('[data-open-settings]').first().click();
+      await np.waitForSelector('#ac-body.ac-set-body', { timeout: 5000 });
+      await np.locator('[data-set-tab="data"]').click();
+      await np.waitForTimeout(200);
+      await np.locator('#ac-open-ui-bundle').click();
+      await np.waitForSelector('[data-ui-bundle-sheet]', { timeout: 8000 });
+      await np.locator('[data-uib-check]').click();
+      await np.waitForTimeout(300);
+      const latestShown = ((await np.locator('[data-uib-latest]').textContent()) || '').includes('newbundle2');
+      await np.locator('[data-uib-install]').click();
+      await np.waitForTimeout(350);
+      const installOk = await np.evaluate(() => !!(window.__lastInstallBundle && window.__lastInstallBundle.version === 'newbundle2' && window.__lastInstallBundle.sha256 && window.__lastInstallBundle.sha256.length === 64));
+      // 回退按钮在打开时按 external 状态渲染在 current 卡内
+      await np.locator('[data-ui-bundle-sheet] [data-uib-rollback]').click();
+      await np.waitForTimeout(300);
+      const rollbackOk = await np.evaluate(() => !!window.__rolledBackBundle);
+      await np.keyboard.press('Escape');
+      await np.waitForTimeout(200);
+      const uibClosed = (await np.locator('[data-ui-bundle-sheet]').count()) === 0;
+
+      ok('C22b 手动界面更新包面板：状态读取、检查更新、带 sha256 参数安装、回退内置与 Esc 关闭',
+        latestShown && installOk && rollbackOk && uibClosed && nErrs.length === 0,
+        JSON.stringify({ latestShown, installOk, rollbackOk, uibClosed, nErrs }));
+    } catch (e) {
+      ok('C22 本地包原生能力 Web 侧交互流程完整执行', false, String((e && e.message) || e) + ' | ' + nErrs.join('|'));
+    }
+    await nctx.close();
+  }
+
   // ===== C20 真实启用 Service Worker（不 block）：安装必须 activated 不能 redundant，离线深链命中对应壳 =====
   {
     const swctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'allow' });

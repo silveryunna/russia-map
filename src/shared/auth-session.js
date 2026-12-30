@@ -2,6 +2,8 @@
 // 旧 PHP 后端的 friend-token / admin-token 在新后端 sessions 表里不存在（新库 sha256 校验），
 // 首次读取时一次性清理，避免 UI 拿着失效 token 显示假登录态。
 
+import { syncNativeAuthToken } from './native-bridge.js';
+
 export const TOKEN_KEY = 'niuma-token-v1';
 export const USER_KEY = 'niuma-user-v1';
 export const AUTH_CHANGED_EVENT = 'niuma:auth-changed';
@@ -40,6 +42,9 @@ export function saveSession(token, user, storage = defaultStorage()) {
     if (user) storage.setItem(USER_KEY, JSON.stringify(user));
     else storage.removeItem(USER_KEY);
   } catch { /* 存不下时本次会话内存态仍可用（由调用方维护） */ }
+  if (storage === defaultStorage()) {
+    try { syncNativeAuthToken(); } catch { /* 原生同步失败不影响本地会话 */ }
+  }
   // 同页会话变更事件总线（仅真实浏览器默认 localStorage 写入时广播；昵称不变 userId 由订阅方幂等忽略）
   if (storage === defaultStorage() && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     try {

@@ -100,6 +100,7 @@ export function mountMapMobileShell(opts) {
     onOpenGpx: (o) => openGpx(o),
     onOpenCalendar: () => openCalendar(),
     onOpenLens: () => openLens(),
+    onOpenOffline: () => { if (opts.onOpenOffline) opts.onOpenOffline(); else win.location.href = './today.html#offline-pack'; },
     onSetCollapsed: (v) => setCollapsed(v),
     onOpenTheme: opts.onOpenTheme,
   });

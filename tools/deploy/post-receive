@@ -48,6 +48,12 @@ while read -r oldrev newrev refname; do
     mkdir -p "$PUB/app"
     cp -f "$BASE/app/"* "$PUB/app/" 2>/dev/null || true
   fi
+  # 手动界面资源更新包持久目录 /srv/niuma/ui-bundles（不入 git），合入每个新 release 的 public/ui-bundles
+  # 保证本地包 App 在发新版网页或回滚切换 current 时，界面更新包历史版本与 index.json 始终在线不丢
+  if [ -d "$BASE/ui-bundles" ]; then
+    mkdir -p "$PUB/ui-bundles"
+    cp -r "$BASE/ui-bundles/." "$PUB/ui-bundles/" 2>/dev/null || true
+  fi
   # 绝不把本机私钥或测试残留带进 public
   rm -f "$PUB/assets/tdt-key.js" "$PUB/assets/tdt-key.example.js" 2>/dev/null || true
   for f in manifest.json favicon.png icon-192.png icon-512.png robots.txt sitemap.xml tile-manifest.json; do

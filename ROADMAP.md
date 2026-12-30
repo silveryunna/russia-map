@@ -2,9 +2,14 @@
 
 > **【2026-12-30 里程碑路线刷新 · 最高优先级指引】** 当前正在推进用户拍板的「三里程碑大修」，详见同目录 **`HANDOFF.md` 顶部「里程碑一/二/三」最新交接条目**：
 > - **里程碑一（本轮发布网页版，现有远程壳 APK v1.0.4 刷新即生效）**：地图外壳收口 + 唯一 PlaceCard 详情卡（FieldSpec + Section 插件）+ 照片库 V2（`016` 四表、固定 URL 实时权限、多相册/点位封面、回收站、照片地图/一键草稿/标星）+ **N1 去在线 NAS/Immich**（NAS 只做 `nas-pull-backup.sh` 只增不删异地拉取，VPS 改 `cp -al` 硬链接每日快照）+ 小红书式设置顶栏与安全区。
-> - **里程碑二（本地包 APK 原生增强，不在本轮远程热更里妥协）**：选 B 前端内置本地包 + `/api/v1/catalog/snapshot` 离线数据快照、原生 `media.niuma.local` 照片离线缓存、原生选图 HEIC 直传与原生后台上传队列、原生直跳地图 App（已预留 `mapAppLaunchFor`/`tryOpenMapAppNative`）、手动界面资源更新包（1A 选 B）、跨域高德/腾讯瓦片全部可离线缓存的 **MBTiles 原生离线瓦片库 + 可视化管理表盘**、原生 `getWindowInsets` 精确上下安全区字段启用。
+> - **里程碑二（本地包 APK 原生增强，代码已落地，见 HANDOFF 顶部交接）**：选 B 前端内置本地包 + `/api/v1/catalog/snapshot` 离线数据快照、原生 `media.niuma.local` 照片离线缓存、原生选图 HEIC 直传与原生后台上传队列、原生直跳地图 App（已预留 `mapAppLaunchFor`/`tryOpenMapAppNative`）、手动界面资源更新包（1A 选 B）、跨域高德/腾讯瓦片全部可离线缓存的 **MBTiles 原生离线瓦片库 + 可视化管理表盘**、原生 `getWindowInsets` 精确上下安全区字段启用。
 > - **里程碑三（装机稳定后）**：点位修订与合并引擎 W5（点位 ChangeSet/合并/Point Studio 收件箱）与部分点位短简介补写。
 > 下文历史方案里与上述冲突的旧条目（如「Track 与相册共用 BlobStore」「每日打全量 tar.gz + Immich/媒体密钥打包」「异地 NAS 拉取暂不做」「014 `media.place_id`/`place-covers`/`Immich 导入`」「`popupHtml`/`完整档案`旧弹窗」等）**一律视为历史归档记录，勿按旧条目施工**。
+
+## 已实施里程碑 · 里程碑二（本地包 APK v2.0.0）
+
+> 状态：原生 Java 与前端本地包接缝、离线瓦片库与表盘、原生选图 HEIC 与后台上传队列、用户隔离照片离线缓存、手动界面资源更新包（带 SHA-256 校验与双防砖回滚）、`post-receive` 持久 `ui-bundles` 合并与上传脚本全部落地；详细交接、测试与安装迁移指引见 **`HANDOFF.md` 顶部「里程碑二」条目**。
+
 
 
 > 生效日期：2026-12-29（P0 收口版，取代 20:52 的 R0–R6 版）。

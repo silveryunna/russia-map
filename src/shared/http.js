@@ -3,10 +3,15 @@
 // - 自动附带 Bearer token（niuma-token-v1），服务端鉴权，不依赖 Cookie
 // - 超时与网络错误统一转为带 .status 的 Error（HTTP 错误 .status = 状态码，网络/超时 .status = 0）
 import { readToken } from './auth-session.js';
+import { isLocalBundleOrigin, getServerOrigin } from './native-env.js';
 
 export function apiBase() {
-  const b = globalThis.__NUMA_API_BASE__ || '';
-  return String(b).replace(/\/+$/, '');
+  const b = globalThis.__NUMA_API_BASE__;
+  if (b) return String(b).replace(/\/+$/, '');
+  // 新本地包前端跑在 https://localhost 源下，API 必须指向远端服务器绝对源（CORS 白名单含 https://localhost，Bearer 鉴权）；
+  // 网页版与旧远程加载壳页面 origin 就是服务器源，保持同源相对路径 ''。
+  if (isLocalBundleOrigin()) return getServerOrigin();
+  return '';
 }
 
 export async function apiFetch(path, { method = 'GET', body, timeoutMs = 20000, token, fetchImpl } = {}) {
