@@ -33,9 +33,9 @@ export function readConfig(env = process.env) {
     // 相册媒体与连接器（mediaDir 留空则由 app.js 解析为 <db目录>/media-files；测试可注入临时目录）
     mediaDir: env.MEDIA_DIR || '',
     trackDir: env.TRACK_DIR || '',
-    mediaSignSecret: env.MEDIA_SIGN_SECRET || '',
-    importRoot: env.IMPORT_ROOT || '/srv/niuma/media-import',
-    immichAllowedHosts: (env.IMMICH_ALLOWED_HOSTS || 'nas.julyyunna.art,127.0.0.1,localhost')
-      .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+    publicDataDir: env.PUBLIC_DATA_DIR || '',
+    // 照片磁盘水位保护闸（默认剩余 <2GB 拒绝新上传）与上传限流（每用户每分钟 60 次）
+    photoMinFreeBytes: Number(env.PHOTO_MIN_FREE_BYTES || 2 * 1024 * 1024 * 1024),
+    photoUploadPerMin: Number(env.PHOTO_UPLOAD_PER_MIN || 60),
   };
 }

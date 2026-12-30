@@ -27,6 +27,10 @@ export function applyNativeSafeArea(doc = globalThis.document) {
       if (Number.isFinite(top) && top >= 18 && top <= 72) {
         setTop(Math.min(60, Math.max(24, Math.round(top) + 4)), 'native-exact');
       }
+      const bottom = Number(r && r.bottomCssPx);
+      if (Number.isFinite(bottom) && bottom >= 0 && bottom <= 64) {
+        html.style.setProperty('--native-safe-bottom', `${Math.round(bottom)}px`);
+      }
     }).catch(() => {});
     return true;
   }

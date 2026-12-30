@@ -30,67 +30,8 @@ export function filterValidPlatformRatings(entry) {
   }));
 }
 
-const WEEKDAY_CN = { Mo: '周一', Tu: '周二', We: '周三', Th: '周四', Fr: '周五', Sa: '周六', Su: '周日' };
-
-function parseDaySet(raw) {
-  if (typeof raw !== 'string' || !raw.trim()) return null;
-  const out = new Set();
-  for (const part of raw.split(',').map((s) => s.trim()).filter(Boolean)) {
-    if (part.includes('-')) {
-      const [a, b] = part.split('-').map((s) => s.trim());
-      const keys = Object.keys(WEEKDAY_CN);
-      const i1 = keys.indexOf(a), i2 = keys.indexOf(b);
-      if (i1 >= 0 && i2 >= 0) for (let i = i1; i <= i2; i++) out.add(keys[i]);
-    } else if (WEEKDAY_CN[part]) out.add(part);
-  }
-  return out;
-}
-
-function daysBriefLabel(daysSet) {
-  if (!daysSet || !daysSet.size) return '';
-  const keys = Object.keys(WEEKDAY_CN);
-  if (daysSet.size === 7) return '';
-  // 连续区间压缩为「周X至周Y」
-  const ordered = keys.filter((k) => daysSet.has(k));
-  if (ordered.length >= 3) {
-    const firstIdx = keys.indexOf(ordered[0]), lastIdx = keys.indexOf(ordered[ordered.length - 1]);
-    if (lastIdx - firstIdx + 1 === ordered.length) return WEEKDAY_CN[ordered[0]] + '至' + WEEKDAY_CN[ordered[ordered.length - 1]];
-  }
-  return ordered.map((k) => WEEKDAY_CN[k]).join('、');
-}
-
-function hhmm(v) { return typeof v === 'string' && /^\d{1,2}:\d{2}$/.test(v) ? v : ''; }
-
-/**
- * 把结构化 openCalendar 格式化为一句简洁中文摘要（纯函数，与 feasibility.js 字段语义一致）。
- * 绝不把 unknown / 缺字段当成「全天开放」；无法解析时返回 ''。
- */
-export function formatOpenCalendarBrief(cal) {
-  if (!cal || typeof cal !== 'object' || Array.isArray(cal)) return '';
-  if (cal.alwaysOpen === true) return '全天开放';
-  const open = hhmm(cal.open), close = hhmm(cal.close);
-  if (!open || !close) return '';
-  const cross = cal.crossDay === true ? '（次日）' : '';
-  let s = open + '–' + close + cross;
-  const closedSet = parseDaySet(cal.closed);
-  const openSet = parseDaySet(cal.days || 'Mo-Su');
-  // 若 closed 显式标了闭馆日且 days 为全周，计算实际开放日
-  let effectiveDays = openSet ? new Set(openSet) : null;
-  if (closedSet && effectiveDays) for (const d of closedSet) effectiveDays.delete(d);
-  const dLabel = daysBriefLabel(effectiveDays);
-  let weeklyExtra = '';
-  if (cal.weekly && typeof cal.weekly === 'object') {
-    // 简洁列出最多前 2 组与默认时段不同的特殊营业时段
-    const shortList = [];
-    for (const [wd, w] of Object.entries(cal.weekly).slice(0, 2)) {
-      if (!WEEKDAY_CN[wd] || !w || typeof w !== 'object') continue;
-      const wo = hhmm(w.open) || open, wc = hhmm(w.close) || close;
-      if (wo !== open || wc !== close) shortList.push(WEEKDAY_CN[wd] + ' ' + wo + '–' + wc + (cal.crossDay && wc < wo ? '（次日）' : ''));
-    }
-    if (shortList.length) weeklyExtra = '；' + shortList.join('，');
-  }
-  return (dLabel ? dLabel + ' ' : '每日 ') + s + weeklyExtra;
-}
+import { formatOpenCalendarBrief } from '../place/format-fields.js';
+export { formatOpenCalendarBrief } from '../place/format-fields.js';
 
 /**
  * 组装 PlaceCard 视图模型。

@@ -1,14 +1,25 @@
 // 板块边界图层：boundaryFile 有值时加载 GeoJSON；缺失 / 为空 / 加载失败时统一降级为 bounds.bbox 矩形；
 // 两者都没有则不画边界。所有失败都在本模块内消化，不阻塞地图与点位渲染。
 // 切换用自增 token 判定「最后一次点击为准」，快速连点不会残留旧边界。
+import { getMapProjector } from '../../domain/map/projector.js';
+
 let ctx = null; // { L, map }
 let current = null;
 let currentId = '';
+let currentRegion = null;
+const toMap = (lat, lon) => getMapProjector().toMap(lat, lon);
 let seq = 0;
 const cache = new Map();
 
 export function initBoundaries(deps) {
   ctx = deps;
+  if (typeof window !== 'undefined') {
+    window.addEventListener('niuma-basemap-changed', () => {
+      if (!currentRegion) return;
+      currentId = '';
+      void showRegionBoundary(currentRegion);
+    });
+  }
   const pane = ctx.map.createPane('region-boundary-pane');
   pane.style.zIndex = 420;
   pane.style.pointerEvents = 'none';
@@ -44,13 +55,16 @@ function makeGeo(doc) {
     className: 'region-boundary',
     interactive: false,
     pane: 'region-boundary-pane',
+    // GeoJSON 坐标为 [lon,lat]（WGS84），按当前底图 datum（wgs84/gcj02）投影
+    coordsToLatLng: (coords) => { const [y, x] = toMap(coords[1], coords[0]); return ctx.L.latLng(y, x); },
   });
 }
 
 function makeRect(region) {
   const b = boundaryBounds(region);
   if (!b) return null;
-  return ctx.L.rectangle([[b[1], b[0]], [b[3], b[2]]], {
+  const p1 = toMap(b[1], b[0]), p2 = toMap(b[3], b[2]);
+  return ctx.L.rectangle([[p1[0], p1[1]], [p2[0], p2[1]]], {
     className: 'region-boundary',
     interactive: false,
     pane: 'region-boundary-pane',
@@ -67,10 +81,12 @@ export async function showRegionBoundary(region) {
   if (!ctx) return;
   const my = ++seq;
   if (!region) {
+    currentRegion = null;
     currentId = '';
     replace(null);
     return;
   }
+  currentRegion = region;
   // 同一板块且已有边界：不重画，避免重复请求
   if (region.id === currentId && current) return;
 
@@ -86,6 +102,7 @@ export async function showRegionBoundary(region) {
 
 export function clearRegionBoundary() {
   seq++;
+  currentRegion = null;
   currentId = '';
   if (ctx) replace(null);
 }

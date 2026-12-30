@@ -21,9 +21,9 @@ export function createAccountSettingsSheet({
 
   function availableTabs() {
     const me = getMe();
-    if (!me) return [['appearance', '外观与小卡'], ['ai', 'AI 接入'], ['data', '数据与备份']];
-    const list = [['mine', '资料与密码'], ['appearance', '外观与小卡'], ['ai', 'AI 接入'], ['data', '数据与备份']];
-    if (me.role === 'admin') { list.push(['members', '成员管理']); list.push(['system', '系统与备份']); }
+    if (!me) return [['appearance', '外观'], ['ai', 'AI'], ['data', '数据']];
+    const list = [['mine', '资料'], ['appearance', '外观'], ['ai', 'AI'], ['data', '数据']];
+    if (me.role === 'admin') { list.push(['members', '成员']); list.push(['system', '系统']); }
     return list;
   }
 
@@ -65,9 +65,9 @@ export function createAccountSettingsSheet({
     settingsBox = box;
     settingsTab = tabKey || availableTabs()[0][0];
     box.innerHTML = `<div class="ac-set-band">
-        <button type="button" class="ac-set-back" data-set-close>‹ 返回我的</button>
-        <span>设置与资料</span>
-        <button type="button" class="ac-set-back" data-set-close aria-label="关闭设置">×</button>
+        <button type="button" class="ac-set-back" data-set-close aria-label="返回我的" title="返回"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 5 8 12 15 19"/></svg></button>
+        <span class="ac-set-title">设置</span>
+        <button type="button" class="ac-set-back ac-set-x" data-set-close aria-label="关闭设置" title="关闭"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
       </div>
       <div class="ac-set-tabs"></div>
       <div id="ac-body" class="ac-set-body"></div>`;

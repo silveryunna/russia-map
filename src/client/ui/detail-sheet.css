@@ -2,7 +2,7 @@
 .place-bottom-sheet {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--sp-4) + var(--native-safe-bottom, env(safe-area-inset-bottom)));
   transform: translateX(-50%);
   width: min(460px, calc(100vw - var(--sp-6)));
   max-height: min(70dvh, 660px);
@@ -21,73 +21,8 @@
   overscroll-behavior: contain;
 }
 html.mc-mobile-on .place-bottom-sheet {
-  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--sp-8) + var(--sp-6) + var(--sp-4) + var(--native-safe-bottom, env(safe-area-inset-bottom)));
   width: min(460px, calc(100vw - var(--sp-4)));
-  max-height: 66dvh;
+  max-height: 68dvh;
 }
 
-/* ===== 旧 Leaflet 弹窗兜底换肤（仅「完整档案」显式打开时使用，已设 autoPan:false 不移地图） ===== */
-.map-wrap .leaflet-popup-content-wrapper {
-  background: var(--ef-bone);
-  color: var(--ef-ink);
-  border: 1px solid var(--ef-ink);
-  border-radius: 0;
-  box-shadow: var(--ef-shadow-soft);
-}
-.map-wrap .leaflet-popup-tip { background: var(--ef-bone); border: 1px solid var(--ef-ink); box-shadow: none; }
-.map-wrap .leaflet-popup-close-button { color: var(--ef-ink); font-size: 18px; }
-.ef-pop { font-family: var(--font-ui); }
-.ef-pop-title { font-weight: 800; font-size: 15px; line-height: 1.35; color: var(--ef-ink); }
-.ef-pop-en { display: flex; align-items: center; gap: var(--sp-1); font-size: 12px; color: var(--ef-mut); margin-top: var(--sp-1); }
-.ef-pop-en span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ef-pop-copy {
-  flex-shrink: 0;
-  border: 1px solid var(--ef-hair);
-  background: var(--ef-paper);
-  color: var(--ef-ink);
-  font-size: 12px;
-  padding: 0 var(--sp-2);
-  cursor: pointer;
-}
-.ef-pop-meta { font-size: 12px; color: var(--ef-mut); margin: var(--sp-1) 0 var(--sp-2); }
-.ef-pop-tags { margin-bottom: var(--sp-2); }
-.ef-pop-tag {
-  display: inline-block;
-  background: var(--ef-paper);
-  color: var(--ef-ink-2);
-  border: 1px solid var(--ef-hair);
-  padding: 0 var(--sp-1);
-  margin: 0 var(--sp-1) var(--sp-1) 0;
-  font-size: 12px;
-}
-.ef-pop-hl { font-size: 14px; line-height: 1.65; color: var(--ef-ink); margin-bottom: var(--sp-2); }
-.ef-pop-note { font-size: 12px; color: var(--ef-ink-2); margin-bottom: var(--sp-2); padding: var(--sp-1) var(--sp-2); background: var(--ef-paper); border-left: 3px solid var(--ef-signal); }
-.ef-pop-coord { font-size: 12px; color: var(--ef-mut); margin-bottom: var(--sp-2); }
-.ef-pop-info { font-size: 12px; color: var(--ef-ink-2); line-height: 1.6; margin-bottom: var(--sp-2); }
-.ef-pop-site { display: inline-block; font-size: 12px; color: var(--ef-ink); font-weight: 700; margin-bottom: var(--sp-2); }
-.map-wrap .popup-nav.ef-pop-go,
-.map-wrap .popup-nav.ef-pop-go:link {
-  display: block;
-  text-align: center;
-  background: var(--ef-signal);
-  color: var(--ef-signal-ink);
-  text-decoration: none;
-  border: 1px solid var(--ef-ink);
-  border-radius: 0;
-  padding: var(--sp-2);
-  font-size: 13px;
-  font-weight: 800;
-  margin-bottom: var(--sp-2);
-}
-.map-wrap .popup-nav.ef-pop-go:active { background: var(--ef-signal-deep) !important; }
-.ef-pop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1); font-size: 12px; }
-.map-wrap .leaflet-popup a.ef-pop-link {
-  display: block;
-  text-align: center;
-  border: 1px solid var(--ef-hair);
-  background: var(--ef-paper);
-  color: var(--ef-ink);
-  text-decoration: none;
-  padding: var(--sp-1);
-  font-size: 12px;
-}

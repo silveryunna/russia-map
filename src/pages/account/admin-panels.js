@@ -1,4 +1,4 @@
-// 「我的」设置内管理员面板：成员管理与系统/NAS Immich/目录导入/数据库备份（从 account.js 拆出）
+// 「我的」设置内管理员面板：成员管理与照片库存储状态/回收、数据库备份（从 account.js 拆出；N1 已移除在线 NAS 与目录导入）
 // 所有 DOM 操作严格限定在传入的 body 容器内查询，不依赖全局 id 查找。
 import { apiFetch } from '../../shared/http.js';
 
@@ -122,73 +122,46 @@ export async function renderAdminMembers(body, { getMe, onToast, onCredentials }
 
 export async function renderAdminSystem(body, { onToast }) {
   if (!body) return;
-  body.innerHTML = '<div class="pl-empty">加载照片库配置中…</div>';
-  let cfg = { url: '', hasKey: false, allowedHosts: [] };
-  try { cfg = await apiFetch('/api/v1/admin/immich/config'); } catch (e) {
+  body.innerHTML = '<div class="pl-empty">加载照片库存储状态中…</div>';
+  let info = null;
+  try { info = await apiFetch('/api/v1/admin/photo-storage'); } catch (e) {
     body.innerHTML = `<div class="pl-empty">加载失败：${esc(e.message)}</div>`;
     return;
   }
   if (!body.isConnected) return;
+  const fmtGB = (n) => (Number(n || 0) / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+  const fmtMB = (n) => (Number(n || 0) / (1024 * 1024)).toFixed(0) + ' MB';
+  const lowDisk = info.diskFreeBytes && info.diskFreeBytes < info.diskWarnBytes;
   body.innerHTML = `
     <div class="card fr-form">
-      <div class="ad-sec-title">照片库连接（NAS Immich）</div>
-      <div class="fr-note">用于相册页「从 NAS / Immich 导入」。Key 以 AES-256-GCM 加密保存在服务器数据目录，接口与页面均不回显明文。当前状态：<b>${cfg.hasKey ? '已保存 Key' : '尚未配置 Key'}</b>。</div>
-      <label>Immich 服务地址 <input id="im-cfg-url" value="${esc(cfg.url || '')}" placeholder="https://nas.julyyunna.art:2283 或内网地址" autocomplete="off"></label>
-      <label>Immich API Key <input id="im-cfg-key" type="password" autocomplete="new-password" placeholder="${cfg.hasKey ? '已保存（留空保持不变）' : '粘贴 Immich 后台生成的 API Key'}"></label>
-      <label class="fr-note" style="display:flex;align-items:center;gap:var(--sp-1)"><input type="checkbox" id="im-cfg-clear" style="width:auto"> 清除服务器上已保存的 Immich Key</label>
-      <div class="fr-note">服务端 SSRF 域名白名单（当前允许）：${esc((cfg.allowedHosts || []).join(', '))}。如需其它域名请加入服务器 /etc/niuma-api.env 的 IMMICH_ALLOWED_HOSTS 后重启 niuma-api。</div>
-      <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap">
-        <button class="pl-btn primary" id="im-cfg-save" type="button">保存连接配置</button>
-        <button class="pl-btn small" id="im-cfg-test" type="button">测试已保存的连接</button>
+      <div class="ad-sec-title">照片库存储状态</div>
+      <div class="fr-note">在库照片 <b>${info.activePhotos}</b> 张 · 回收站 <b>${info.trashPhotos}</b> 张 · 相册 <b>${info.albums}</b> 个</div>
+      <div class="fr-note">照片文件磁盘占用：${fmtMB(info.photoBytesOnDisk)}；服务器剩余磁盘：${fmtGB(info.diskFreeBytes)} / 共 ${fmtGB(info.diskTotalBytes)}</div>
+      ${lowDisk ? '<div class="fr-err">磁盘剩余空间已接近保护线，照片上传会被自动保护性暂停，请先清理存储。</div>' : '<div class="fr-note">磁盘保护闸：剩余空间低于阈值时自动暂停新上传，保护数据库安全。</div>'}
+      <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-2)">
+        <button class="pl-btn small" id="photo-gc-btn" type="button">清理无引用残留文件</button>
       </div>
-      <div class="fr-note" id="im-cfg-msg"></div>
+      <div class="fr-note" id="photo-gc-msg"></div>
     </div>
     <div class="card fr-form">
-      <div class="ad-sec-title">目录导入（备选：服务器本地目录批量导入）</div>
-      <div class="fr-note">把 JPG 照片先上传到服务器 <code>/srv/niuma/media-import/</code> 下的子目录，再填该子目录完整路径导入（默认私有，防止批量公开）。</div>
-      <label>服务器目录路径 <input id="dir-imp-path" placeholder="/srv/niuma/media-import/批次名" autocomplete="off"></label>
-      <label>导入到相册（留空自动新建）<input id="dir-imp-title" placeholder="目录导入相册"></label>
-      <label>可见性 <select id="dir-imp-vis"><option value="private">私有（仅自己）</option><option value="team">团队可见</option><option value="public">公开（任何人）</option></select></label>
-      <div style="margin-top:var(--sp-2)"><button class="pl-btn primary" id="dir-imp-btn" type="button">执行目录导入</button></div>
-      <div class="fr-note" id="dir-imp-msg"></div>
+      <div class="ad-sec-title">NAS 异地备份说明</div>
+      <div class="fr-note">NAS 只作异地备份目的地，网站运行不实时连接 NAS。在 NAS 上配置定时执行仓库母本 <code>tools/deploy/nas-pull-backup.sh</code>（建议每天 04:30），NAS 会主动从服务器拉取照片与数据库快照（只增不删）。如需在 NAS 的 Immich 里浏览备份，把备份目录只读挂载并设为 Immich「外部图库」即可。</div>
     </div>
     <div class="card fr-form">
       <div class="ad-sec-title">数据库手动备份</div>
-      <div class="fr-note">自动备份：每天 03:53 备份到服务器 <code>/srv/niuma/backups/</code>（保留 14 天）。也可随时手动生成一份一致性备份快照。</div>
+      <div class="fr-note">自动备份：每天 03:53 在服务器生成 SQLite 一致性快照与照片/轨迹目录的硬链接快照（保留 14 天快照目录，不重复占用媒体空间）。</div>
       <button class="pl-btn primary" id="bk-now-btn" type="button">立即手动备份数据库</button>
       <div class="fr-note" id="bk-now-msg"></div>
     </div>`;
 
-  body.querySelector('#im-cfg-save').onclick = async () => {
-    const url = body.querySelector('#im-cfg-url').value.trim();
-    const apiKey = body.querySelector('#im-cfg-key').value.trim();
-    const clearKey = body.querySelector('#im-cfg-clear').checked;
-    const msg = body.querySelector('#im-cfg-msg');
+  body.querySelector('#photo-gc-btn').onclick = async () => {
+    const msg = body.querySelector('#photo-gc-msg');
+    msg.textContent = '正在清理…';
     try {
-      await apiFetch('/api/v1/admin/immich/config', { method: 'PUT', body: { url, ...(apiKey ? { apiKey } : {}), ...(clearKey ? { clearKey: true } : {}) } });
-      onToast('照片库连接已保存');
-      renderAdminSystem(body, { onToast });
-    } catch (e) { msg.textContent = '保存失败：' + e.message; }
-  };
-  body.querySelector('#im-cfg-test').onclick = async () => {
-    const msg = body.querySelector('#im-cfg-msg');
-    msg.textContent = '正在测试连接…';
-    try {
-      const r = await apiFetch('/api/v1/admin/immich/test', { method: 'POST', body: {} });
-      msg.textContent = r.ok ? '连接正常（Immich ping 成功）' : ('连接失败：' + (r.error || '未知错误'));
-    } catch (e) { msg.textContent = '测试失败：' + e.message; }
-  };
-  body.querySelector('#dir-imp-btn').onclick = async () => {
-    const msg = body.querySelector('#dir-imp-msg');
-    msg.textContent = '正在导入目录…';
-    try {
-      const dirPath = body.querySelector('#dir-imp-path').value.trim();
-      const albumTitle = body.querySelector('#dir-imp-title').value.trim();
-      const visibility = body.querySelector('#dir-imp-vis').value;
-      const r = await apiFetch('/api/v1/admin/import-directory', { method: 'POST', body: { dirPath, ...(albumTitle ? { albumTitle } : {}), visibility } });
-      msg.textContent = `导入完成：成功 ${r.imported} 张，跳过重复 ${r.skipped} 张，失败 ${r.failed} 张。可到「相册」页查看。`;
-      onToast('目录导入完成');
-    } catch (e) { msg.textContent = '导入失败：' + e.message; }
+      const r = await apiFetch('/api/v1/admin/photo-gc', { method: 'POST', body: {} });
+      msg.textContent = `清理完成：本次回收无引用残留文件 ${r.removedFiles} 个。`;
+      onToast('残留文件清理完成');
+    } catch (e) { msg.textContent = '清理失败：' + e.message; }
   };
   body.querySelector('#bk-now-btn').onclick = async () => {
     const msg = body.querySelector('#bk-now-msg');

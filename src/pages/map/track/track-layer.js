@@ -2,6 +2,7 @@
 // 接口：upsertSession / removeSession / setSessions / clear / focusSession / onSelect —— 可独立插拔到地图页，不依赖业务状态机。
 import { simplifyPoints, LOD_TOLERANCES } from '../../../domain/track/simplify.js';
 import { segmentsBoundingBox } from '../../../domain/track/geo.js';
+import { getMapProjector } from '../../../domain/map/projector.js';
 
 export function readTrackPalette(docObj = document) {
   const styles = getComputedStyle(docObj.documentElement);
@@ -20,9 +21,11 @@ export function createTrackLayerPlugin({ LRef, map, palette = null } = {}) {
 
   const bySession = new Map(); // id -> { group, signature, bounds, session }
   const selectListeners = new Set();
+  const projector = getMapProjector();
+  const toMap = (lat, lon) => projector.toMap(lat, lon);
 
   function signatureOf(session, simplifyMeters) {
-    return `${session.id}|${session.summary ? session.summary.pointCount : 0}|${session.summary ? session.summary.distanceM : 0}|${simplifyMeters}`;
+    return `${session.id}|${session.summary ? session.summary.pointCount : 0}|${session.summary ? session.summary.distanceM : 0}|${simplifyMeters}|${projector.getMapDatum()}`;
   }
 
   function buildSessionGroup(session, simplifyMeters) {
@@ -33,7 +36,7 @@ export function createTrackLayerPlugin({ LRef, map, palette = null } = {}) {
       const pts = simplifyMeters > 0 ? simplifyPoints(rawPts, simplifyMeters) : rawPts;
       if (pts.length < 2) return; // 单点碎段不画线
       const synthetic = seg.synthetic === true || seg.sourceKind === 'inferred';
-      const latlngs = pts.map((p) => [p.lat, p.lon]);
+      const latlngs = pts.map((p) => toMap(p.lat, p.lon));
       const line = LRef.polyline(latlngs, {
         renderer: canvasRenderer,
         color: synthetic ? colors.synthetic : colors.observed,
@@ -81,7 +84,7 @@ export function createTrackLayerPlugin({ LRef, map, palette = null } = {}) {
     const group = buildSessionGroup(session, simplifyMeters);
     rootGroup.addLayer(group);
     const bbox = segmentsBoundingBox(session.segments);
-    bySession.set(session.id, { group, signature: sig, bbox, session, lineCount: group.getLayers().length });
+    bySession.set(session.id, { group, signature: sig, bbox, session, simplifyMeters, lineCount: group.getLayers().length });
     return true;
   }
 
@@ -107,9 +110,17 @@ export function createTrackLayerPlugin({ LRef, map, palette = null } = {}) {
     const item = bySession.get(id);
     if (!item || !item.bbox) return false;
     const b = item.bbox;
-    map.fitBounds([[b.minLat, b.minLon], [b.maxLat, b.maxLon]], { padding: [48, 48], maxZoom: 16 });
+    map.fitBounds([toMap(b.minLat, b.minLon), toMap(b.maxLat, b.maxLon)], { padding: [48, 48], maxZoom: 16 });
     return true;
   }
+
+  const onBasemapChange = () => {
+    for (const rec of [...bySession.values()]) {
+      rec.signature = '';
+      upsertSession(rec.session, { simplifyMeters: rec.simplifyMeters || 0 });
+    }
+  };
+  if (typeof window !== 'undefined') window.addEventListener('niuma-basemap-changed', onBasemapChange);
 
   return {
     upsertSession,
@@ -121,7 +132,7 @@ export function createTrackLayerPlugin({ LRef, map, palette = null } = {}) {
     activeIds: () => [...bySession.keys()],
     stats: () => ({ sessions: bySession.size, polylines: [...bySession.values()].reduce((sum, v) => sum + (v.lineCount || 0), 0) }),
     onSelect: (fn) => { selectListeners.add(fn); return () => selectListeners.delete(fn); },
-    destroy: () => { clear(); map.removeLayer(rootGroup); selectListeners.clear(); },
+    destroy: () => { if (typeof window !== 'undefined') window.removeEventListener('niuma-basemap-changed', onBasemapChange); clear(); map.removeLayer(rootGroup); selectListeners.clear(); },
     LOD_TOLERANCES,
   };
 }

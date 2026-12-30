@@ -7,11 +7,11 @@
 //   --apply-conf 把「高德与库存距离 <100m」的点位置信度升为 100（不改坐标）
 //
 // 纪律：
-//   • 高德返回 GCJ-02，必须经 ../src/pages/map/coords.js 的 gcj2wgs 转 WGS84 再比对（项目硬约束）
+//   • 高德返回 GCJ-02，必须经 ../src/domain/geo/coords.js 的 gcj2wgs 转 WGS84 再比对（项目硬约束）
 //   • 首跑自检：天安门 WGS 已知值比对，偏差 >50m 则拒绝运行
 //   • 只升置信度，绝不自动改坐标——坐标修正一律人工确认
 import { readFileSync, writeFileSync } from 'node:fs';
-import { wgs2gcj, gcj2wgs } from '../src/pages/map/coords.js';
+import { wgs2gcj, gcj2wgs } from '../src/domain/geo/coords.js';
 
 const KEY = process.env.AMAP_WEB_KEY || '';
 if (!KEY) { console.error('缺少 AMAP_WEB_KEY 环境变量（Web服务类型 key）'); process.exit(1); }

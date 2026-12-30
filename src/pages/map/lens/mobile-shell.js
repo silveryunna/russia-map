@@ -21,6 +21,7 @@ import {
 import { createDrumView } from './drum-view.js';
 import { createLensSheets } from './lens-sheets.js';
 import { createLensSearch } from './lens-search.js';
+import { LENS_DECK_INNER_HTML, syncFinishSwOnWrap } from './lens-panel.js';
 
 const FUNNEL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg>';
 const MENU_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="16" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>';
@@ -130,28 +131,7 @@ export function mountMapMobileShell(opts) {
   function buildLensWrap() {
     lensWrap = doc.createElement('div');
     lensWrap.className = 'mc-lens-wrap';
-    lensWrap.innerHTML = `
-      <div class="mc-bridge" aria-hidden="true"><i class="pin"></i><i class="pin"></i></div>
-      <div class="mc-deck" data-testid="lens-deck">
-        <div class="mc-deck-plate">
-          <span><span class="mc-plate-b">LENS·M2</span><span class="mc-scope">仅地图</span></span>
-          <span class="mc-plate-r">
-            <button type="button" class="mc-finish-sw" data-mc-finish aria-label="切换鼓面涂装" title="切换曜石黑/银灰钛涂装"></button>
-            <button type="button" class="mc-plate-btn mc-plate-reset" data-mc-reset>重置</button>
-            <button type="button" class="mc-plate-btn" data-mc-more>更多筛选</button>
-          </span>
-        </div>
-        <div class="mc-bays">
-          ${['country', 'city'].map((kind) => `
-            <div class="mc-drum ${kind}">
-              <div class="mc-dm-top"><span>${kind === 'country' ? '国家' : '城市'}</span><span class="mc-dm-cnt"><i></i><b data-dm-val>—</b></span></div>
-              <div class="mc-dm-win" data-dm-win="${kind}">
-                <div class="mc-frame"></div><div class="mc-pin"></div>
-              </div>
-              <div class="mc-ruler">${'<i></i>'.repeat(24)}</div>
-            </div>${kind === 'country' ? '<div class="mc-bay-bridge"><i class="rib"></i><i class="rib"></i><i class="rib"></i><span class="mc-rivet top"></span><span class="mc-rivet bot"></span></div>' : ''}`).join('')}
-        </div>
-      </div>`;
+    lensWrap.innerHTML = LENS_DECK_INNER_HTML;
     syncFinishSw();
     lensWrap.querySelector('[data-mc-finish]').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -167,14 +147,7 @@ export function mountMapMobileShell(opts) {
     lensWrap.querySelector('[data-mc-more]').addEventListener('click', (e) => { e.stopPropagation(); sheets.openMoreSheet(); });
     drums.bindDrumGestures(lensWrap);
   }
-  function syncFinishSw() {
-    const btn = lensWrap && lensWrap.querySelector('[data-mc-finish]');
-    if (!btn) return;
-    const silver = doc.documentElement.dataset.dialFinish === 'silver';
-    btn.style.color = silver ? 'var(--mc-silver-bezel)' : 'var(--ef-signal)';
-    btn.innerHTML = `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="currentColor" stroke="var(--mc-black-rim)" stroke-width="1.5"/></svg>`;
-    btn.title = silver ? '当前涂装：银灰钛（点击切曜石黑）' : '当前涂装：曜石黑（点击切银灰钛）';
-  }
+  function syncFinishSw() { syncFinishSwOnWrap(lensWrap, doc); }
 
   function focusToolboxAnchor(selector) {
     if (focusTimer) win.clearInterval(focusTimer);
@@ -193,16 +166,48 @@ export function mountMapMobileShell(opts) {
     }, 120);
   }
   function openGpx({ focusSelector = null } = {}) {
-    closeLens('gpx-tool'); // 让出顶部视野给工具箱
-    const b = doc.querySelector('[data-gpx-entry]');
-    if (b && !b.textContent.startsWith('收起')) b.click();
-    else if (!b) { opts.onToast && opts.onToast('GPX 工具尚未就绪，请稍后重试'); return; }
+    closeLens('gpx-tool');
+    if (opts.openGpx) opts.openGpx();
+    else { opts.onToast && opts.onToast('GPX 工具尚未就绪，请稍后重试'); return; }
     if (focusSelector) focusToolboxAnchor(focusSelector);
   }
   function openCalendar() {
-    closeLens('calendar-tool'); // 日历面板固定在 top:92px，收起波轮避免遮挡
-    const b = doc.querySelector('[data-track-cal-entry]');
-    if (b && !b.textContent.startsWith('收起')) b.click();
+    closeLens('calendar-tool');
+    if (opts.openCalendar) opts.openCalendar();
+  }
+
+  // ===== 专注搜索模式：聚焦输入框时只剩搜索框（波轮/HUD/底部胶囊/左拨钮全收起） =====
+  // 注意：不把搜索根节点 root 交给 OverlayStack 的 inPlace（栈 close 会移除 inPlaceEl 导致搜索框永久从 DOM 消失）；
+  // 改为由页面 installAppBackHandlers 的 onBeforeClose 在关闭栈顶浮层之前优先调用 exitSearchFocus()，DOM 所有权留在本组件。
+  function cleanupSearchFocus(hideDrop = false) {
+    if (root) root.classList.remove('is-search-focus');
+    if (doc.documentElement) doc.documentElement.classList.remove('mc-search-focus');
+    const inp = root && root.querySelector('.mc-hu-input');
+    if (inp && doc.activeElement === inp) { try { inp.blur(); } catch { /* ignore */ } }
+    if (hideDrop) {
+      const drop = root && root.querySelector('.mc-search-drop');
+      if (drop) { drop.hidden = true; drop.innerHTML = ''; drop._items = []; }
+    }
+  }
+  function isSearchFocused() {
+    return !!(root && root.classList.contains('is-search-focus'));
+  }
+  function exitSearchFocus() {
+    const drop = root && root.querySelector('.mc-search-drop');
+    const inp = root && root.querySelector('.mc-hu-input');
+    if (drop) { drop.hidden = true; drop.innerHTML = ''; drop._items = []; }
+    if (inp && inp.value) inp.value = '';
+    cleanupSearchFocus(false);
+  }
+  function handleSearchFocus(on) {
+    if (!root) return;
+    if (on) {
+      closeLens('search-focus');
+      root.classList.add('is-search-focus');
+      if (doc.documentElement) doc.documentElement.classList.add('mc-search-focus');
+    } else {
+      cleanupSearchFocus(false);
+    }
   }
 
   // ===== EdgeLatch =====
@@ -213,6 +218,7 @@ export function mountMapMobileShell(opts) {
     latchEl.classList.toggle('open-ready', collapsed);
     latchEl.setAttribute('aria-expanded', String(!collapsed));
     if (collapsed) {
+      handleSearchFocus(false);
       closeLens('latch');
       if (fanHandle) fanHandle.close('latch');
       sheets.closeAllSheets('latch');
@@ -238,11 +244,12 @@ export function mountMapMobileShell(opts) {
   let disposeSearch = null;
   const searchBox = createLensSearch({
     win,
-    getStackEl: () => stackEl,
+    getStackEl: () => root,
     getPoints: () => opts.points || [],
     onSearch: opts.onSearch,
     onPickPoint: opts.onPickPoint,
     map: opts.map || null,
+    onFocusChange: handleSearchFocus,
   });
 
   function handleFanAction(id) {
@@ -282,8 +289,8 @@ export function mountMapMobileShell(opts) {
     root.className = 'mc-top-root';
     root.setAttribute('data-testid', 'map-mobile-top');
     root.innerHTML = `
-      <button type="button" class="mc-latch" aria-label="收起或展开地图仪表" aria-expanded="true" title="点按或横拉收放仪表">
-        <span class="mc-latch-bar"></span><span class="mc-latch-ribs"><i></i><i></i><i></i><i></i></span><span class="mc-latch-arrow">${CHEV_SVG}</span>
+      <button type="button" class="mc-latch" aria-label="收起或展开搜索仪表" aria-expanded="true" title="收起或展开上方搜索栏">
+        <span class="mc-latch-icon">${CHEV_SVG}</span>
       </button>
       <div class="mc-stack">
         <div class="mc-head">
@@ -292,7 +299,6 @@ export function mountMapMobileShell(opts) {
             <input type="search" class="mc-hu-input" placeholder="搜索点位 / 城市…" aria-label="搜索地图点位" enterkeyhint="search" />
             <button type="button" class="mc-hu-btn" data-mc-cards aria-label="切换点位简要小卡">${CARD_SVG}</button>
           </div>
-          <div class="mc-search-drop" hidden></div>
           <div class="mc-hud">
             <div class="mc-hud-l"><i class="mc-hud-dot"></i><span data-hud-scope>全部范围</span><span class="mc-hud-mut" data-hud-count></span></div>
             <div class="mc-hud-r">
@@ -301,7 +307,8 @@ export function mountMapMobileShell(opts) {
             </div>
           </div>
         </div>
-      </div>`;
+      </div>
+      <div class="mc-search-drop" hidden></div>`;
     mapWrap.appendChild(root);
     stackEl = root.querySelector('.mc-stack');
     latchEl = root.querySelector('.mc-latch');
@@ -337,6 +344,7 @@ export function mountMapMobileShell(opts) {
     if (focusTimer) { win.clearInterval(focusTimer); focusTimer = null; }
     // 只关闭本组件自有的浮层（共享栈里可能有详情卡等非本组件浮层，严禁 closeAll 误伤）
     if (stack.isOpen('mc-lens')) stack.close('mc-lens', 'teardown');
+    cleanupSearchFocus(true);
     sheets.closeAllSheets('teardown');
     if (disposeBack) { disposeBack(); disposeBack = null; }
     if (disposeMiniSub) disposeMiniSub();
@@ -360,7 +368,7 @@ export function mountMapMobileShell(opts) {
   return {
     get lensState() { return lensState; },
     get isActive() { return active; },
-    openLens, closeLens, setCollapsed,
+    openLens, closeLens, setCollapsed, isSearchFocused, exitSearchFocus,
     applyLens: (next, o) => commitLens(next, o),
     refresh: () => { renderHud(); },
     resetStorageKey: LENS_STORAGE_KEY,

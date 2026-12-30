@@ -14,6 +14,16 @@ const SAMPLE_POINT = {
   tags: ['日落观景', '礁石栈道'],
 };
 
+const PIN_COATINGS = [
+  { id: 'category', label: '多彩分类信标', hint: '按点位主分类着色，与分类图例一致' },
+  { id: 'titanium', label: '深钛黑信标', hint: '低干扰深灰黑针体，不抢地图底色' },
+  { id: 'city', label: '按城市色信标', hint: '同城市同色，一眼区分目的地组团' },
+];
+
+function readPinCoating() {
+  try { return localStorage.getItem('map.pinCoating.v1') || 'category'; } catch { return 'category'; }
+}
+
 export function mountThemePanel(host, { onClose = null, showClose = false, doneLabel = '完成' } = {}) {
   if (!host) return { destroy() {} };
   const uid = ++seq;
@@ -77,6 +87,15 @@ export function mountThemePanel(host, { onClose = null, showClose = false, doneL
         </button>
       </div>
 
+      <div class="ef-tp-sec-label"><span>信标配色</span><span>只存本机，刷新后保持</span></div>
+      <div class="ef-mode-list" role="radiogroup" aria-label="信标配色">
+        ${PIN_COATINGS.map((c) => `
+          <button type="button" class="ef-mode-btn" role="radio" data-pin-coat="${c.id}" aria-checked="false">
+            <span class="ef-mode-name">${esc(c.label)}</span>
+            <span class="ef-mode-hint">${esc(c.hint)}</span>
+          </button>`).join('')}
+      </div>
+
       <div class="ef-tp-sec-label"><span>点位小卡副行内容</span><span>无评分不硬凑假星</span></div>
       <div class="ef-mode-list" role="radiogroup" aria-label="点位小卡副行内容模式">
         ${SUBLINE_MODES.map((m) => `
@@ -134,7 +153,13 @@ export function mountThemePanel(host, { onClose = null, showClose = false, doneL
     const cs = getClusterSummary();
     $('[data-role="cluster-summary"]').setAttribute('aria-checked', String(cs));
     $('[data-role="cluster-pill"]').textContent = cs ? '开启' : '关闭';
-    for (const b of $$('.ef-mode-btn')) {
+    const coat = readPinCoating();
+    for (const b of $$('[data-pin-coat]')) {
+      const on = coat === b.dataset.pinCoat;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-checked', String(on));
+    }
+    for (const b of $$('[data-mode]')) {
       const on = theme.sublineMode === b.dataset.mode;
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-checked', String(on));
@@ -154,6 +179,13 @@ export function mountThemePanel(host, { onClose = null, showClose = false, doneL
     if (finBtn) { theme = saveTheme({ ...theme, dialFinish: finBtn.dataset.finish }); return; }
     const swBtn = e.target.closest('[data-role="card-top"]');
     if (swBtn) { theme = saveTheme({ ...theme, params: { ...theme.params, cardTopBand: !theme.params.cardTopBand } }); return; }
+    const coatBtn = e.target.closest('[data-pin-coat]');
+    if (coatBtn) {
+      try { localStorage.setItem('map.pinCoating.v1', coatBtn.dataset.pinCoat); } catch { /* ignore */ }
+      try { window.dispatchEvent(new CustomEvent('niuma-pin-coating-change', { detail: { mode: coatBtn.dataset.pinCoat } })); } catch { /* ignore */ }
+      syncView();
+      return;
+    }
     const modeBtn = e.target.closest('[data-mode]');
     if (modeBtn) { setSublineMode(modeBtn.dataset.mode); return; }
     const csBtn = e.target.closest('[data-role="cluster-summary"]');

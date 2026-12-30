@@ -136,7 +136,6 @@ export function createMapEvents(ctx) {
           syncRegionBasemap(null);       // 全部板块 → 回世界底图
         }
         ctx.renderSidebar();
-        ctx.reopenSelectedPopup();
         return;
       }
       // 标签筛选 chips——须放在 input/button 提前返回之前（chips 是 button）

@@ -5,47 +5,44 @@
   z-index: calc(var(--z-sheet) - 40);
   pointer-events: none;
 }
-.mc-top-root .mc-stack, .mc-top-root .mc-latch { pointer-events: auto; }
+.mc-top-root .mc-stack, .mc-top-root .mc-latch, .mc-top-root .mc-search-drop { pointer-events: auto; }
 
-/* 左缘贴边机械拨钮：平时 15px 贴边，收起时略放宽提示可拉出 */
+/* 与搜索框等高齐平的收起/展开手柄（浅底细边小箭头，不再凸出黑黄竖条） */
 .mc-latch {
   position: absolute; left: 0; top: 0;
-  width: 15px; height: 64px;
-  background: var(--mc-black-shell);
-  border: 1px solid var(--mc-black-rim); border-left: 0;
-  border-radius: 0 var(--r-xs) var(--r-xs) 0;
-  box-shadow: var(--ef-shadow-soft);
-  padding: 0; cursor: ew-resize; touch-action: none;
+  width: 28px; height: 41px;
+  background: var(--surface); color: var(--text-1);
+  border: 1px solid var(--border-strong); border-radius: var(--r-xs) 0 0 var(--r-xs);
+  box-shadow: var(--e1); padding: 0; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
+  transition: width var(--dur-2) var(--ease-1), border-radius var(--dur-2) var(--ease-1);
 }
-.mc-latch-bar { position: absolute; right: 1px; top: var(--sp-3); bottom: var(--sp-3); width: 3px; background: var(--ef-signal); }
-.mc-latch-ribs { display: flex; flex-direction: column; gap: var(--sp-1); opacity: .7; }
-.mc-latch-ribs i { display: block; width: 6px; height: 1px; background: var(--mc-rivet); }
-.mc-latch-arrow { display: none; position: relative; z-index: 2; color: var(--ef-bone); width: 12px; height: 12px; }
-.mc-latch-arrow svg { width: 12px; height: 12px; display: block; }
-.mc-latch.open-ready { width: 20px; background: var(--ef-dark); }
-.mc-latch.open-ready .mc-latch-ribs, .mc-latch.open-ready .mc-latch-bar { display: none; }
-.mc-latch.open-ready .mc-latch-arrow { display: block; }
+.mc-latch-icon { display: flex; align-items: center; justify-content: center; transition: transform var(--dur-2) var(--ease-1); }
+.mc-latch-icon svg { width: 14px; height: 14px; display: block; transform: rotate(180deg); }
+.mc-latch.open-ready {
+  width: 32px; height: 32px; top: var(--sp-1);
+  background: var(--surface-translucent); border: 1px solid var(--border);
+  border-radius: var(--r-sm); box-shadow: var(--e2);
+}
+.mc-latch.open-ready .mc-latch-icon svg { transform: rotate(0deg); }
 
-/* 折叠卷收容器：与机械钮左缘无缝贴合 */
+/* 卷收容器：用位移与透明度做收起动画，不用 clip-path 裁切（避免下拉/子元素被切断） */
 .mc-stack {
-  position: absolute; left: 15px; right: 9px; top: 0;
-  clip-path: inset(0 0 0 0 round var(--r-xs));
+  position: absolute; left: 28px; right: 9px; top: 0;
   transform-origin: left center;
-  transition: clip-path var(--dur-2) var(--ease-1), width var(--dur-2) var(--ease-1), opacity var(--dur-1) var(--ease-1);
+  transition: transform var(--dur-2) var(--ease-1), opacity var(--dur-1) var(--ease-1);
 }
 .mc-stack.is-collapsed {
-  clip-path: inset(0 100% 0 0 round var(--r-xs));
-  width: 0; opacity: 0; pointer-events: none;
+  transform: translateX(calc(-100% - 40px));
+  opacity: 0; pointer-events: none;
 }
 .mc-stack.is-collapsed * { pointer-events: none; }
 
-/* 顶部搜索 + 紧凑 24px 铅黑横条 */
+/* 顶部搜索框 */
 .mc-head {
-  background: var(--ef-g1); border: 1px solid var(--ef-ink);
-  border-radius: var(--r-xs) var(--r-xs) 0 0;
-  padding: var(--sp-1); box-shadow: var(--ef-shadow-soft);
-  position: relative; z-index: 32;
+  background: var(--surface); border: 1px solid var(--border-strong);
+  border-radius: var(--r-xs); padding: var(--sp-1);
+  box-shadow: var(--e2); position: relative; z-index: 32;
 }
 .mc-hu-row { display: flex; align-items: center; gap: var(--sp-1); position: relative; }
 .mc-hu-btn {
@@ -58,20 +55,24 @@
 .mc-hu-btn svg { width: 16px; height: 16px; display: block; }
 .mc-hu-input {
   flex: 1; min-width: 0; height: 29px;
-  background: var(--ef-bone); border: 1px solid var(--ef-ink); border-radius: var(--r-xs);
-  padding: 0 var(--sp-2); font-size: 16px; color: var(--ef-ink);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xs);
+  padding: 0 var(--sp-2); font-size: 16px; color: var(--text-1);
 }
+/* 搜索下拉挂在 .mc-top-root 直接子层（脱离 .mc-stack 任何 overflow/transform 裁切），置顶显示 */
 .mc-search-drop {
-  position: absolute; left: 0; right: 0; top: calc(var(--sp-8) + var(--sp-1));
-  background: var(--ef-bone); border: 1px solid var(--ef-ink);
-  max-height: 240px; overflow-y: auto; z-index: 40; box-shadow: var(--e2);
+  position: absolute; left: 28px; right: 9px; top: calc(var(--sp-8) + var(--sp-3));
+  background: var(--surface); color: var(--text-1); border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm); max-height: min(56dvh, 360px); overflow-y: auto; z-index: 60; box-shadow: var(--e3);
 }
+.mc-search-drop[hidden] { display: none; }
 .mc-search-drop button {
   display: block; width: 100%; text-align: left; border: 0; background: transparent;
-  padding: var(--sp-2); font-size: 14px; color: var(--ef-ink); cursor: pointer;
+  padding: var(--sp-2) var(--sp-3); font-size: 14px; color: var(--text-1); cursor: pointer;
   border-bottom: 1px solid var(--border-subtle);
 }
-.mc-search-sub { display: block; font-size: 12px; color: var(--ef-mut); }
+.mc-search-drop button:last-child { border-bottom: 0; }
+.mc-search-sub { display: block; font-size: 12px; color: var(--text-3); }
+
 .mc-hud {
   margin-top: var(--sp-1); height: 24px;
   background: var(--ef-dark); color: var(--ef-bone); border-radius: var(--r-xs);
@@ -197,18 +198,11 @@ html[data-dial-finish="silver"] .mc-ruler i:nth-child(4n+1) { background: var(--
 
 /* 窄屏下替换旧侧栏挤压链与旧控件重叠，宿主抽屉仅作目录浮层 */
 html.mc-mobile-on #sidebar-toggle, html.mc-mobile-on .map-wrap .sidebar-pill { display: none; }
-html.mc-mobile-on .map-wrap .pin-mode-legacy-btn,
-html.mc-mobile-on .map-wrap .ef-map-hud { display: none !important; }
-html.mc-mobile-on .map-wrap [data-gpx-entry],
-html.mc-mobile-on .map-wrap [data-track-cal-entry] { display: none !important; }
-html.mc-mobile-on .map-wrap div[class*="geosearch"] { display: none !important; }
-html.mc-mobile-on .map-wrap .leaflet-top.leaflet-left { top: calc(var(--native-status-top, 0px) + 104px); left: var(--sp-2); }
-html.mc-mobile-on .map-wrap .leaflet-bottom { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
-html.mc-mobile-on #map [data-gpx-toolbox-host] { bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important; max-height: calc(100dvh - 240px); overflow-y: auto; }
+html.mc-mobile-on .map-wrap .leaflet-bottom { bottom: calc(72px + var(--native-safe-bottom, env(safe-area-inset-bottom))); }
+html.mc-mobile-on #map [data-gpx-toolbox-host] { bottom: calc(var(--sp-8) * 2 + var(--sp-4) + var(--native-safe-bottom, env(safe-area-inset-bottom))) !important; max-height: calc(100dvh - 240px); overflow-y: auto; }
 
 /* 纯工具抽屉定稿：手机端点位四级目录彻底移出抽屉，#sidebar 不再在手机端展示（桌面目录列不受影响） */
 html.mc-mobile-on .map-layout #sidebar { display: none !important; }
-html.mc-mobile-on .map-wrap .leaflet-top.leaflet-left { left: var(--sp-2); top: calc(var(--native-status-top, 0px) + 104px); }
 
 /* 纯工具抽屉内部组件（全令牌、字号 >=12px） */
 .mc-tool-head { background: var(--ef-dark); color: var(--ef-bone); padding: var(--sp-3); border-bottom: 2px solid var(--ef-signal); display: flex; align-items: center; justify-content: space-between; flex: none; }
@@ -253,6 +247,18 @@ html.mc-mobile-on .map-wrap .leaflet-top.leaflet-left { left: var(--sp-2); top: 
 .mc-tool-group { background: var(--ef-bone); border: 1px solid var(--border-subtle); margin-bottom: var(--sp-2); }
 .mc-tool-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: var(--sp-2) var(--sp-3); border: 0; border-bottom: 1px solid var(--border-subtle); background: transparent; color: var(--ef-ink); font-size: 14px; font-weight: 600; cursor: pointer; text-align: left; }
 .mc-tool-btn span:last-child { color: var(--ef-mut); font-size: 12px; }
+
+
+/* 专注搜索模式：点选搜索框后只剩搜索框（菜单钮/小卡钮/筛选 HUD/波轮/手柄/底部胶囊/底图小钮全收起） */
+html.mc-search-focus .mc-top-root .mc-latch,
+html.mc-search-focus .mc-top-root .mc-hu-btn,
+html.mc-search-focus .mc-top-root .mc-hud,
+html.mc-search-focus .mc-top-root .mc-lens-wrap,
+html.mc-search-focus .map-wrap .mc-cap-dock,
+html.mc-search-focus .map-wrap .mbt-wrap,
+html.mc-search-focus .map-wrap .bm-fab-wrap { display: none !important; }
+html.mc-search-focus .mc-top-root .mc-stack { left: var(--sp-2); right: var(--sp-2); transform: none; opacity: 1; }
+html.mc-search-focus .mc-top-root .mc-search-drop { left: var(--sp-2); right: var(--sp-2); }
 
 @media (prefers-reduced-motion: reduce) {
   .mc-stack, .mc-cell { transition: none; }

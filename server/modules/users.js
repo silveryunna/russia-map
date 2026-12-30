@@ -78,12 +78,11 @@ export function registerUserRoutes(app, { db, auth, tx, blobStore }) {
     if (target.role === 'admin' && activeAdminCount() <= 1) {
       return reply.code(400).send({ error: '不能删除最后一名可用管理员' });
     }
-    // 删用户级联行与 blob_gc 标记在同一事务原子提交；磁盘文件由 BlobStore 满 24h 宽限期后统一回收（防误删/共享去重安全）
+    // 删用户级联行与轨迹 blob_gc 标记在同一事务原子提交；照片磁盘文件由照片孤儿扫描在 24h 宽限期后按全库引用对账清理
     tx(() => {
-      const mediaPaths = db.prepare('SELECT thumb_path, full_path FROM media WHERE owner_id = ?').all(target.id).flatMap((r) => [r.thumb_path, r.full_path]);
       const trackBlobs = db.prepare('SELECT DISTINCT blob_path FROM track_chunks WHERE owner_id = ?').all(target.id).map((r) => r.blob_path);
-      db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // ON DELETE CASCADE 清 sessions/posts/trips/visits/albums/media/track_* 行
-      if (blobStore) blobStore.release([...mediaPaths, ...trackBlobs]);
+      db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // ON DELETE CASCADE 清 sessions/posts/trips/visits/albums/album_items/place_photos/photos/track_* 行
+      if (blobStore) blobStore.release(trackBlobs);
     });
     return { ok: true };
   });

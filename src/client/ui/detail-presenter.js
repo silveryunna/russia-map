@@ -11,9 +11,10 @@ import { createPlaceRatingApi } from '../api/modules/place-ratings.js';
 export const PLACE_DETAIL_OVERLAY_ID = 'map-place-detail';
 
 export function createDetailPresenter({
-  map, getMode, getNavTarget, onOpenLegacyPopup, onModalChange, onLayoutChange,
+  map, getNavTarget, onModalChange, onLayoutChange,
   isVisited, onToggleVisit,
   overlayStack = null, getStore = null, getPlatformEntry = null, getLoggedIn = null, onAfterSave = null, onDetailClosed = null,
+  getTaxonomy = null, getEffectiveCategoryId = null, onTaxonomyChanged = null, placeNameFor = null, getPoints = null, onLocateOnMap = null, showToast = null,
 } = {}) {
   const internalStack = overlayStack || createOverlayStack({ doc: globalThis.document });
   const ownsBackHandlers = !overlayStack;
@@ -50,18 +51,20 @@ export function createDetailPresenter({
 
     cardApi = createPlaceCard({
       point,
-      store,
+      getStore: () => (getStore ? getStore() : null),
       platformEntry: getPlatformEntry ? getPlatformEntry(point) : null,
       ratingData: null,
       localMine: null,
       loggedIn: !!(getLoggedIn && getLoggedIn()),
       isVisited: (p) => (isVisited ? !!isVisited(p) : false),
       onToggleVisit,
-      onOpenFull: onOpenLegacyPopup ? (p) => {
-        // 完整档案旧弹窗：先关闭悬浮详情，再由外部显式打开（外部已设 autoPan:false 不移地图）
-        close('open-legacy');
-        onOpenLegacyPopup(p);
-      } : null,
+      getTaxonomy: getTaxonomy || undefined,
+      getEffectiveCategoryId: getEffectiveCategoryId || undefined,
+      onTaxonomyChanged: onTaxonomyChanged || undefined,
+      placeNameFor: placeNameFor || undefined,
+      getPoints: getPoints || undefined,
+      onLocateOnMap: onLocateOnMap || undefined,
+      showToast: showToast || undefined,
       onClose: () => close('close-button'),
       onAfterSave: async (_m, card) => {
         if (onAfterSave) await onAfterSave();

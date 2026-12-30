@@ -8,7 +8,8 @@ export function createChromeHelpers(ctx) {
     if (!r || !Array.isArray(r.center) || !ctx.map) return;
     showRegionBoundary(r);            // 边界按需加载；失败在模块内降级为 bbox，不阻塞地图
     syncRegionBasemap(r);             // 板块级底图策略（cn 启用时也只走 WGS，无 GCJ 偏移）
-    ctx.map.flyTo([r.center[0], r.center[1]], r.defaultZoom || 5);
+    const [fy, fx] = ctx.mapProjector.toMap(r.center[0], r.center[1]);
+    ctx.map.flyTo([fy, fx], r.defaultZoom || 5);
   }
 
   function closeSidebarMobile() {
@@ -40,8 +41,7 @@ export function createChromeHelpers(ctx) {
   function focusSidebarSearch() {
     const sb = document.getElementById('sidebar');
     const focus = () => {
-      const el = sb.querySelector('.sb-search') || (window.__geoControl__ && window.__geoControl__.searchElement
-        ? window.__geoControl__.searchElement.input : null);
+      const el = document.querySelector('.mc-hu-input') || sb.querySelector('.sb-search');
       if (el) el.focus();
     };
     if (sb.classList.contains('closed')) {
@@ -80,9 +80,11 @@ export function createChromeHelpers(ctx) {
   }
 
   function mapToast(text) {
+    for (const old of document.querySelectorAll('.map-toast')) old.remove();
     const el = document.createElement('div');
     el.className = 'map-toast';
     el.textContent = text;
+    el.title = String(text || '');
     document.body.appendChild(el);
     setTimeout(() => el.classList.add('show'), 30);
     setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 400); }, 3600);

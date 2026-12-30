@@ -5,7 +5,7 @@
 //  - Projector：wgs84/gcj02 双向投影与原点 datum 声明（toMap/fromMap），setMapDatum 幂等返回变化布尔；
 //  - 静态守卫：业务源码不再读写 window.__amapActive__、不再从 coords.js 引入裸 xy()。
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { diffById, makePinSignature } from '../src/domain/map/marker-diff.js';
 import { createProjector, projectBetween } from '../src/domain/map/projector.js';
 import { wgs2gcj, gcj2wgs } from '../src/domain/geo/coords.js';
@@ -83,8 +83,7 @@ import { wgs2gcj, gcj2wgs } from '../src/domain/geo/coords.js';
     assert.ok(!code.includes('__amapActive__'), `${rel} 不得再读写全局 window.__amapActive__`);
     assert.ok(!/\bxy\s*\(/.test(code), `${rel} 业务调用不得再手调裸 xy()（应走 Projector）`);
   }
-  const facadeCode = strip(readFileSync('src/pages/map/coords.js', 'utf8'));
-  assert.ok(!facadeCode.includes('__amapActive__') && facadeCode.includes('getMapProjector().toMap'), 'coords.js 兼容门面不得直读全局 datum，必须委托 Projector');
+  assert.ok(!existsSync('src/pages/map/coords.js'), '旧 src/pages/map/coords.js 兼容门面已删除，算法与 datum 统一走 domain/geo/coords.js 与 Projector');
   console.log('✅ 3) 静态守卫：__amapActive__ 与业务裸 xy() 已清除通过');
 }
 

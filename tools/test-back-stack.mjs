@@ -97,7 +97,7 @@ function makeFakeDoc() {
 
 // 3) 静态守卫：Escape 自监听清零 + 全局 keydown 监听白名单
 {
-  for (const rel of ['src/shared/theme/dialog.js', 'src/shared/shortcuts.js', 'src/pages/album.js']) {
+  for (const rel of ['src/shared/theme/dialog.js', 'src/shared/shortcuts.js', 'src/pages/album.js', 'src/client/ui/photo-viewer.js']) {
     const s = readFileSync(rel, 'utf8');
     assert.ok(!s.includes("key === 'Escape'") && !s.includes('key==="Escape"'), `${rel} 不得再自行监听 Escape 关闭弹层`);
   }
@@ -109,6 +109,7 @@ function makeFakeDoc() {
     resolve('src/shared/ui/overlay-stack.js'), // 唯一返回栈 Escape LIFO
     resolve('src/shared/shortcuts.js'), // 全局键盘快捷键分发（已无 Escape 分支）
     resolve('src/pages/map/lens/lens-search.js'), // 搜索 input 内局部按键（Enter 选中/Esc 收下拉 blur）
+    resolve('src/client/ui/photo-viewer.js'), // 大图查看器容器（tabindex=-1）局部方向键左右切换/上下抽屉，不监听 Escape
   ]);
   const bad = [];
   for (const f of walk('src')) {

@@ -67,9 +67,12 @@
 @media (min-width: 48rem) {
   .ac-set-sheet { top: var(--sp-6); bottom: var(--sp-6); left: 50%; transform: translateX(-50%); width: min(760px, calc(100vw - var(--sp-8))); border: 1px solid var(--ef-ink); box-shadow: var(--ef-shadow-sel); }
 }
-.ac-set-band { min-height: 48px; background: var(--ef-signal); color: var(--ef-signal-ink); border-bottom: 1px solid var(--ef-signal-ink); display: flex; align-items: center; justify-content: space-between; padding: 0 var(--sp-3); font-weight: 800; font-size: 15px; flex: none; }
-.ac-set-back { min-height: 34px; border: 1px solid var(--ef-signal-ink); background: var(--surface); color: var(--ef-ink); font-size: 12px; font-weight: 700; padding: 0 var(--sp-2); cursor: pointer; }
-.ac-set-tabs { padding: 0 var(--sp-2); border-bottom: 1px solid var(--ef-ink); flex: none; background: var(--ef-bone); }
+.is-native-shell .ac-set-sheet { padding-top: var(--native-status-top); }
+.ac-set-band { min-height: 46px; background: var(--surface); color: var(--text-1); border-bottom: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between; padding: 0 var(--sp-3); font-weight: 700; font-size: 16px; flex: none; }
+.ac-set-title { flex: 1; text-align: center; }
+.ac-set-back { width: 34px; height: 34px; min-height: 34px; flex: none; border: 0; background: transparent; color: var(--text-1); padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-pill); cursor: pointer; }
+.ac-set-back:active { background: var(--surface-sunken); }
+.ac-set-tabs { padding: 0 var(--sp-2); border-bottom: 1px solid var(--border-subtle); flex: none; background: var(--surface); overflow: hidden; }
 #ac-body.ac-set-body { flex: 1; overflow-y: auto; padding: var(--sp-3); }
 .ac-set-body .fr-form, .ac-set-body .card { border-radius: 0; background: var(--surface); border: 1px solid var(--ef-hair); margin-top: 0; margin-bottom: var(--sp-3); padding: var(--sp-3); }
 .ac-set-body .pl-btn.primary { background: var(--ef-signal); color: var(--ef-signal-ink); border: 1px solid var(--ef-signal-ink); border-radius: 0; font-weight: 800; }

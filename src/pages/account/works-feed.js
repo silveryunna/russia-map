@@ -1,7 +1,7 @@
 // 「我的」作品流子模块（封面骨架 + 4 统计 + 4 文字 Tab + 双列作品卡 + 三态角标切换）
 // 从 account.js 拆出；笔记/轨迹辅助弹层走注入的共享 OverlayStack。
 import { createPostsApi } from '../../client/api/modules/posts.js';
-import { createAlbumsApi } from '../../client/api/modules/albums.js';
+import { createPhotosApi } from '../../client/api/modules/photos.js';
 import { iconSvg } from '../../shared/ui/ui-icons.js';
 import { placeTileHtml, bindPlaceTileCoverLoader, trackCoverHtml } from '../../shared/ui/place-tile.js';
 import { openLocalTrackStore } from '../../client/storage/track-store.js';
@@ -87,6 +87,38 @@ export function createAccountWorksFeed({
     }
   }
 
+  const visitCovers = new Map();
+  const visitCoverQueried = new Set();
+
+  function applyVisitCover(pid) {
+    const info = visitCovers.get(pid);
+    if (!info || !info.thumbUrl || !appEl) return;
+    appEl.querySelectorAll(`[data-testid="works-visit"] [data-card-pid="${CSS.escape(pid)}"] .pt-cover`).forEach((coverEl) => {
+      if (coverEl.querySelector('.pt-photo')) return;
+      const img = doc.createElement('img');
+      img.className = 'pt-photo is-ready';
+      img.src = info.thumbUrl;
+      img.alt = '';
+      img.loading = 'lazy';
+      coverEl.insertBefore(img, coverEl.querySelector('.pt-cat-chip'));
+    });
+  }
+
+  function fetchVisitCovers(ids) {
+    for (const id of ids) {
+      if (visitCovers.has(id)) applyVisitCover(id);
+    }
+    const fresh = ids.filter((id) => !visitCoverQueried.has(id)).slice(0, 200);
+    if (!fresh.length) return;
+    fresh.forEach((id) => visitCoverQueried.add(id));
+    createPhotosApi().placeSummaries(fresh).then((res) => {
+      if (destroyed || !res || !res.covers) return;
+      for (const [pid, info] of Object.entries(res.covers)) {
+        if (info && info.thumbUrl) { visitCovers.set(pid, info); applyVisitCover(pid); }
+      }
+    }).catch(() => {});
+  }
+
   async function ensureAlbumsLoaded(force = false) {
     if (!getMe()) return;
     if (albumsCache.status === 'loading') return;
@@ -94,7 +126,7 @@ export function createAccountWorksFeed({
     albumsCache.status = 'loading';
     if (works.tab === 'album') renderWorks();
     try {
-      const api = createAlbumsApi();
+      const api = createPhotosApi();
       let list = [];
       try {
         const j = await api.listAlbums('mine');
@@ -239,6 +271,7 @@ export function createAccountWorksFeed({
         });
       }).join('')}</div><div class="ac-work-tip">点击打卡卡片可原地打开点位详情（含平台分与我的私人米其林翻页卡）。</div>`;
       bindPlaceTileCoverLoader(appEl);
+      fetchVisitCovers(rows.map((r) => r.id));
       return;
     }
 
@@ -275,7 +308,7 @@ export function createAccountWorksFeed({
     const items = albumsCache.items.filter((a) => works.visFilter === 'all' || (a.visibility || 'private') === works.visFilter);
     const errBar = albumsCache.err ? `<div class="ac-banner">相册列表暂未刷新（${esc(albumsCache.err)}）。联网后可点重试。</div>` : '';
     if (!items.length) {
-      box.innerHTML = errBar + `<div class="ac-empty"><div class="ac-empty-title">${albumsCache.status === 'loading' ? '正在加载你的相册…' : '还没有你的相册'}</div><p>去相册页新建相册或从 NAS 导入照片，回来这里就是你的作品墙。</p><div class="ac-btn-row"><button type="button" class="pl-btn" data-retry-albums>重新加载</button><a class="pl-btn primary" href="./album.html" style="text-decoration:none;display:inline-flex;align-items:center">去相册页</a></div></div>`;
+      box.innerHTML = errBar + `<div class="ac-empty"><div class="ac-empty-title">${albumsCache.status === 'loading' ? '正在加载你的相册…' : '还没有你的相册'}</div><p>去相册页上传旅行照片或创建相册，回来这里就是你的作品墙。</p><div class="ac-btn-row"><button type="button" class="pl-btn" data-retry-albums>重新加载</button><a class="pl-btn primary" href="./album.html" style="text-decoration:none;display:inline-flex;align-items:center">去相册页</a></div></div>`;
       return;
     }
     box.innerHTML = errBar + `<div class="feed-2col" data-testid="works-album">${items.map((a) => `
@@ -356,7 +389,7 @@ export function createAccountWorksFeed({
       item.visibility = next;
       renderWorks();
       try {
-        await createAlbumsApi().updateAlbum(id, { visibility: next });
+        await createPhotosApi().updateAlbum(id, { visibility: next });
         onToast(`相册已设为「${visLabel(next)}」`);
       } catch (err) {
         item.visibility = prev;

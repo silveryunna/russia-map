@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TYPE_VOCAB as TYPE_VOCAB_LIST } from './type-vocab.mjs';
 import { CATEGORY_NODES } from '../src/domain/taxonomy/registry.js';
+import { checkChinaBoundary } from './check-china-boundary.mjs';
 
 const dir = resolve(process.argv[2] || './public/data');
 let fail = 0;
@@ -372,6 +373,11 @@ if (existsSync(resolve(dir, 'ratings.json'))) {
   if (transBad.length) err(`交通类点位不应带评分：${transBad.join('、')}`);
   ok(`评分快照 ${Object.keys(r.items || {}).length} 个点位 / ${nRatings} 条评分（仅链接 ${Object.keys(r.resolved || {}).length}，未找到 ${(r.nodata || []).length}），采集于 ${r.updated}`);
 }
+
+try {
+  const b = checkChinaBoundary();
+  ok(`国界合规：主权判定 ${b.sovereignChecks} 项、纯陆地不盖海域 ${b.landChecks} 项、南海十段线 ${b.dashSegments} 段全部通过`);
+} catch (e) { err('国界合规校验失败：' + ((e && e.message) || e)); }
 
 if (fail) {
   console.error(`\n${fail} 个问题，请修复后再发布`);

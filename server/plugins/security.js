@@ -25,7 +25,8 @@ export function installSecurity(app, { config }) {
   app.addHook('onSend', async (req, reply, payload) => {
     applyCorsHeaders(req, reply, config);
     reply.header('X-Content-Type-Options', 'nosniff');
-    if (req.url.startsWith('/api/')) {
+    if (req.url.startsWith('/api/') && !reply.hasHeader('Cache-Control')) {
+      // 默认 JSON API 防缓存；显式设置了 Cache-Control 的路由（如照片图片分级缓存、公共目录快照 ETag 缓存）尊重其设置
       reply.header('Cache-Control', 'no-store');
     }
     return payload;

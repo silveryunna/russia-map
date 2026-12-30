@@ -82,11 +82,22 @@ public class NativeShellPlugin extends Plugin {
                     if (resId > 0) topPx = getContext().getResources().getDimensionPixelSize(resId);
                 }
             } catch (Exception ignored) { /* 兜底 0 交由网页回退默认令牌 */ }
+            int bottomPx = 0;
+            try {
+                android.view.View root = getBridge().getWebView();
+                androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(root);
+                if (insets != null) {
+                    bottomPx = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom;
+                }
+            } catch (Exception ignored) { }
             float density = getContext().getResources().getDisplayMetrics().density;
             int topCssPx = density > 0 ? Math.round(topPx / density) : 0;
+            int bottomCssPx = density > 0 ? Math.round(bottomPx / density) : 0;
             JSObject out = new JSObject();
             out.put("topCssPx", topCssPx);
             out.put("topNativePx", topPx);
+            out.put("bottomCssPx", bottomCssPx);
+            out.put("bottomNativePx", bottomPx);
             out.put("density", density);
             call.resolve(out);
         });

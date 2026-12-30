@@ -18,7 +18,7 @@ const APPLY = process.argv.includes('--apply');
 const FILE = 'data/points.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// GCJ-02 -> WGS-84（算法基准见 src/pages/map/coords.js 的 gcj2wgs）
+// GCJ-02 -> WGS-84（算法基准见 src/domain/geo/coords.js 的 gcj2wgs）
 const PI = Math.PI, A = 6378245.0, EE = 0.00669342162296594323;
 const outOfChina = (lat, lng) => lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271;
 function tLat(x, y) { let r = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x)); r += (20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2 / 3; r += (20 * Math.sin(y * PI) + 40 * Math.sin(y / 3 * PI)) * 2 / 3; r += (160 * Math.sin(y / 12 * PI) + 320 * Math.sin(y * PI / 30)) * 2 / 3; return r; }

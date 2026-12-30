@@ -19,18 +19,30 @@
 
 > 结论：本仓库最终采用的许可证（代码 MIT）与上述任何许可证都不冲突，因为我们没有复制 AGPL / 无许可证仓库的代码。
 
+### 1b. 2026-12-30 大修参考的开源项目（交互与架构思路参考，全部 clean-room 自写，零复制源码）
+
+| 仓库 / 规范 | 许可证（已逐项核验官方 LICENSE / API） | 借鉴的产品/机制思路 | 红线与边界 |
+|---|---|---|---|
+| [Organic Maps](https://github.com/organicmaps/organicmaps) | 代码 **Apache-2.0**（地图数据 ODbL 另计） | 地图默认极简干净、底图切换收纳成单一小图标/弹层、设置项与底图解耦 | 未复制其 C++/Java 源码；保留 Apache 版权意识（未来若抄任何片段须附 NOTICE） |
+| [OsmAnd](https://github.com/osmandapp/OsmAnd) | **代码 GPLv3**，美术资源 **CC-BY-NC-ND 4.0** | 底图配置与图层来源分离、离线数据按区域管理的表盘化交互概念（里程碑二离线瓦片表盘参考方向） | **GPLv3 代码与 CC-BY-NC-ND 美术绝不复制、不改图、不搬字符串资源**；仅独立设计交互 |
+| [uMap](https://github.com/umap-project/umap) | **AGPL-3.0**（官方 LICENSE 首段确认 Affero GPL v3 or later） | 地图工具轨收纳、点位详情与地图状态分离的面板组织方式 | **AGPL-3.0 一行不抄**（防网络服务传染） |
+| [OSM iD](https://github.com/openstreetmap/iD) | **ISC** | FieldSpec 声明式字段注册（`type/options/strings`、字段归属与前置条件）驱动详情/表单 Section 插件化，替代散写模板 | 未复制 iD 源码；字段词表与模型按本站 `fields.js`/`taxonomy` 自建 |
+| [MBTiles 1.3 规范](https://github.com/mapbox/mbtiles-spec) | 规范文档 **CC BY 3.0 Unported** | 里程碑二离线瓦片包的 SQLite 瓦片容器与 `metadata` 表结构约定 | 自行按规范实现读写；规范署名 Mapbox；不引入无许可证的旧 `node-mbtiles` 包 |
+| [Capgo capacitor-updater](https://github.com/Cap-go/capacitor-updater) | **MPL-2.0**（GitHub API `spdx_id` 实测为 MPL-2.0） | 仅借鉴「手动界面资源更新包 + 版本校验 + 失败自动回滚到内置包」的状态机思路（里程碑二 1A 包参考） | 未复制其 MPL-2.0 源码（若未来复制或修改其文件会触发文件级 MPL 开源义务，默认坚持 clean-room） |
+| [Lychee](https://github.com/LycheeOrg/Lychee) / [PiGallery2](https://github.com/bpatrik/pigallery2) / [LibrePhotos](https://github.com/LibrePhotos/librephotos) / [Aves](https://github.com/deckerst/aves) | **MIT** / **MIT** / **MIT** / **BSD-3-Clause**（均已拉取官方 LICENSE 原文核验） | 相册领域建模：照片资产独立、相册为合集（多对多）、按日期/地点聚类成集、标星精选与回收站、胶片条与网格列数切换、照片地图模式 | 未复制上述仓库代码（Lychee 为 PHP、PiGallery2 为 Node/TS、Aves 为 Flutter/Dart，技术栈亦不同），仅参考领域概念与产品形态 |
+
+> N1 去 NAS 说明：本仓库曾在旧相册试验 Immich API 导入（已在本轮物理删除 `server/modules/immich.js`）。现行架构**不调用 Immich 任何接口**；文档给用户的可选玩法仅是用户在**自己的 NAS 上**把已拉取备份的文件夹以只读方式挂进用户**自行安装的 Immich** 官方 External Library（Immich 本体 AGPL-3.0，与本站进程完全隔离，本站代码零链接零调用）。
+
+
 ## 2. 运行时依赖
 
 | 包 | 用途 | 许可证 |
 |---|---|---|
 | `leaflet` | 地图引擎 | BSD-2-Clause |
-| `leaflet-geosearch` | 地点搜索控件 | 见 npm 包声明 |
-| `leaflet.fullscreen` | 全屏控件 | 见 npm 包声明 |
-| `leaflet.locatecontrol` | 定位控件 | 见 npm 包声明 |
 | `leaflet.markercluster` | 点位聚合 | 见 npm 包声明 |
 | `marked` | Markdown 渲染 | MIT |
 | `zod` | 前后端共享请求/响应契约校验 | MIT |
-| `@fastify/multipart` | 相册 JPEG 双文件 multipart 上传（传递依赖 @fastify/busboy 等全为 MIT 纯 JS，已实测无 .node 二进制，Fastify 5.x 对应） | MIT |
+| `@fastify/multipart`（`server/package.json`） | 照片库 V2 `view`/`thumb`/可选 `orig` multipart 上传（传递依赖 @fastify/busboy 等全为 MIT 纯 JS，已实测无 .node 二进制，Fastify 5.x 对应） | MIT |
 | `fastify` | Node 服务端 HTTP 框架（`/api/v1`，纯 JS，传递依赖全为 MIT/ISC/BSD-3-Clause，已实测无原生 `.node` 二进制） | MIT |
 | `vite`（dev） | 构建 | MIT |
 | `@capacitor/core` / `@capacitor/android`（7.6.11） | 安卓 native-shell 壳运行时（远程加载 `https://julyyunna.art`，不打包业务源码） | MIT |
@@ -47,7 +59,9 @@
 |---|---|---|
 | OpenStreetMap / OSM-DE | 境外底图 | ODbL：需署名，衍生数据库需同许可 |
 | Esri World Imagery | 境外卫星底图 | 遵守 Esri 服务条款 |
-| 天地图 | 境内底图 | Key 为服务端类型，只存在服务器 nginx `/tdt/` 反代，前端不持有 |
+| 天地图 | 境内可选底图之一 + `frykit` 天地图国界数据源（生成 `china-land-mask.json`/`china-border-lines.json`） | Key 为服务端类型，只存在服务器 nginx `/tdt/` 反代，前端不持有；国界辅助层基于天地图行政边界数据整理，仅用于地图国界合规显示 |
+| 高德地图瓦片（`webrd0{1-4}.is.autonavi.com`） | 中国默认底图（GCJ-02 自动补偿）与导航跳转 | 按高德地图服务条款使用，不在网页 SW 离线缓存跨域瓦片；点位原始坐标仍存 WGS84 |
+| 腾讯地图瓦片（`rt{0-3}.map.gtimg.com`） | 中国可选底图（GCJ-02 自动补偿） | 按腾讯位置服务条款使用，不在网页 SW 离线缓存跨域瓦片 |
 | 2GIS Routing API | `data/transit-matrix.json` 路线样本（主力来源，83 条） | 仅存时长/距离等派生数值，不落原始响应、不转售；配额受限 |
 | FOSSGIS OSRM（`routing.openstreetmap.de`） | `data/transit-matrix.json` 补采的 6 条驾车样本（2GIS Demo Key 覆盖不到或配额耗尽的段） | 底层数据为 OpenStreetMap（**ODbL**）：需署名，衍生数据库需同许可；公共实例由志愿者运营，只补缺口，禁止批量抓取 |
 | 携程 / 问道 API | `data/ratings.json` 第三方评分 | 按接口条款使用，标注来源 |

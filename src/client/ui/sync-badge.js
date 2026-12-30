@@ -26,13 +26,18 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
 
   const styleEl = doc.createElement('style');
   styleEl.textContent = `
-.sb-root { position: fixed; right: var(--sp-4); bottom: var(--sp-4); z-index: 900; font-family: var(--font-ui); font-size: 12px; color: var(--text-1); }
-.sb-pill { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-pill); background: var(--card); border: 1px solid var(--border-strong); box-shadow: var(--e2); cursor: pointer; min-height: 32px; }
-.sb-pill::after { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--muted); }
+.sb-root { position: fixed; right: var(--sp-4); bottom: calc(var(--sp-8) * 2 + var(--sp-3) + var(--native-safe-bottom, env(safe-area-inset-bottom))); z-index: calc(var(--z-sheet) - 10); font-family: var(--font-ui); font-size: 12px; color: var(--text-1); }
+.sb-root.is-docked { position: static; z-index: auto; display: flex; align-items: center; }
+.sb-pill { position: relative; display: flex; align-items: center; justify-content: center; width: 32px; height: 36px; padding: 0; border-radius: var(--r-sm); background: var(--surface-translucent); color: var(--text-1); border: 1px solid var(--border-strong); box-shadow: var(--e1); cursor: pointer; }
+.sb-pill svg { width: 17px; height: 17px; display: block; }
+.sb-pill::after { content: ''; position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--muted); border: 1px solid var(--surface); }
 .sb-pill[data-tone="ok"]::after { background: var(--success); }
 .sb-pill[data-tone="busy"]::after { background: var(--info); }
 .sb-pill[data-tone="warn"]::after { background: var(--danger); }
-.sb-panel { position: absolute; right: 0; bottom: calc(100% + var(--sp-2)); width: min(360px, calc(100vw - 32px)); max-height: 60vh; overflow: auto; background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--e2); padding: var(--sp-3); display: none; }
+.sb-badge { position: absolute; top: -5px; left: -5px; min-width: 14px; height: 14px; border-radius: var(--r-pill); background: var(--danger); color: var(--surface); font-size: 12px; line-height: 14px; text-align: center; }
+.sb-badge[hidden] { display: none; }
+.sb-panel { position: absolute; right: 0; bottom: calc(100% + var(--sp-2)); z-index: var(--z-sheet); width: min(360px, calc(100vw - 24px)); max-height: 60vh; overflow: auto; background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--e2); padding: var(--sp-3); display: none; }
+.sb-root.is-docked .sb-panel { position: fixed; right: var(--sp-3); bottom: calc(var(--sp-8) * 2 + var(--sp-6) + var(--native-safe-bottom, env(safe-area-inset-bottom))); }
 .sb-panel.open { display: block; }
 .sb-item { border-top: 1px solid var(--border-subtle); padding-top: var(--sp-2); margin-top: var(--sp-2); }
 .sb-ops { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-1); }
@@ -46,7 +51,7 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
   root.id = 'niuma-sync-badge-root';
   root.innerHTML = `
     <div class="sb-panel" id="sb-panel"></div>
-    <button type="button" class="sb-pill" id="sb-pill" aria-expanded="false" aria-controls="sb-panel"></button>
+    <button type="button" class="sb-pill" id="sb-pill" aria-expanded="false" aria-controls="sb-panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 17.8 8a5 5 0 0 1-.3 10H6.5z"/></svg><span class="sb-badge" data-sb-badge hidden></span></button>
   `;
   doc.body.appendChild(root);
 
@@ -136,7 +141,13 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
   function renderFromLatest() {
     const { tone, text } = toneAndText(latestStatus);
     pill.dataset.tone = tone;
-    pill.textContent = text;
+    pill.title = text;
+    pill.setAttribute('aria-label', text + '（点击查看同步详情）');
+    const st = latestStatus || {};
+    const warnN = Number(st.conflictCount || 0) + Number(st.failedCount || 0) || Number(st.pendingCount || st.blockedCount || 0);
+    const n = warnN > 0 ? warnN : 0;
+    const badge = pill.querySelector('[data-sb-badge]');
+    if (badge) { badge.hidden = n === 0; badge.textContent = n > 99 ? '99+' : String(n); }
     pill.setAttribute('aria-expanded', open ? 'true' : 'false');
     renderPanel(latestStatus, latestItems);
   }

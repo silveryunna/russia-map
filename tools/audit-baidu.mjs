@@ -11,7 +11,7 @@
 //   BAIDU_MAP_AUTH_TOKEN=xxx node tools/audit-baidu.mjs --all [--refresh] [--apply-conf]
 // 纪律：只升置信度（--apply-conf，需 <150m 且名称命中 ≥0.9），不改坐标；坐标调整一律人工。
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { gcj2wgs } from '../src/pages/map/coords.js';
+import { gcj2wgs } from '../src/domain/geo/coords.js';
 import { CN_CITIES, CITY_REGION, PROVINCE, AGREE, FAR, distM, cleanName, coreName, nameScore } from './lib/audit-shared.mjs';
 
 const TOKEN = process.env.BAIDU_MAP_AUTH_TOKEN || '';

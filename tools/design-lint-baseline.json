@@ -1,12 +1,17 @@
 {
  "updatedAt": "2026-12-30",
  "files": {
+  "src/client/ui/photo-viewer.css": {
+   "L7": 2
+  },
   "src/client/ui/place-card.css": {
-   "L7": 3
+   "L7": 2
+  },
+  "src/pages/account-dossier.css": {
+   "L7": 1
   },
   "src/pages/album.css": {
-   "L1": 1,
-   "L2": 1
+   "L7": 1
   },
   "src/pages/form-common.css": {
    "L7": 32,
@@ -19,11 +24,14 @@
   "src/pages/map/lens/mobile-shell.css": {
    "L7": 4
   },
+  "src/pages/map/map-bottom-tools.css": {
+   "L7": 1
+  },
   "src/pages/map.css": {
-   "L7": 66,
-   "L1": 66,
-   "L2": 22,
-   "L6": 13
+   "L7": 56,
+   "L1": 48,
+   "L2": 15,
+   "L6": 10
   },
   "src/pages/notes.css": {
    "L7": 27,
@@ -51,8 +59,8 @@
    "V1": 2
   },
   "src/pages/map/layers.js": {
-   "L1JS": 6,
-   "V1": 4
+   "L1JS": 4,
+   "V1": 1
   },
   "src/pages/map/map-context.js": {
    "L1JS": 1,
@@ -84,9 +92,6 @@
   },
   "src/domain/trip/offline.js": {
    "V1": 5
-  },
-  "src/pages/map/map-popup-taxonomy.js": {
-   "V1": 1
   },
   "src/pages/map.js": {
    "V1": 1

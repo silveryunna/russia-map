@@ -1,39 +1,5 @@
 /* 终末地风「高级灰 × 信号黄」外观与小卡组件样式（颜色只引用 tokens.css 的 --ef-* 令牌） */
 
-/* ===== 地图右上 HUD（Leaflet 右上角原生容器内纵向排列，不压其它控件） ===== */
-.ef-map-hud {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--sp-2);
-}
-.ef-hud-btn {
-  position: relative;
-  min-height: 36px;
-  padding: var(--sp-1) var(--sp-3);
-  border: 1px solid var(--ef-hair);
-  border-radius: var(--r-pill);
-  background: var(--ef-dark);
-  color: var(--ef-on-dark);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.2;
-  cursor: pointer;
-  box-shadow: var(--e2);
-  white-space: nowrap;
-}
-.ef-hud-btn.is-on {
-  background: var(--ef-signal);
-  color: var(--ef-signal-ink);
-  border-color: var(--ef-signal-ink);
-  font-weight: 800;
-}
-.ef-hud-btn.is-plain {
-  background: var(--ef-bone);
-  color: var(--ef-ink);
-  border-color: var(--ef-ink);
-}
-
 /* ===== 点位小卡覆盖层（容器不拦截地图手势，只有卡片本身可点） ===== */
 .ef-mc-layer {
   position: absolute;

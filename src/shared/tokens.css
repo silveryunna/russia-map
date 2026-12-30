@@ -76,7 +76,13 @@
   --z-sheet: 1050;
   --z-dialog: 1000;
   --z-toast: 1100;
-  --native-status-top: 28px;
+  --native-status-top: 0px;
+  --native-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --viewer-bg: #121315;
+  --viewer-panel: #1E2024;
+  --viewer-ink: #F8F9FA;
+  --viewer-sub: #C7CBD2;
+  --viewer-accent: #E4F34A;
 
   /* 排版与动效 */
   --font-ui: system-ui, -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
@@ -184,3 +190,5 @@
   --mc-silver-sub: #5A606A;
   --mc-center-ink: #16181B;
 }
+
+html.is-native-shell { --native-status-top: 34px; --native-safe-bottom: 20px; }

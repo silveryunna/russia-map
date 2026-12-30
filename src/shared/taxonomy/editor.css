@@ -1,0 +1,18 @@
+/* 内嵌分类编辑器样式（个人偏好 + 管理员公共 Git 提案；全令牌无内联字号） */
+.tx-root { border-top: 1px solid var(--border-subtle); padding: var(--sp-3) 0 var(--sp-1); font-size: 13px; color: var(--text-1); }
+.tx-tabs { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.tx-tab { flex: 1; min-height: 34px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-2); font-size: 13px; cursor: pointer; }
+.tx-tab.is-on { border-color: var(--brand); color: var(--text-1); font-weight: 700; background: var(--brand-soft); }
+.tx-section[hidden] { display: none; }
+.tx-cap { font-size: 12px; color: var(--text-3); line-height: 1.5; margin-bottom: var(--sp-2); }
+.tx-lbl { font-size: 12px; color: var(--text-2); margin: var(--sp-1) 0; display: block; }
+.tx-select { width: 100%; min-height: 36px; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0 var(--sp-2); font-size: 13px; background: var(--surface); color: var(--text-1); box-sizing: border-box; }
+.tx-facets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-1) var(--sp-2); max-height: 120px; overflow-y: auto; background: var(--surface-sunken); padding: var(--sp-2); border-radius: var(--r-xs); }
+.tx-facet-item { display: flex; align-items: center; gap: var(--sp-1); font-size: 12px; color: var(--text-1); cursor: pointer; }
+.tx-facet-item input { accent-color: var(--brand); }
+.tx-ops { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); flex-wrap: wrap; }
+.tx-status { font-size: 12px; color: var(--text-2); margin-top: var(--sp-2); min-height: 16px; line-height: 1.4; }
+.tx-export { width: 100%; font-size: 12px; margin-top: var(--sp-1); box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--r-xs); padding: var(--sp-1); background: var(--surface); color: var(--text-1); }
+.tx-badge-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-3); margin-bottom: var(--sp-2); }
+.tx-btn { min-height: 34px; padding: var(--sp-1) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-1); font-size: 13px; font-weight: 600; cursor: pointer; }
+.tx-btn.tx-pri { background: var(--ef-signal); border-color: var(--ef-signal-ink); color: var(--ef-signal-ink); }

@@ -80,14 +80,6 @@ export function createMarkersOps(ctx) {
     }
   }
 
-  function reopenSelectedPopup() {
-    if (ctx.detailPresenter && ctx.detailPresenter.isOpen()) return; // 悬浮 BottomSheet 详情打开期间绝不重开旧 Leaflet popup 干扰表单
-    if (!ctx.state.selected) return;
-    const m = ctx.markerById.get(ctx.state.selected);
-    if (!m || !ctx.map.hasLayer(m) || m.isPopupOpen()) return;
-    m.openPopup(); // 仅在重建后的新 marker（弹窗未开）上打开，触发 popupopen 绑定内部按钮
-  }
-
   async function toggleVisitById(id) {
     if (!id || !ctx.visitRepo) return false;
     let added = false;
@@ -118,6 +110,14 @@ export function createMarkersOps(ctx) {
 
   function selectMarkerOnMap(pid, m) {
     ctx.selectionStore.select(pid);
+  }
+
+  // 点位图针唯一点击入口：选点打卡模式下完成打卡不开详情；否则原地弹出唯一 PlaceCard（绝不移动地图、不弹 Leaflet 旧 popup）
+  function onPointMarkerClick(pid, m) {
+    if (ctx.checkinArm && ctx.checkinArm.isArmed()) { void ctx.runArmedPick(pid); return; }
+    selectMarkerOnMap(pid, m);
+    const p = ctx.pointById.get(pid);
+    if (p && ctx.detailPresenter) ctx.detailPresenter.open(p);
   }
 
   function refreshMarkers() {
@@ -171,8 +171,7 @@ export function createMarkersOps(ctx) {
         highlighted: item.highlighted, coatingMode: ctx.pinCoatingMode, cityColor: item.color,
       })));
       const m = L.marker(ctx.mapProjector.toMap(p.lat, p.lon), { icon: makeIcon(item.selected), autoPanOnFocus: false });
-      m.bindPopup(ctx.popupHtml(p), { closeButton: true, autoPan: false });
-      m.on('click', () => ctx.selectMarkerOnMap(p.id, m));
+      m.on('click', () => onPointMarkerClick(p.id, m));
       const g = ctx.markerGroupFor(item.groupKey);
       pushToMapArr(addByGroup, g, m); // 先收集，稍后统一批量 addLayers 入簇
       ctx.markerRecords.set(item.id, { id: item.id, marker: m, group: g, sig: item.sig, groupKey: item.groupKey, lat: p.lat, lon: p.lon });
@@ -222,11 +221,18 @@ export function createMarkersOps(ctx) {
       }
     }
   
-    // 底图 datum 翻转（WGS↔GCJ）：所有存活 marker 实例原位 setLatLng 重投影，不销毁任何 DOM/marker 对象
+    // 底图 datum 翻转（WGS↔GCJ）：所有存活 marker 实例原位 setLatLng 重投影，不销毁任何 marker 实例；
+    // 批量期间临时置 _ignoreMove 防止 markercluster 对每个 marker 的 move 逐个 remove/add 重算聚簇，结束后每组只 refreshClusters 一次。
     if (datumChanged) {
+      const touchedGroups = new Set();
       for (const rec of ctx.markerRecords.values()) {
-        if (rec && rec.marker) rec.marker.setLatLng(ctx.mapProjector.toMap(rec.lat, rec.lon));
+        if (rec && rec.marker) {
+          const g = rec.group;
+          if (g && typeof g.refreshClusters === 'function' && !touchedGroups.has(g)) { touchedGroups.add(g); g._ignoreMove = true; }
+          rec.marker.setLatLng(ctx.mapProjector.toMap(rec.lat, rec.lon));
+        }
       }
+      for (const g of touchedGroups) { g._ignoreMove = false; g.refreshClusters(); }
     }
   
     // 3) 路线模式下的数字标记（路线模式点位数少，且路线层独立）
@@ -248,8 +254,7 @@ export function createMarkersOps(ctx) {
         if (!m) {
           m = L.marker(ctx.mapProjector.toMap(p.lat, p.lon), { icon: makeIcon(ctx.state.selected === p.id), autoPanOnFocus: false });
           m._placeId = p.id;
-          m.bindPopup(ctx.popupHtml(p), { closeButton: true, autoPan: false });
-          m.on('click', () => ctx.selectMarkerOnMap(p.id, m));
+              m.on('click', () => onPointMarkerClick(p.id, m));
           m.addTo(ctx.routesGroup);
         }
         ctx.iconMakerById.set(p.id, makeIcon);
@@ -267,8 +272,6 @@ export function createMarkersOps(ctx) {
     }
   
     ctx.syncRegionVisibility();
-    // 选中点位的图层若仍在地图上且未由 BottomSheet 接管，重开弹窗（reopenSelectedPopup 内部已守卫详情开着时直接 return）
-    if (ctx.state.selected && ctx.map.hasLayer(ctx.markerById.get(ctx.state.selected))) ctx.reopenSelectedPopup();
     // 视图钥匙变化时才 fitBounds（筛选/切换页签/选动线），点选/高亮/打卡不移动地图
     const key = ctx.state.tab + '|' + ctx.state.city + '|' + ctx.state.region + '|' + (route ? route.id : '');
     if (bounds.length && !ctx.suppressFit && key !== ctx.lastFitKey) {
@@ -319,6 +322,6 @@ export function createMarkersOps(ctx) {
     }, 850);
   }
 
-  return { rebuildLensPred, pinSigFor, onSelectionStoreChange, visiblePoints, fitLensBounds, regionKeyOf, markerGroupFor, syncRegionVisibility, reopenSelectedPopup, toggleVisitById, runArmedPick, selectMarkerOnMap, refreshMarkers, drawMyLoc, flyToPoint };
+  return { rebuildLensPred, pinSigFor, onSelectionStoreChange, visiblePoints, fitLensBounds, regionKeyOf, markerGroupFor, syncRegionVisibility, toggleVisitById, runArmedPick, selectMarkerOnMap, onPointMarkerClick, refreshMarkers, drawMyLoc, flyToPoint };
 }
 

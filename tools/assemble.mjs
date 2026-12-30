@@ -58,6 +58,8 @@ for (const f of ['sw.js', 'manifest.json', 'favicon.png', 'icon-192.png', 'icon-
       'data/overlays.json',
       'data/ratings.json',
       'data/china-boundary.json',
+      'data/china-land-mask.json',
+      'data/china-border-lines.json',
     ];
     const shellBlock = (src.match(/const SHELL_ASSETS\s*=\s*\[([\s\S]*?)\]/) || [])[1] || '';
     const shellSet = new Set([...shellBlock.matchAll(/'([^']+)'/g)].map((m) => m[1]));

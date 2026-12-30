@@ -135,5 +135,23 @@ while read -r oldrev newrev refname; do
     rm -f "$BASE/.hook-next"
   fi
 
+  # 自动同步运维脚本母本到 /srv/niuma/bin（cron 直接执行该目录脚本；同步失败不影响本次已成功部署）
+  mkdir -p "$BASE/bin"
+  for s in backup-app-db.sh health-check.sh; do
+    if git show "$newrev:tools/deploy/$s" > "$BASE/bin/.$s.next" 2>/dev/null; then
+      sed -i 's/\r$//' "$BASE/bin/.$s.next"
+      if bash -n "$BASE/bin/.$s.next"; then
+        chmod 755 "$BASE/bin/.$s.next"
+        mv -f "$BASE/bin/.$s.next" "$BASE/bin/$s" 2>/dev/null || true
+      else
+        rm -f "$BASE/bin/.$s.next"
+      fi
+    fi
+  done
+  # 确保每日 03:53 备份 cron 存在（幂等：按标记注释判断，不重复追加）
+  if ! crontab -l 2>/dev/null | grep -q 'niuma-app-db-backup'; then
+    (crontab -l 2>/dev/null || true; echo '53 3 * * * /srv/niuma/bin/backup-app-db.sh >> /var/log/backup-app-db.log 2>&1 # niuma-app-db-backup') | crontab - 2>/dev/null || true
+  fi
+
   echo "[deploy] ✅ 上线成功（前端+后端同版本）：$newrev"
 done

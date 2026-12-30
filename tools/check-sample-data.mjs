@@ -10,6 +10,7 @@ import { TYPE_VOCAB } from './type-vocab.mjs';
 import { CITY_TIME_ZONES } from '../src/domain/trip/migrate.js';
 import { createRegionIndex, visiblePoints, isPointVisible, regionStats } from '../src/shared/regions.js';
 import { boundaryBounds } from '../src/pages/map/boundaries.js';
+import { DEFAULT_CN_BASEMAP, isGcjBasemap, decideBasemapRegion } from '../src/domain/map/basemap-policy.js';
 
 const dir = resolve(process.argv[2] || './data');
 const city = process.argv[3] || '莫斯科';
@@ -241,8 +242,14 @@ console.log(`   票价/预约已知 ${ticketKnown}/${scope.length}（${pct(ticke
 
     const lSrc = srcOf('pages/map/layers.js');
     if (!/syncRegionBasemap/.test(lSrc)) err('缺板块级底图策略 syncRegionBasemap');
-    if (!lSrc.includes("base: CN_WGS_LAYER, gcj: false")) err('中国板块启用路径未固定「天地图 + 无 GCJ」');
-    if (!lSrc.includes('inCn ? { base: CN_WGS_LAYER, gcj: false')) err('自动进入中国板块仍会自动切 GCJ/偏移');
+    // 中国默认底图为高德（GCJ-02 经 Projector 统一投影补偿），保留高德/腾讯/天地图/OSM 四项；
+    // 区域由波轮具体国家锁定或「全部」按地图中心自动判定，不再写死天地图、不存 regionMode 手动锁。
+    if (DEFAULT_CN_BASEMAP !== '高德' || !isGcjBasemap('高德') || isGcjBasemap('天地图')) err('中国默认底图策略应为高德(GCJ)且天地图保持 WGS');
+    if (decideBasemapRegion({ lensCountry: '中国' }) !== 'cn' || decideBasemapRegion({ lensCountry: '俄罗斯' }) !== 'world') err('波轮选具体国家未锁定对应中国/非中国底图区域');
+    if (decideBasemapRegion({ lensCountry: '全部', centerLat: 39.9, centerLon: 116.4, pointInChinaFn: () => true }) !== 'cn'
+      || decideBasemapRegion({ lensCountry: '全部', centerLat: 55.75, centerLon: 37.61, pointInChinaFn: () => false }) !== 'world') err('波轮「全部」未按地图中心自动判定中国/非中国底图');
+    if (!lSrc.includes('anchorView(isGcjBasemap(sel))') || !lSrc.includes('decideBasemapRegion(')) err('layers.js 未走 GCJ 视野锚定与统一区域判定函数');
+    if (lSrc.includes('regionMode')) err('layers.js 不应再保留 regionMode 手动区域模式锁');
     const mapSrc = srcOf('pages/map.js');
     if (!/syncRegionBasemap/.test(mapSrc)) err('板块切换未应用板块级底图策略');
     if (!/regionGroups/.test(mapSrc) || !/markerGroupFor/.test(mapSrc)) err('地图未按板块拆分点位图层');
@@ -256,7 +263,7 @@ console.log(`   票价/预约已知 ${ticketKnown}/${scope.length}（${pct(ticke
     for (const k of ['state.checked =', 'state.city =', 'state.query =', 'state.selected =']) {
       if (chipBlock.includes(k)) err(`板块切换重置了状态：${k.trim()}`);
     }
-    if (!/reopenSelectedPopup/.test(chipBlock)) err('板块切换未恢复已选点位弹窗');
+    if (/openPopup\(|bindPopup\(/.test(chipBlock)) err('板块切换不应打开 Leaflet 点位弹窗（点位详情统一走悬浮 BottomSheet）');
     if (!/clearRegionBoundary/.test(chipBlock)) err('切回「全部」未清除板块边界');
 
 

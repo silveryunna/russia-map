@@ -6,7 +6,7 @@ import { createCheckinArmMachine } from '../../domain/map/checkin-arm.js';
 import { createCheckinArmView } from './checkin-arm-view.js';
 import { createDetailPresenter } from '../../client/ui/detail-presenter.js';
 import { mountMapMobileShell } from './lens/mobile-shell.js';
-import { loadLensFilter, reduceLensFilter } from '../../domain/map/lens-filter.js';
+import { loadLensFilter, saveLensFilter, reduceLensFilter } from '../../domain/map/lens-filter.js';
 import { readToken } from '../../shared/auth-session.js';
 import { getAppOverlayStack, installAppBackHandlers } from '../../shared/ui/back-manager.js';
 import { bootstrapTaxonomySync } from '../../shared/taxonomy/cloud-bootstrap.js';
@@ -22,6 +22,7 @@ import { showDegradedBanner } from '../../shared/degraded-banner.js';
 import { initDataSafety } from '../../shared/data-safety.js';
 import { loadRegions, visiblePoints as filterVisiblePoints } from '../../shared/regions.js';
 import { getPlaceDirectory } from '../../shared/place-directory.js';
+import { mountMapBottomTools } from './map-bottom-tools.js';
 
 export function createMapBoot(ctx) {
   async function main() {
@@ -88,9 +89,6 @@ export function createMapBoot(ctx) {
   
     installAppNav({ variant: 'sidebar' });
     await ctx.initMap();
-    ctx.map.on('popupopen', ctx.onPopupOpenMoments);
-    ctx.map.on('popupopen', ctx.bindPopupButtons);
-    ctx.map.on('popupopen', ctx.bindTaxonomyEditor);
     // 个人云端拉取或公共覆盖刷新时：只原地换受影响 marker 图标并刷新一次侧栏，不重建 marker、不关弹窗
     ctx.taxRuntime.onChange((ids) => {
       for (const id of ids || []) {
@@ -100,41 +98,24 @@ export function createMapBoot(ctx) {
       }
       ctx.renderSidebar();
     });
-    // 信标配色切换控件（Leaflet 原生角落控件，DOM 事件绑定符合 CSP；切换不触发 fitBounds 拉回视野）
-  {
-    const modes = [
-      ['category', '信标：多彩分类'],
-      ['titanium', '信标：深钛黑'],
-      ['city', '信标：按城市色'],
-    ];
-    const PinModeControl = L.Control.extend({
-      onAdd() {
-        const btn = L.DomUtil.create('button', 'pin-mode-legacy-btn');
-        btn.type = 'button';
-        btn.style.cssText = 'background:var(--surface);color:var(--text-1);border:1px solid var(--border);border-radius:8px;padding:6px 10px;cursor:pointer;box-shadow:var(--e2);font:12px system-ui';
-        let idx = 0;
-        btn.textContent = modes[idx][1];
-        L.DomEvent.on(btn, 'click', L.DomEvent.stop);
-        btn.addEventListener('click', () => {
-          idx = (idx + 1) % modes.length;
-          ctx.pinCoatingMode = modes[idx][0];
-          btn.textContent = modes[idx][1];
-          ctx.refreshMarkers();
-        });
-        return btn;
-      },
+    // 信标配色持久化（本机 localStorage；外观设置面板切换时经事件即时重绘，不再渲染左上角常驻拨钮）
+    window.addEventListener('niuma-pin-coating-change', (e) => {
+      ctx.pinCoatingMode = (e && e.detail && e.detail.mode) || 'category';
+      ctx.refreshMarkers();
     });
-    new PinModeControl({ position: 'topright' }).addTo(ctx.map);
-    installGpxToolboxEntry({ map: ctx.map, LRef: L }); // GPX 工具箱：懒加载分包，本地解析零上传
-    installTrackCalendarEntry({ map: ctx.map, LRef: L }); // 跑步日历：独立懒加载分包，游客纯本机、成员后台云端补拉
-  
+
     initPlayer({ map: ctx.map, state: ctx.state, markerById: ctx.markerById, routePoints: ctx.routePoints, currentRoute: ctx.currentRoute, renderSidebar: ctx.renderSidebar });
-    let allowLegacyPopup = false; // 仅「完整档案」显式请求时放行旧弹窗（autoPan:false 也不移地图）；其余统一进悬浮 BottomSheet
     // 地图页唯一共享 OverlayStack：详情、Lens、工具栈全部进同一栈，Esc 与安卓返回由这一处 installBackHandlers 统一按 LIFO 消费
     ctx.mapOverlayStack = getAppOverlayStack(document);
+    ctx.gpxToolbox = installGpxToolboxEntry({ map: ctx.map, LRef: L, overlayStack: ctx.mapOverlayStack });
+    ctx.trackCalendar = installTrackCalendarEntry({ map: ctx.map, LRef: L, overlayStack: ctx.mapOverlayStack });
     installAppBackHandlers({
       doc: document,
       onBeforeClose: (reason) => {
+        if (ctx.mapMobileShell && typeof ctx.mapMobileShell.isSearchFocused === 'function' && ctx.mapMobileShell.isSearchFocused()) {
+          ctx.mapMobileShell.exitSearchFocus();
+          return true; // 专注搜索态优先于详情/波轮等一切浮层退出，且绝不误删搜索根 DOM
+        }
         if (ctx.mapOverlayStack.count() > 0) return false; // 有浮层在栈内时优先关栈顶浮层（closeTop）
         if (ctx.checkinArm && ctx.checkinArm.isArmed()) { ctx.checkinArm.disarm(reason === 'escape' ? 'escape' : 'back'); return true; }
         return false;
@@ -144,15 +125,18 @@ export function createMapBoot(ctx) {
       map: ctx.map,
       overlayStack: ctx.mapOverlayStack,
       getNavTarget: (p) => navHref(p, navLinks(p)),
-      onOpenLegacyPopup: (p) => {
-        const m = ctx.markerById.get(p.id);
-        if (!m || !ctx.map.hasLayer(m)) return;
-        if (ctx.detailPresenter) ctx.detailPresenter.close();
-        allowLegacyPopup = true;
-        const pop = m.getPopup && m.getPopup();
-        if (pop) pop.options.autoPan = false; // 铁律：打开任何详情/弹窗都不自动平移地图
-        try { ctx.selectMarkerOnMap(p.id, m); m.openPopup(); } finally { allowLegacyPopup = false; }
+      getTaxonomy: () => ctx.taxCloud,
+      getEffectiveCategoryId: (p) => (ctx.taxRuntime ? ctx.taxRuntime.categoryIdOfPoint(p) : (p.categoryId || '')),
+      onTaxonomyChanged: (pid) => {
+        const m = ctx.markerById.get(pid), mk = ctx.iconMakerById.get(pid);
+        if (m && mk) m.setIcon(mk(ctx.state.selected === pid));
+        ctx.renderSidebar();
       },
+      placeNameFor: (pid) => { const pt = ctx.pointById.get(pid); return pt ? pt.name : pid; },
+      getPoints: () => ctx.points || [],
+      onLocateOnMap: (p) => { if (ctx.map) ctx.map.flyTo(ctx.mapProjector.toMap(p.lat, p.lon), Math.max(ctx.map.getZoom(), 14), { duration: 0.4 }); },
+      showToast: (m) => ctx.mapToast(m),
+
       onModalChange: (open) => { if (ctx.miniCards) ctx.miniCards.setModalOpen(open); },
       onLayoutChange: () => { if (ctx.miniCards) ctx.miniCards.refresh(); },
       isVisited: (p) => ctx.state.checked.has(p.id),
@@ -178,26 +162,6 @@ export function createMapBoot(ctx) {
     ctx.checkinArmView = createCheckinArmView({ map: ctx.map, mapWrap: document.querySelector('.map-wrap'), onCancel: () => ctx.checkinArm.disarm('cancel-btn') });
     ctx.checkinArm.subscribe((armed) => ctx.checkinArmView.sync(armed));
   
-    ctx.map.on('popupopen', (e) => {
-      if (ctx.checkinArm && ctx.checkinArm.isArmed()) {
-        const src = e.popup && e.popup._source;
-        let pid = null;
-        for (const [id, mk] of ctx.markerById) { if (mk === src) { pid = id; break; } }
-        if (ctx.map) ctx.map.closePopup(e.popup);
-        if (pid) void ctx.runArmedPick(pid);
-        return;
-      }
-      if (!ctx.detailPresenter) return;
-      if (allowLegacyPopup) { ctx.detailPresenter.close(); return; }
-      const src = e.popup && e.popup._source;
-      let pid = null;
-      for (const [id, mk] of ctx.markerById) { if (mk === src) { pid = id; break; } }
-      const p = pid && ctx.pointById.get(pid);
-      if (!p) { if (ctx.map) ctx.map.closePopup(e.popup); return; }
-      if (ctx.map) ctx.map.closePopup(e.popup); // 立即关掉旧 popup，只展示悬浮 BottomSheet（旧 popup autoPan:false 从未平移地图）
-      ctx.selectionStore.select(pid);
-      ctx.detailPresenter.open(p);
-    });
     ctx.miniCards = installMiniCards({
       map: ctx.map, L,
       getMarkers: () => Array.from(ctx.markerById.entries()).map(([id, m]) => ({ p: ctx.pointById.get(id), m })).filter((x) => x.p),
@@ -225,6 +189,15 @@ export function createMapBoot(ctx) {
       });
     }
     ctx.rebuildLensPred();
+    ctx.commitLensFilter = (next, { save = true, fit = false } = {}) => {
+      ctx.mapLensState = next;
+      if (save) { try { saveLensFilter(localStorage, next); } catch { /* ignore */ } }
+      ctx.rebuildLensPred();
+      // 先切底图区域（setRegion 内部已按新 datum 完整 refreshMarkers），未跨区时再自行刷新一次；最后 fitLensBounds 飞行不被 setView 打断
+      const switched = ctx.layersApi ? !!ctx.layersApi.autoRegion() : false;
+      if (!switched) ctx.refreshMarkers();
+      if (fit) ctx.fitLensBounds();
+    };
     ctx.mapMobileShell = mountMapMobileShell({
       overlayStack: ctx.mapOverlayStack,
       map: ctx.map,
@@ -233,17 +206,15 @@ export function createMapBoot(ctx) {
       isMember: () => !!readToken(),
       getVisibleCount: () => ctx.visiblePoints().length,
       onFilterApplied: (lens, lensMeta) => {
-        ctx.mapLensState = lens;
-        ctx.rebuildLensPred();
-        ctx.refreshMarkers();
-        if (lensMeta && lensMeta.fitView) ctx.fitLensBounds();
+        // 手机外壳 commitLens 已负责本机 saveLensFilter 持久化，这里只同步地图状态并联动底图区域
+        ctx.commitLensFilter(lens, { save: false, fit: !!(lensMeta && lensMeta.fitView) });
       },
       onSearch: (q) => ctx.matchPoints(q).map((x) => x.p),
       onPickPoint: (p) => {
         // 搜索命中 Lens 之外的点位时先放开地图筛选（applyLens 内部统一刷新一次），再飞行，避免多重刷新抖动
         const reset = reduceLensFilter(ctx.mapLensState, { type: 'reset' });
         if (ctx.mapMobileShell) { ctx.mapMobileShell.applyLens(reset, { save: true, fit: false }); ctx.mapMobileShell.closeLens('pick'); }
-        else { ctx.mapLensState = reset; ctx.rebuildLensPred(); ctx.refreshMarkers(); }
+        else { ctx.commitLensFilter(reset, { save: true, fit: false }); }
         ctx.flyToPoint(p);
       },
       onOpenTheme: async () => {
@@ -251,6 +222,8 @@ export function createMapBoot(ctx) {
         ctx.miniCards?.setModalOpen(true);
         openThemeDialog({ onClose: () => ctx.miniCards?.setModalOpen(false) });
       },
+      openGpx: () => { if (ctx.gpxToolbox) void ctx.gpxToolbox.open(); },
+      openCalendar: () => { if (ctx.trackCalendar) void ctx.trackCalendar.open(); },
       onToast: (s) => ctx.mapToast(s),
       getRoutes: () => ctx.routes || [],
       onSelectRoute: (rid) => {
@@ -275,15 +248,20 @@ export function createMapBoot(ctx) {
       isDetailOpen: () => !!(ctx.detailPresenter && ctx.detailPresenter.isOpen()),
       onDetailClose: () => { if (ctx.detailPresenter) ctx.detailPresenter.close(); },
     });
-    // 非地图页展开式工具栈「GPX 与跑步」跨页直达：消费一次 ?tool=gpx 参数
+    ctx.mapBottomTools = mountMapBottomTools({
+      map: ctx.map, mapWrap: document.querySelector('.map-wrap'), overlayStack: ctx.mapOverlayStack, layersApi: ctx.layersApi,
+    });
+    window.__mapTrackTools__ = {
+      openGpx: () => ctx.gpxToolbox && ctx.gpxToolbox.open(),
+      closeGpx: () => ctx.gpxToolbox && ctx.gpxToolbox.close('api'),
+      openCalendar: () => ctx.trackCalendar && ctx.trackCalendar.open(),
+      closeCalendar: () => ctx.trackCalendar && ctx.trackCalendar.close('api'),
+    };
+    // 非地图页展开式工具栈「GPX 与跑步」跨页直达：消费一次 ?tool=gpx 参数（直接函数 API，不再查旧文字按钮）
     if (new URLSearchParams(location.search).get('tool') === 'gpx') {
       try { history.replaceState(null, '', location.pathname); } catch { /* ignore */ }
-      setTimeout(() => {
-        const b = document.querySelector('[data-gpx-entry]');
-        if (b && !b.textContent.startsWith('收起')) b.click();
-      }, 450);
+      setTimeout(() => { if (ctx.gpxToolbox) void ctx.gpxToolbox.open(); }, 450);
     }
-  }
   
     ctx.bindEvents();
     if (typeof ctx.mountDeskRail === 'function') ctx.mountDeskRail();
@@ -311,7 +289,7 @@ export function createMapBoot(ctx) {
           ctx.selectionStore.select(target.id);
           if (ctx.detailPresenter) ctx.detailPresenter.open(target);
           try { localStorage.setItem(RECENT_POINTS_STORAGE_KEY, JSON.stringify(pushRecentId(sanitizeRecentIds(JSON.parse(localStorage.getItem(RECENT_POINTS_STORAGE_KEY) || '[]')), target.id))); } catch { /* ignore */ }
-          ctx.mapToast('已定位「' + target.name + '」（地图双波轮未改，关闭详情即恢复）');
+          ctx.mapToast('已定位「' + target.name + '」（关闭详情恢复筛选）');
         } else {
           ctx.mapToast('未找到该点位（可能已合并或移除）');
         }

@@ -8,7 +8,7 @@
 //   5) BD-09 双向：coordtransform 24 点基线 + WGS84 合计偏移量级/方向（百度取数用）
 // 用法: node tools/coords-test.mjs
 import { readFileSync } from 'node:fs';
-import { wgs2gcj, gcj2wgs, bd09ToGcj02, gcj2bd09, bd09ToWgs, wgsToBd09 } from '../src/pages/map/coords.js';
+import { wgs2gcj, gcj2wgs, bd09ToGcj02, gcj2bd09, bd09ToWgs, wgsToBd09 } from '../src/domain/geo/coords.js';
 
 let bad = 0;
 const fail = (m) => { console.error('❌ ' + m); bad++; };

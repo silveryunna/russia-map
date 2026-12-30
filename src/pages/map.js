@@ -1,15 +1,12 @@
 // 地图页纯组装根（P3.3b 收口：只负责装配各职责子模块工厂与挂载入口；不含业务实现，<300 行硬指标）
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
-import 'leaflet-geosearch/dist/geosearch.css';
-import 'leaflet.fullscreen/dist/Control.FullScreen.css';
 import '../shared/base.css';
 import './map.css';
 import '../shared/layout-wide.css';
 import '../shared/leaflet-default-icon.js';
 import { createMapContext } from './map/map-context.js';
 import { createDisplayFns } from './map/map-display-fns.js';
-import { createPopupTaxonomy } from './map/map-popup-taxonomy.js';
 import { createMarkersOps } from './map/map-markers-ops.js';
 import { createChromeHelpers } from './map/map-chrome-helpers.js';
 import { createMapInit } from './map/map-map-init.js';
@@ -24,7 +21,6 @@ function getMapRuntime() {
   const ctx = createMapContext();
   Object.assign(ctx,
     createDisplayFns(ctx),
-    createPopupTaxonomy(ctx),
     createMarkersOps(ctx),
     createChromeHelpers(ctx),
     createMapInit(ctx),

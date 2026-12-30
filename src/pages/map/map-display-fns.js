@@ -4,12 +4,9 @@ import { categoryIdForPoint, getCategoryNode } from '../../domain/taxonomy/regis
 import { resolveSubline, scoreFromRatings } from '../../domain/map/callout.js';
 import { categoryBadgeForPoint, filterChipsHtml } from '../../shared/category-badge.js';
 import { matchCategoryAndFacets } from '../../domain/taxonomy/facets.js';
-import { taxonomyEditorMountHtml } from '../../shared/taxonomy/editor-view.js';
-import { ratingTabs, ratingBadges, validRatings } from './ratings.js';
+import { ratingBadges } from './ratings.js';
 import { cardFeedHtml } from './index-card-view.js';
-import { formatOpenCalendarBrief } from '../../domain/map/place-card-model.js';
 import { loadTheme } from '../../shared/theme/runtime.js';
-import { navLinks, navHref } from './nav.js';
 import { countryOf, sortCities, COUNTRY_STYLE } from './layers.js';
 import { regionOf } from '../../shared/regions.js';
 
@@ -84,50 +81,6 @@ export function createDisplayFns(ctx) {
     const tags = p.tags || [];
     for (const [c, keys] of ctx.LIFE_CATS) if (keys.some((k) => tags.includes(k))) return c;
     return null;
-  }
-
-  function popupHtml(p) {
-    const nav = navLinks(p);
-    const d = ctx.myDist(p);
-    const nv = navHref(p, nav);
-    const r0 = window.__ratings__ && window.__ratings__.items ? window.__ratings__.items[p.id] : null;
-    const rl = validRatings(r0);
-    return `
-      <div class="ef-pop">
-        <div class="ef-pop-title">${ctx.esc(p.name)}</div>${p.name_en ? `<div class="ef-pop-en"><span>${ctx.esc(p.name_en)}</span><button type="button" class="ef-pop-copy" data-copy-en="${ctx.esc(p.name_en)}">复制</button></div>` : ''}
-        <div class="ef-pop-meta">${ctx.esc(p.cluster)} · ${ctx.esc(p.type)}</div>
-        ${ctx.taxRuntime && ctx.taxCloud ? taxonomyEditorMountHtml(p.id, { personalDraft: ctx.taxRuntime.formDraftFor(p.id, 'personal'), publicDraft: ctx.taxRuntime.formDraftFor(p.id, 'public'), hasPersonalDraft: ctx.taxRuntime.hasPersonalDraft(p.id), hasPublicDraft: ctx.taxRuntime.hasPublicDraft(p.id), mode: ctx.taxCloud.mode, isAdmin: ctx.taxCloud.isAdmin, showImportGuest: ctx.taxCloud.mode === 'member' && ctx.taxCloud.guestDraftCount() > 0, syncStatusText: ctx.taxCloud.personalStatusText() }) : ''}
-        ${(p.tags && p.tags.length) ? `<div class="ef-pop-tags">${p.tags.map(t =>
-          `<span class="ef-pop-tag">#${ctx.esc(t)}</span>`).join('')}</div>` : ''}
-        <div class="ef-pop-hl">${ctx.esc(p.highlight)}</div>
-        ${p.note ? `<div class="ef-pop-note">${ctx.esc(p.note)}</div>` : ''}
-        <div class="ef-pop-coord">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} · ${ctx.confBadge(p)}${d != null ? ` · 距我 ${ctx.fmtDist(d)}` : ''}</div>${popupInfoHtml(p)}${ratingTabs(p, rl)}${ctx.fieldBlock(p)}${p.url ? `<div><a class="ef-pop-site" href="${ctx.esc(p.url)}" target="_blank" rel="noopener">官方网站 →</a></div>` : ''}
-        <a href="${nv.href}" ${nv.blank ? `target="_blank" rel="noopener"` : ''} class="popup-nav ef-pop-go">${ctx.esc(nv.label)} →</a>
-        <div class="ef-pop-grid">
-          ${nav.amapPin
-            ? `<a class="ef-pop-link" href="${nav.amapPin}" target="_blank" rel="noopener">跳转高德</a>
-          <a class="ef-pop-link" href="${nav.amapNav}" target="_blank" rel="noopener">高德导航</a>`
-            : `<a class="ef-pop-link" href="${nav.yandexPin}" target="_blank" rel="noopener">跳转Yandex</a>
-          <a class="ef-pop-link" href="${nav.yandexNav}" target="_blank" rel="noopener">Yandex导航</a>
-          <a class="ef-pop-link" href="${nav.googlePin}" target="_blank" rel="noopener">跳转Google</a>
-          <a class="ef-pop-link" href="${nav.googleNav}" target="_blank" rel="noopener">Google导航</a>`}
-        </div>
-      </div>`;
-  }
-
-  function popupInfoHtml(p) {
-    const hoursTxt = (typeof p.hours === 'string' && p.hours) ? p.hours : formatOpenCalendarBrief(p.openCalendar);
-    const parts = [];
-    if (hoursTxt) parts.push('开放 ' + hoursTxt);
-    else if (p.openCalendar === 'unknown') parts.push('开放时段未核实（出行前建议查官网）');
-    if (p.ticket && p.ticket !== 'unknown') parts.push('票价 ' + p.ticket);
-    if (p.mustOrder) parts.push('必点 ' + p.mustOrder);
-    if (Number.isInteger(p.estimatedDuration) && p.estimatedDuration > 0) parts.push(`建议停留约 ${p.estimatedDuration} 分钟`);
-    return parts.length ? `<div class="ef-pop-info">${parts.map((s) => ctx.esc(s)).join(' · ')}</div>` : '';
-  }
-
-  function fieldBlock(p) {
-    return `<div data-moment-box="${ctx.esc(p.id)}"></div>`;
   }
 
   function matchTags(p) {
@@ -468,6 +421,6 @@ export function createDisplayFns(ctx) {
     return html + '</div>';
   }
 
-  return { esc, numberIcon, myDist, fmtDist, confBadge, matchPoints, matchIds, hlRaw, lifeCat, popupHtml, fieldBlock, matchTags, resolveStep, routePoints, groupedByRegion, filteredPending, isHighlighted, renderSidebar, pointRowHtml, pointsTabHtml, lifeTabHtml, routeListHtml, routeDetailHtml };
+  return { esc, numberIcon, myDist, fmtDist, confBadge, matchPoints, matchIds, hlRaw, lifeCat, matchTags, resolveStep, routePoints, groupedByRegion, filteredPending, isHighlighted, renderSidebar, pointRowHtml, pointsTabHtml, lifeTabHtml, routeListHtml, routeDetailHtml };
 }
 

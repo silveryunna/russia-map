@@ -23,9 +23,10 @@ import { migrateLegacyRatingsToPlaceRatings } from './db/place-ratings-migrate.j
 import { registerAiRoutes } from './modules/ai.js';
 import { registerSyncRoutes } from './modules/sync.js';
 import { registerTrackRoutes, purgeExpiredTrackTombstones, TRACK_LIMITS } from './modules/tracks.js';
-import { createMediaSigner, resolveMediaSignSecret } from './modules/media-sign.js';
-import { createImmichContext, registerImmichRoutes } from './modules/immich.js';
+import { registerPhotoRoutes } from './modules/photos.js';
 import { registerAlbumRoutes } from './modules/albums.js';
+import { registerCatalogSnapshotRoutes } from './modules/catalog-snapshot.js';
+import { purgeExpiredTrash, sweepOrphanPhotoFiles } from './modules/photo-service.js';
 import { registerAdminToolRoutes } from './modules/admin-tools.js';
 import { createSyncCore } from './sync/core.js';
 import { createShareStore } from './share/share-store.js';
@@ -91,17 +92,11 @@ export function createApp(opts = {}) {
   mkdirSync(config.trackDir, { recursive: true });
 
   // 统一 Blob 生命周期（JPEG 相册图 + 轨迹压缩块）：标记-清除 + 24h 宽限期，替代手写引用计数立即 unlink
-  const blobStore = createBlobStore({ db, mediaDir: config.mediaDir, trackDir: config.trackDir });
+  const blobStore = createBlobStore({ db, trackDir: config.trackDir });
 
   // multipart 纯 JS（@fastify/busboy），限单文件 12MB、字段/文件数上限；路由在请求前完成插件加载
-  app.register(multipart, { limits: { fileSize: 12 * 1024 * 1024, files: 4, fields: 20 }, bodyLimit: 20 * 1024 * 1024 });
+  app.register(multipart, { limits: { fileSize: 18 * 1024 * 1024, files: 4, fields: 24 }, bodyLimit: 19 * 1024 * 1024 });
 
-  const mediaSigner = createMediaSigner(resolveMediaSignSecret({ config, dbPath: config.dbPath }));
-  const immichCtx = createImmichContext({
-    db, config, dbPath: config.dbPath, mediaDir: config.mediaDir,
-    ...(opts.immichFetchImpl ? { fetchImpl: opts.immichFetchImpl } : {}),
-  });
-  immichCtx.blobStore = blobStore;
 
   // 定期 GC：每 10 分钟扫一次到期 blob_gc 与超宽限期磁盘孤儿；unref + onClose 清理保证测试进程可正常退出
   const blobGcTimer = setInterval(() => {
@@ -110,6 +105,8 @@ export function createApp(opts = {}) {
       purgeExpiredTrackTombstones({ db, tx, trackDir: config.trackDir, blobStore, limit: TRACK_LIMITS.purgeBatchLimit });
       blobStore.sweep();
       blobStore.sweepOrphanDiskFiles();
+      purgeExpiredTrash(db);
+      sweepOrphanPhotoFiles({ db, mediaDir: config.mediaDir });
     } catch (e) {
       app.log.error({ err: e }, '[blob-gc] 定期回收失败');
     }
@@ -177,9 +174,10 @@ export function createApp(opts = {}) {
   registerTrackRoutes(app, { db, tx, trackDir: config.trackDir, blobStore, syncCore });
   const shareStore = createShareStore({ db, pointsMap: opts.pointsMap || null }); // 全站唯一 SharePack 存储服务实例（统一 share_packs 表）
   registerSharePackRoutes(app, { db, shareStore });
-  registerAlbumRoutes(app, { db, tx, mediaDir: config.mediaDir, signer: mediaSigner, immichCtx, blobStore });
-  registerImmichRoutes(app, { ctx: immichCtx });
-  registerAdminToolRoutes(app, { db, config, mediaDir: config.mediaDir, blobStore });
+  registerPhotoRoutes(app, { db, tx, mediaDir: config.mediaDir, config, opts });
+  registerAlbumRoutes(app, { db, tx });
+  registerCatalogSnapshotRoutes(app, { config, opts: { publicDataDir: opts.publicDataDir || config.publicDataDir } });
+  registerAdminToolRoutes(app, { db, config, mediaDir: config.mediaDir });
 
   return app;
 }

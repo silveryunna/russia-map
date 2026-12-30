@@ -8,13 +8,13 @@
 
 一个以地图为中心的旅行手账。目前收录 **614 个打卡点位**（俄罗斯主线 + 国内三亚/哈尔滨/伊宁等）、28 条每日动线，支持：
 
-- 🗺️ **地图页**（`map.html`）：Leaflet 地图，点位/动线/城市筛选，已打卡置灰，动线顺序播放；境外用 OSM/Esri 底图，境内用天地图
+- 🗺️ **地图页**（`map.html`）：Leaflet 地图，双机械波轮国家/城市筛选（手机与桌面网页版通用），已打卡置灰，动线顺序播放；境外用 OSM/Esri 底图（叠合规国界矫正层），中国默认高德（可切腾讯/天地图/OSM）且按波轮国家与地图中心自动切换，左上角仅一个底图小图标，底部并列「工具/同步」小图标
 - ✅ **打卡清单**（`list.html`）：按城市分组的打卡进度
 - 📝 **旅行笔记**（`notes.html`）：Markdown 笔记
-- 📷 **旅行相册**（`album.html`）：网页直接上传照片（自动压缩+EXIF定位读取）、限时签名链接防盗链、公开/私人自选、手选钉点，支持从 NAS Immich 批量导入（导入后缓存 VPS 本地，NAS 关机也能看）
+- 📷 **照片库与相册**（`album.html`）：`照片 / 相册 / 导入` 三视图——照片是独立资产、相册只是合集（删相册不删照片、一图可进多相册），上传压缩（可选保留原图）与 EXIF 定位读取、固定图片 URL 实时权限鉴权、私密/团队/公开三态默认私有、批量挂到点位与封面联动、标星精选、30 天回收站、照片地图模式、按日期与城市一键生成相册草稿、手势大图查看器；NAS 不参与网站运行（只做异地备份目的地）
 - 🤖 **行程计划**（`plan.html`）：规则引擎离线生成 / AI 生成，生成后逐日编辑（加点位、排序、改期、撤销），数据存在本机 IndexedDB，可导出 JSON 备份与 Markdown
 - 📍 **今日执行**（`today.html`）：行中看当前/下一项、缓冲倒计时、完成/跳过/到达打卡、核验清单、变更日志与离线包导出，飞行模式可用
-- 💬 **心得与笔记**（`friend.html`）：伙伴发布点位心得与 Markdown 笔记，即发即见；可见性只有公开（游客也能看）与私人（仅本人可读，管理员也不读正文）两级
+- 💬 **心得与笔记**（`notes.html`）：伙伴发布点位心得与 Markdown 笔记（支持插入照片库照片永久链接）；可见性三态 `private`（默认，仅本人含管理员不可读他人）/`team`（登录成员）/`public`（游客也能看）
 - 👤 **我的与成员**（`account.html`）：登录、改昵称/改密、本机自定义 AI 设置；管理员可开通/停用/重置密码/删除小团队成员
 
 ## 技术栈
@@ -27,12 +27,11 @@
 ## 仓库结构速览
 
 ```
-index/map/list/notes/album/plan/today/friend/account/admin .html   八个页面（构建产物，源头在 src/）
-src/               页面源码（pages/ 组装、modules/ 客户端模块、shared/ 浏览器适配、domain/ 前后端共用纯函数与契约）
-server/            Node/Fastify 后端源码（/api/v1，npm 依赖仅 fastify + zod 纯 JS）
+src/*.html 构建出的 9 个根 HTML   index/map/list/notes/album/plan/today/account/s 页面（构建产物，源头在 src/，禁止手改根 HTML）
+src/               页面源码（pages/ 组装根、client/ 客户端模块、shared/ 浏览器与共享组件、domain/ 前后端共用纯函数与契约、entries/ 显式入口）
+server/            Node 22 + Fastify 后端源码（/api/v1，依赖 fastify + zod + @fastify/multipart 全纯 JS；node:sqlite 驱动）
 assets/            前端 JS/CSS（hash 命名的构建产物，禁止手改）
-data/              points/routes/ratings 等 JSON 数据（614 点位）
-api/               冻结的旧 PHP 源码（不再装进新站点 public/，仅服务器冻结目录做过渡期回滚兜底）
+data/              points/routes/ratings 等 JSON 数据（614 点位）与国界合规三文件（china-boundary/china-land-mask/china-border-lines）
 tools/             test-manifest + run-tests 并行测试执行器 / 真实路由测试 / check-data / deploy-check 等
 docs 三件套：      README(本文件) → 给人看；AGENTS.md / MAINTENANCE.md → 给 AI 助手看
 REMOTE-DEV.md      NAS/隧道远程开发接入指南

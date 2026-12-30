@@ -4,8 +4,10 @@
 import { getAppOverlayStack } from '../../shared/ui/back-manager.js';
 import { getPlaceDirectory } from '../../shared/place-directory.js';
 import { readToken } from '../../shared/auth-session.js';
+import { navHref, navLinks } from '../../domain/place/navigation.js';
+import { getSharedDetailTaxonomy } from '../../shared/taxonomy/shared-detail-taxonomy.js';
 
-export function createSharedPlaceDetailOpener({ visitRepo, isVisited, onToggleVisit, onAfterSave } = {}) {
+export function createSharedPlaceDetailOpener({ visitRepo, isVisited, onToggleVisit, onAfterSave, onTaxonomyChanged, onOpenPlaceInMap } = {}) {
   let ratingsCache = null;
   let ratingsPromise = null;
   let presenterPromise = null;
@@ -27,8 +29,7 @@ export function createSharedPlaceDetailOpener({ visitRepo, isVisited, onToggleVi
         const p = m.createDetailPresenter({
           map: null, // 非地图页无 Leaflet map 实例；绝不平移任何地图
           overlayStack: getAppOverlayStack(),
-          getNavTarget: (pt) => ({ href: './map.html?pid=' + encodeURIComponent(pt.id), label: '在地图查看 ›', blank: false }),
-          onOpenLegacyPopup: null, // 非地图页不弹 Leaflet 旧 popup，保留「在地图查看 ›」
+          getNavTarget: (pt) => navHref(pt, navLinks(pt)), // 主按钮统一为外部导航，「在地图查看」放次级轻链接
           isVisited: (pt) => (isVisited ? !!isVisited(pt) : false),
           onToggleVisit: (id) => (onToggleVisit ? Promise.resolve(onToggleVisit(id)) : Promise.resolve()),
           getStore: () => (visitRepo ? visitRepo.store : null),
@@ -36,6 +37,9 @@ export function createSharedPlaceDetailOpener({ visitRepo, isVisited, onToggleVi
           getLoggedIn: () => !!readToken(),
           onAfterSave,
           onDetailClosed: null,
+          getTaxonomy: () => getSharedDetailTaxonomy(),
+          onTaxonomyChanged: onTaxonomyChanged || undefined,
+          onLocateOnMap: onOpenPlaceInMap || undefined,
         });
         presenterRef = p;
         return p;

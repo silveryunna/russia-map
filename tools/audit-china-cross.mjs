@@ -9,7 +9,7 @@
 // 纪律：只升置信度，不改坐标；坐标错误一律人工（输出带各方建议坐标）
 // 百度为 Agent Plan 语义检索（按次计费，返回 BD-09），不带 token 时整体跳过，不影响三源结论。
 import { readFileSync, writeFileSync } from 'node:fs';
-import { gcj2wgs } from '../src/pages/map/coords.js';
+import { gcj2wgs } from '../src/domain/geo/coords.js';
 import { CN_CITIES as CN, CITY_REGION, AGREE, FAR, distM, cleanName as clean, nameScore as score } from './lib/audit-shared.mjs';
 
 const QQ = process.env.QQ_LBS_KEY || '';

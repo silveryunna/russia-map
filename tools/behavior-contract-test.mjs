@@ -159,8 +159,10 @@ try {
       const rej = await p.evaluate(() => window.__c0UnhandledRej || []);
       const all = [...new Set([...localErrs, ...rej])];
       const bodyLen = await p.evaluate(() => (document.body && document.body.innerText ? document.body.innerText.trim().length : 0));
+      const mapPins = item.file === 'map.html' ? await p.evaluate(() => document.querySelectorAll('#map .leaflet-marker-icon, #map .marker-cluster').length) : 0;
+      const contentOk = item.file === 'map.html' ? (bodyLen >= 20 && mapPins > 0) : bodyLen > 40;
       ok(`C0 ${item.label}（${item.file}）冷加载零未捕获异常且有实质内容`,
-        all.length === 0 && bodyLen > 40, all.length ? all.join(' | ') : `文本长度=${bodyLen}`);
+        all.length === 0 && contentOk, all.length ? all.join(' | ') : `文本长度=${bodyLen} 图针=${mapPins}`);
     } catch (e) {
       ok(`C0 ${item.label}（${item.file}）加载过程无中断`, false, String((e && e.message) || e));
     }
@@ -483,26 +485,27 @@ try {
         zeroShift = Math.abs(after.lat - targetPt.beforeLat) < 1e-9 && Math.abs(after.lng - targetPt.beforeLng) < 1e-9;
         noScrim = await pp.evaluate(() => !document.querySelector('.place-detail-ov-layer .ov-scrim, .ov-layer.is-modal .ov-scrim'));
 
-        // 默认第 1 页 → 点翻面到第 2 页
-        const p0InitiallyVisible = await pp.evaluate(() => { const p0 = document.querySelector('[data-pc-page="0"]'), p1 = document.querySelector('[data-pc-page="1"]'); return p0 && !p0.hidden && p1 && p1.hidden; });
-        await pp.locator('[data-pc-page="0"] [data-pc-flip]').click();
-        const p1NowVisible = await pp.evaluate(() => { const p0 = document.querySelector('[data-pc-page="0"]'), p1 = document.querySelector('[data-pc-page="1"]'); return p0 && p0.hidden && p1 && !p1.hidden; });
-        flipOk = !!(p0InitiallyVisible && p1NowVisible);
+        // 评分手风琴默认收起（去满屏空框噪音）→ 点击展开 → 评分表单可见
+        const initiallyCollapsed = await pp.evaluate(() => { const b = document.querySelector('[data-pc-ratings-body]'); return !!(b && b.hidden); });
+        await pp.locator('[data-place-detail] [data-pc-ratings-toggle]').first().click();
+        const expandedNow = await pp.evaluate(() => { const b = document.querySelector('[data-pc-ratings-body]'); return !!(b && !b.hidden); });
+        flipOk = !!(initiallyCollapsed && expandedNow);
 
-        // 第 2 页给第一个维度选 5 分并保存 → 权重条来源切到「我的私人米其林」
+        // 展开后给第一个维度选 5 分并保存 → 参考权重行来源切到「我的私人米其林」
         await pp.evaluate(() => {
-          const sel = document.querySelector('select[data-pc-dim]');
+          const sel = document.querySelector('[data-place-detail] select[data-pc-dim]');
           if (sel) { sel.value = '5'; sel.dispatchEvent(new Event('change', { bubbles: true })); }
         });
-        await pp.locator('[data-pc-save]').click();
+        await pp.locator('[data-place-detail] [data-pc-save]').first().click();
         await waitUntil(async () => pp.evaluate(() => (document.querySelector('[data-pc-status]') || {}).textContent?.includes('已保存')), 8000);
-        rateSaved = await pp.evaluate(() => (document.querySelector('.pc-weight-src') || {}).textContent?.includes('我的私人米其林'));
+        rateSaved = await pp.evaluate(() => (document.querySelector('[data-pc-weight-line]') || {}).textContent?.includes('我的私人米其林'));
 
-        // 再点第 2 页的翻面按钮翻回第 1 页
-        await pp.locator('[data-pc-page="1"] [data-pc-flip]').click();
+        // 再点手风琴头收起 → 收起但评分摘要保留我的分数
+        await pp.locator('[data-place-detail] [data-pc-ratings-toggle]').first().click();
         backToP1 = await pp.evaluate(() => {
-          const p0 = document.querySelector('[data-pc-page="0"]'), p1 = document.querySelector('[data-pc-page="1"]');
-          return p0 && !p0.hidden && p1 && p1.hidden && (document.querySelector('.pc-weight-src') || {}).textContent?.includes('我的私人米其林');
+          const b = document.querySelector('[data-pc-ratings-body]');
+          const sum = (document.querySelector('[data-pc-ratings-summary]') || {}).textContent || '';
+          return !!(b && b.hidden && sum.includes('我'));
         });
 
         // PlaceCard 顶部介绍区必须完整展示点位 highlight 与信息行
@@ -510,12 +513,15 @@ try {
           const card = document.querySelector('[data-place-card]');
           const pid = card && card.getAttribute('data-place-card');
           const hl = (document.querySelector('[data-pc-hl]') || {}).textContent || '';
-          const introEl = document.querySelector('[data-pc-intro]');
-          if (!pid || !introEl || !hl.trim()) return false;
+          const metaGrid = document.querySelector('[data-pc-meta-grid]');
+          if (!pid || !metaGrid || !hl.trim()) return false;
           const pts = await fetch('./data/points.json').then((r) => r.json());
           const p = (pts || []).find((x) => x.id === pid);
+          const metaText = metaGrid.textContent || '';
+          // 额外断言：档案格里「票价」标签最多出现一次，绝不重复拼两次
+          const ticketLabels = Array.from(metaGrid.querySelectorAll('.pc-meta-k')).filter((el) => el.textContent === '票价').length;
           window.__c20IntroLen = hl.length;
-          return !!(p && hl === (p.highlight || '') && introEl.textContent.length > hl.length);
+          return !!(p && hl === (p.highlight || '') && ticketLabels <= 1 && (!p.highlight || metaText.length > 0));
         });
         introTxtLen = await pp.evaluate(() => window.__c20IntroLen || 0);
 
@@ -542,7 +548,7 @@ try {
       ok('C11 点偏右图针详情正常打开、地图 0 位移且无黑遮罩',
         !!targetPt && detailOk && zeroShift && noScrim,
         targetPt ? `shiftLat=${Math.abs(0).toFixed(0)} targetFound=true zeroShift=${zeroShift} noScrim=${noScrim}` : '未找到可点击图针');
-      ok('C11b PlaceCard 翻页往返 + 我的米其林维度打分写入本地并置顶三级权重',
+      ok('C11b PlaceCard 评分手风琴展开收起 + 我的米其林维度打分写入本地并置顶三级权重',
         flipOk && rateSaved && backToP1, `flip=${flipOk} save=${rateSaved} back=${backToP1}`);
       ok('C11c 共享 OverlayStack LIFO：Esc 先关上层 Lens 再关详情且不退出地图页',
         lifoOk && stayedMap && pErrs.length === 0, `lifo=${lifoOk} map=${stayedMap} errs=${pErrs.join('|')}`);
@@ -739,13 +745,13 @@ try {
         const d = document.querySelector('[data-place-detail]');
         return !!(d && d.getAttribute('aria-modal') === 'false' && d.classList.contains('is-nonmap-page'));
       });
-      await lp.locator('[data-place-detail] [data-pc-flip]').first().click();
+      await lp.locator('[data-place-detail] [data-pc-ratings-toggle]').first().click();
       await lp.waitForSelector('[data-place-detail] [data-pc-save]', { state: 'visible', timeout: 5000 });
       const deepHref = await lp.locator('[data-place-detail] a[href*="map.html?pid="]').first().getAttribute('href');
       await lp.keyboard.press('Escape');
       await lp.waitForTimeout(300);
       const detailClosed = await lp.evaluate(() => !document.querySelector('[data-place-detail]'));
-      ok('C14f 点卡片原地弹无遮罩 PlaceCard、翻页可用、带 ?pid= 深链、Esc 只关详情不跳页',
+      ok('C14f 点卡片原地弹无遮罩 PlaceCard、评分手风琴可用、带 ?pid= 深链、Esc 只关详情不跳页',
         stillList && noScrimModal && !!deepHref && detailClosed, 'href=' + deepHref + ' errs=' + lErrs.join('|'));
 
       // 树表模式可切回且保留勾选框
@@ -777,7 +783,7 @@ try {
       await dp.waitForTimeout(400);
       const r = await dp.evaluate(() => ({
         lensCountry: JSON.parse(localStorage.getItem('map.filter.v1') || '{}').country,
-        title: document.querySelector('[data-place-detail] .pc-title')?.textContent || '',
+        title: document.querySelector('[data-place-detail] [data-pc-title]')?.textContent || '',
         urlHasPid: location.search.includes('pid='),
       }));
       ok('C15a ?pid= 深链穿透莫斯科 Lens 直接弹出三亚目标详情，且不修改 map.filter.v1',
@@ -967,8 +973,8 @@ try {
       const memberSetTabs = await mp.locator('.ac-set-tabs [data-set-tab]').allTextContents();
       await mp.keyboard.press('Escape');
       await mp.waitForTimeout(250);
-      ok('C16f 相册作品流显示封面卡、普通成员设置不含管理员 Tab、Esc 关闭设置回作品流',
-        albTxt.includes('伊宁实拍相册') && !memberSetTabs.some((t) => t.includes('成员管理')) && await mp.evaluate(() => !document.getElementById('ac-body') && !!document.querySelector('.ef-dossier')) && mErrs.length === 0,
+      ok('C16f 相册作品流显示封面卡、成员设置短词 Tab 为资料/外观/AI/数据且不含管理员 Tab、Esc 关闭设置回作品流',
+        albTxt.includes('伊宁实拍相册') && JSON.stringify(memberSetTabs) === JSON.stringify(['资料', '外观', 'AI', '数据']) && await mp.evaluate(() => !document.getElementById('ac-body') && !!document.querySelector('.ef-dossier')) && mErrs.length === 0,
         JSON.stringify({ memberSetTabs, mErrs }));
     } catch (e) {
       ok('C16 成员 mock 作品流流程完整执行', false, String((e && e.message) || e) + ' | ' + mErrs.join('|'));
@@ -1004,19 +1010,19 @@ try {
       const p = u.pathname;
       const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(obj) });
       if (p === '/api/v1/auth/me') return json({ user: { id: 'u1', username: 'albumowner', display: '相册主', role: 'member' } });
-      if (p === '/api/v1/media/place-link' && req.method() === 'POST') {
+      if (p === '/api/v1/photos/batch' && req.method() === 'POST') {
         const parsed = req.postDataJSON() || {};
         captured.push(parsed);
-        return json({ ok: true, updated: (parsed.mediaIds || []).length, placeId: parsed.placeId || '' });
+        return json({ ok: true, updated: (parsed.ids || []).length, action: parsed.action });
       }
-      if (p === '/api/v1/albums') return json({ albums: [{ id: 'alb-x', title: '伊宁蓝巷', visibility: 'team', mine: true, count: 2, coverThumbUrl: null, author: '相册主' }] });
-      if (p === '/api/v1/albums/alb-x') return json({
-        album: { id: 'alb-x', title: '伊宁蓝巷', visibility: 'team', mine: true, count: 2, coverThumbUrl: null, author: '相册主' },
+      if (p === '/api/v1/photos' && req.method() === 'GET') return json({
+        total: 2, limit: 60, offset: 0,
         photos: [
-          { id: 'ph1', albumId: 'alb-x', note: '蓝门', takenAtMs: 1760000000000, width: 100, height: 100, origin: 'upload', lat: null, lon: null, thumbUrl: '/icon-192.png', fullUrl: '/icon-192.png', visibility: 'private', placeId: '' },
-          { id: 'ph2', albumId: 'alb-x', note: '花窗', takenAtMs: 1760000100000, width: 100, height: 100, origin: 'upload', lat: null, lon: null, thumbUrl: '/icon-192.png', fullUrl: '/icon-192.png', visibility: 'private', placeId: '' },
+          { id: 'ph1', note: '蓝门', takenAtMs: 1760000000000, width: 100, height: 100, origin: 'upload', lat: null, lon: null, thumbUrl: '/icon-192.png', viewUrl: '/icon-192.png', visibility: 'private', mine: true, isFavorite: false, placeIds: [] },
+          { id: 'ph2', note: '花窗', takenAtMs: 1760000100000, width: 100, height: 100, origin: 'upload', lat: null, lon: null, thumbUrl: '/icon-192.png', viewUrl: '/icon-192.png', visibility: 'private', mine: true, isFavorite: false, placeIds: [] },
         ],
       });
+      if (p === '/api/v1/albums') return json({ albums: [{ id: 'alb-x', title: '伊宁蓝巷', visibility: 'team', mine: true, count: 2, coverThumbUrl: null, author: '相册主' }] });
       return json({ ok: true });
     });
     const bp2 = await bctx2.newPage();
@@ -1029,26 +1035,27 @@ try {
           localStorage.setItem('niuma-user-v1', JSON.stringify({ id: 'u1', username: 'albumowner', display: '相册主', role: 'member' }));
         } catch {}
       });
-      await bp2.goto(BASE + '/album.html?open=alb-x', { waitUntil: 'domcontentloaded' });
-      await bp2.waitForSelector('#alb-sel-toggle', { timeout: 15000 });
-      await bp2.locator('#alb-sel-toggle').click();
-      await bp2.waitForSelector('[data-testid="album-batch-bar"]');
-      await bp2.locator('[data-photo-idx="0"]').click();
-      await bp2.locator('[data-photo-idx="1"]').click();
-      await bp2.locator('#alb-batch-link').click();
-      await bp2.waitForSelector('#batch-pid-q', { timeout: 5000 });
-      await bp2.locator('#batch-pid-q').fill('红场');
-      await bp2.waitForTimeout(150);
-      await bp2.locator('[data-batch-pid]').first().click();
-      await bp2.waitForTimeout(600);
+      await bp2.goto(BASE + '/album.html', { waitUntil: 'domcontentloaded' });
+      await bp2.waitForSelector('[data-act="toggle-select"]', { timeout: 15000 });
+      await bp2.locator('[data-act="toggle-select"]').click();
+      await bp2.waitForSelector('[data-am-batch]');
+      await bp2.locator('[data-photo-card="ph1"]').click();
+      await bp2.locator('[data-photo-card="ph2"]').click();
+      await bp2.locator('[data-act="batch-place"]').click();
+      await bp2.waitForSelector('[data-place-picker] [data-pp-q]', { timeout: 5000 });
+      await bp2.locator('[data-pp-q]').fill('红场');
+      await bp2.waitForTimeout(200);
+      await bp2.locator('[data-place-picker] [data-pp-pid]').first().click();
+      await waitUntil(async () => captured.length === 1, 8000);
+      await bp2.waitForTimeout(300);
       const afterBatch = await bp2.evaluate(() => ({
-        barGone: !document.querySelector('[data-testid="album-batch-bar"]'),
+        barGone: !document.querySelector('[data-am-batch]'),
       }));
-      ok('C17b 相册多选两张照片一键挂到点位（调用批量 place-link 接口并回写成功）',
-        captured.length === 1 && Array.isArray(captured[0].mediaIds) && captured[0].mediaIds.length === 2 && captured[0].placeId === 'p001' && afterBatch.barGone && bErrs2.length === 0,
+      ok('C17b 照片库多选两张照片一键挂到点位（调用统一 /photos/batch link-place 并退出多选）',
+        captured.length === 1 && captured[0].action === 'link-place' && Array.isArray(captured[0].ids) && captured[0].ids.length === 2 && captured[0].placeId === 'p001' && afterBatch.barGone && bErrs2.length === 0,
         JSON.stringify({ captured, afterBatch, bErrs2 }));
     } catch (e) {
-      ok('C17b 相册多选批量挂点流程完整执行', false, String((e && e.message) || e) + ' | ' + bErrs2.join('|'));
+      ok('C17b 照片库多选批量挂点流程完整执行', false, String((e && e.message) || e) + ' | ' + bErrs2.join('|'));
     }
     await bctx2.close();
   }
@@ -1168,7 +1175,7 @@ try {
       await gp2.goto(BASE + '/map.html?pid=p001', { waitUntil: 'domcontentloaded' });
       await gp2.waitForSelector('[data-place-detail] .pc-card', { timeout: 20000 });
       await gp2.waitForTimeout(300);
-      await gp2.evaluate(() => document.querySelector('[data-gpx-entry]')?.click());
+      await gp2.evaluate(() => Promise.resolve(window.__mapTrackTools__ && window.__mapTrackTools__.openGpx()).then(() => true));
       await gp2.waitForSelector('[data-gpx-toolbox-host]', { timeout: 15000 });
       await gp2.waitForTimeout(250);
       const openState = await gp2.evaluate(() => {
@@ -1190,7 +1197,7 @@ try {
         detailAlive: !!document.querySelector('[data-place-detail]'),
       }));
 
-      await gp2.evaluate(() => document.querySelector('[data-track-cal-entry]')?.click());
+      await gp2.evaluate(() => Promise.resolve(window.__mapTrackTools__ && window.__mapTrackTools__.openCalendar()).then(() => true));
       await gp2.waitForSelector('[data-track-cal-host]', { timeout: 15000 });
       await gp2.keyboard.press('Escape');
       await gp2.waitForTimeout(300);
@@ -1204,9 +1211,9 @@ try {
         detailGone: !document.querySelector('[data-place-detail]'),
         noHostLeft: !document.querySelector('[data-overlay-host]'),
       }));
-      ok('C19a GPX 工具箱与跑步日历纳入共享 OverlayStack（入栈层级在上、Esc LIFO 先关 GPX/日历不误关详情、清空无残留）',
-        openState.gpxInStack && openState.detailAlive && openState.gpxAbove && openState.btnText.includes('收起')
-        && afterEsc1.gpxGone && afterEsc1.btnText === 'GPX 工具' && afterEsc1.detailAlive
+      ok('C19a GPX 工具箱与跑步日历纳入共享 OverlayStack（直接 API 打开、无左下文字按钮、入栈层级在上、Esc LIFO 先关 GPX/日历不误关详情、清空无残留）',
+        openState.gpxInStack && openState.detailAlive && openState.gpxAbove && openState.btnText === ''
+        && afterEsc1.gpxGone && afterEsc1.btnText === '' && afterEsc1.detailAlive
         && afterCalEsc.calGone && afterCalEsc.detailAlive && afterAllEsc.detailGone && afterAllEsc.noHostLeft && gErrs2.length === 0,
         JSON.stringify({ openState, afterEsc1, afterCalEsc, afterAllEsc, gErrs2 }));
     } catch (e) {
@@ -1294,6 +1301,106 @@ try {
       ok('C19b 同页换号与笔记内嵌登出流程完整执行', false, String((e && e.message) || e) + ' | ' + uErrs.join('|'));
     }
     await uctx.close();
+  }
+
+  // ===== C21 · 里程碑一外壳收口：搜索专注不被裁切且 Esc 不丢搜索框、无感底图小图标可反复展开、底部工具/同步小图标、桌面真双波轮弹层 =====
+  {
+    const sctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const sp2 = await sctx.newPage();
+    const sErrs = [];
+    sp2.on('pageerror', (e) => sErrs.push(String((e && e.message) || e)));
+    try {
+      await sp2.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+      await sp2.waitForSelector('[data-testid="map-mobile-top"] .mc-hu-input', { timeout: 30000 });
+      await waitUntil(() => sp2.evaluate(() => !!(window.__mapMarkerDebug__ && window.__mapMarkerDebug__.last && window.__mapMarkerDebug__.last.total > 0)), 30000);
+      const shellClean = await sp2.evaluate(() => ({
+        bmFab: document.querySelectorAll('[data-bm-fab]').length,
+        oldCtrls: document.querySelectorAll('.region-ctl, .cityjump-ctl, .refresh-ctl, .pin-mode-legacy-btn, .ef-map-hud, [data-gpx-entry], [data-track-cal-entry]').length,
+      }));
+      await sp2.locator('[data-bm-fab]').click();
+      await sp2.waitForSelector('[data-bm-pop]:not([hidden])', { timeout: 5000 });
+      await sp2.keyboard.press('Escape');
+      await sp2.waitForTimeout(200);
+      const bmClosedByEsc = await sp2.evaluate(() => document.querySelector('[data-bm-pop]')?.hidden !== false);
+      await sp2.locator('[data-bm-fab]').click();
+      await sp2.waitForSelector('[data-bm-pop]:not([hidden])', { timeout: 5000 });
+      const bmReopened = true;
+      await sp2.keyboard.press('Escape');
+      await sp2.waitForTimeout(150);
+
+      await sp2.locator('.mc-hu-input').focus();
+      await sp2.waitForTimeout(150);
+      await sp2.locator('.mc-hu-input').fill('莫斯科');
+      await sp2.waitForTimeout(200);
+      const focusState = await sp2.evaluate(() => {
+        const root = document.querySelector('.mc-top-root');
+        const drop = document.querySelector('.mc-search-drop');
+        const hudVisible = !!(document.querySelector('.mc-hud') && document.querySelector('.mc-hud').getClientRects().length);
+        const latchVisible = !!(document.querySelector('.mc-latch') && document.querySelector('.mc-latch').getClientRects().length);
+        const r = drop ? drop.getBoundingClientRect() : null;
+        return {
+          htmlFocus: document.documentElement.classList.contains('mc-search-focus'),
+          rootStillInDom: !!(root && root.isConnected && document.querySelector('.mc-hu-input')),
+          hudHidden: !hudVisible, latchHidden: !latchVisible,
+          dropVisible: !!(drop && !drop.hidden && r && r.height > 20 && r.right <= window.innerWidth + 1 && r.left >= 0),
+        };
+      });
+      await sp2.keyboard.press('Escape');
+      await sp2.waitForTimeout(250);
+      const afterSearchEsc = await sp2.evaluate(() => ({
+        focusGone: !document.documentElement.classList.contains('mc-search-focus'),
+        rootAlive: !!(document.querySelector('.mc-top-root') && document.querySelector('.mc-hu-input') && document.querySelector('.mc-hu-input').isConnected),
+      }));
+
+      await sp2.locator('[data-mbt-tools]').click();
+      await sp2.waitForSelector('[data-mbt-pop]:not([hidden])', { timeout: 5000 });
+      const toolsState = await sp2.evaluate(() => ({
+        zoomIn: !!document.querySelector('[data-mbt-zoom-in]'), zoomOut: !!document.querySelector('[data-mbt-zoom-out]'),
+        locate: !!document.querySelector('[data-mbt-locate]'), fs: !!document.querySelector('[data-mbt-fs]'),
+        attrInitiallyHidden: document.querySelector('[data-mbt-attr]')?.hidden !== false,
+        syncSlotReady: !!document.querySelector('[data-mbt-sync-slot]'),
+        guestBtnShown: !!(document.querySelector('[data-mbt-sync-guest]') && document.querySelector('[data-mbt-sync-guest]').getClientRects().length),
+      }));
+      await sp2.locator('[data-mbt-attr-btn]').click();
+      const attrShown = await sp2.evaluate(() => document.querySelector('[data-mbt-attr]')?.hidden === false && (document.querySelector('[data-mbt-attr]')?.textContent || '').length > 0);
+      await sp2.keyboard.press('Escape');
+      await sp2.waitForTimeout(150);
+      await sp2.locator('[data-mbt-tools]').click();
+      await sp2.waitForSelector('[data-mbt-pop]:not([hidden])', { timeout: 5000 });
+      const toolsReopened = true;
+      await sp2.keyboard.press('Escape');
+
+      ok('C21a 手机外壳收口（左上无旧控件群/底图小图标反复开合/搜索专注只剩搜索框且 Esc 后搜索框仍存活）',
+        shellClean.bmFab === 1 && shellClean.oldCtrls === 0 && bmClosedByEsc && bmReopened && focusState.htmlFocus && focusState.rootStillInDom && focusState.hudHidden && focusState.latchHidden && focusState.dropVisible && afterSearchEsc.focusGone && afterSearchEsc.rootAlive && sErrs.length === 0,
+        JSON.stringify({ shellClean, bmClosedByEsc, bmReopened, focusState, afterSearchEsc, sErrs }));
+      ok('C21b 底部并列工具小图标展开栏（+/-/定位/全屏/刷新/版权收起展开 + 可反复打开 + 同步槽位）',
+        toolsState.zoomIn && toolsState.zoomOut && toolsState.locate && toolsState.fs && toolsState.attrInitiallyHidden && attrShown && toolsState.syncSlotReady && toolsState.guestBtnShown && toolsReopened && sErrs.length === 0,
+        JSON.stringify({ toolsState, attrShown, toolsReopened, sErrs }));
+    } catch (e) {
+      ok('C21a/b 手机外壳收口流程完整执行', false, String((e && e.message) || e) + ' | ' + sErrs.join('|'));
+    }
+    await sctx.close();
+  }
+
+  {
+    const dctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    const dp = await dctx.newPage();
+    const dErrs = [];
+    dp.on('pageerror', (e) => dErrs.push(String((e && e.message) || e)));
+    try {
+      await dp.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+      await dp.waitForSelector('[data-desk-tool="lens"]', { timeout: 30000 });
+      await dp.locator('[data-desk-tool="lens"]').click();
+      await dp.waitForSelector('[data-desk-lens-panel] [data-testid="lens-deck"]', { timeout: 8000 });
+      const deskDrumCount = await dp.locator('[data-desk-lens-panel] .mc-drum').count();
+      await dp.keyboard.press('Escape');
+      await dp.waitForTimeout(250);
+      const deskLensGone = await dp.locator('[data-desk-lens-panel]').count() === 0;
+      ok('C21c 桌面网页版工具轨「波轮」弹出真双鼓面板且 Esc 关闭', deskDrumCount === 2 && deskLensGone && dErrs.length === 0, JSON.stringify({ deskDrumCount, deskLensGone, dErrs }));
+    } catch (e) {
+      ok('C21c 桌面双波轮流程完整执行', false, String((e && e.message) || e) + ' | ' + dErrs.join('|'));
+    }
+    await dctx.close();
   }
 
   // ===== C20 真实启用 Service Worker（不 block）：安装必须 activated 不能 redundant，离线深链命中对应壳 =====

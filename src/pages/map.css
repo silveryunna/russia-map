@@ -191,19 +191,29 @@
 /* 地图提示条 */
 .map-toast {
   position: fixed;
-  left: 50%;
-  bottom: 26px;
-  transform: translateX(-50%);
+  left: auto;
+  right: var(--sp-4);
+  bottom: calc(var(--sp-8) * 2 + var(--sp-4));
+  transform: none;
   z-index: 2000;
   background: rgba(33, 33, 33, 0.92);
   color: #fff;
-  padding: 9px 16px;
-  border-radius: 20px;
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--r-pill);
   font-size: 12px;
-  max-width: 86vw;
+  line-height: 1.5;
+  max-width: 320px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   opacity: 0;
-  transition: opacity 0.3s;
+  transition: opacity 0.25s;
   pointer-events: none;
+}
+html.mc-mobile-on .map-toast {
+  top: calc(var(--native-status-top, 0px) + var(--sp-8) * 2 + var(--sp-5));
+  bottom: auto;
+  max-width: calc(100vw - 120px);
 }
 .map-toast.show { opacity: 1; }
 
@@ -211,8 +221,7 @@
   #sidebar { position: absolute; z-index: 1100; height: 100%; box-shadow: 2px 0 12px rgba(0,0,0,0.15); }
   #sidebar:not(.closed) { width: min(380px, 88vw); }
   #sidebar:not(.closed) .sb-inner { width: min(380px, 88vw); }
-  /* 搜索条右移，避开左上角悬浮按钮 */
-  .leaflet-geosearch-bar { max-width: calc(100% - 185px); margin: 10px 55px 0 130px; }
+
 }
 
 /* ===== 以下从线上产物回译（2026-10 重构 P2） ===== */
@@ -227,18 +236,7 @@ b.hl { color: #B71C1C; font-weight: 700; }
   color: #5D4A1F; font-size: 11px; padding: 3px 0; cursor: pointer; text-align: center;
 }
 
-/* 图层方案 / 刷新 / 城市快跳控件 */
-.region-ctl { display: flex; gap: 4px; background: #fff; border-radius: 8px; padding: 3px; box-shadow: 0 1px 4px #0003; }
-.region-btn {
-  border: 1px solid #ddd; background: #fff; border-radius: 6px;
-  padding: 3px 8px; font-size: 11px; cursor: pointer; color: #333; white-space: nowrap;
-}
-.region-btn.active { background: #1E5A8A; color: #fff; border-color: #1E5A8A; font-weight: 700; }
-.region-ctl:not(.open) .region-btn { display: none; }
-.region-ico {
-  border: 1px solid #ddd; background: #fff; border-radius: 6px;
-  padding: 3px 8px; font-size: 13px; cursor: pointer; white-space: nowrap;
-}
+/* 侧栏边缘把手（左上角图层/刷新/快跳旧控件已全部退役，底图改左下/左上小图标展开栏） */
 #sidebar:not(.closed) ~ .map-wrap .sidebar-pill {
   left: 0; top: 50%; transform: translateY(-50%);
   width: 22px; height: 56px; padding: 0;
@@ -246,59 +244,10 @@ b.hl { color: #B71C1C; font-weight: 700; }
   box-shadow: 2px 0 6px #0002;
   display: flex; align-items: center; justify-content: center; font-size: 14px;
 }
-#sidebar.closed ~ .map-wrap .leaflet-top.leaflet-left { top: 56px; }
-#sidebar:not(.closed) ~ .map-wrap .leaflet-top.leaflet-left { top: 10px; }
-
-/* 图层切换中 loading */
-#region-loading {
-  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-  z-index: 3000; background: #ffffffee; border: 1px solid #ddd; border-radius: 10px;
-  padding: 10px 18px; font-size: 13px; color: #333; box-shadow: 0 2px 10px #0003;
-  display: none; align-items: center; gap: 8px;
-}
-#region-loading.show { display: flex; }
-.rl-spin {
-  width: 14px; height: 14px; border: 2px solid #bbb; border-top-color: #1E5A8A;
-  border-radius: 50%; animation: rlspin .8s linear infinite; display: inline-block;
-}
-@keyframes rlspin { to { transform: rotate(360deg); } }
 
 @media (width<=768px) {
   #sidebar:not(.closed) ~ .map-wrap .sidebar-pill { left: min(380px, 88vw); z-index: 1201; }
-  #sidebar:not(.closed) ~ .map-wrap .leaflet-top.leaflet-left { left: calc(min(380px, 88vw) + 8px); top: 10px; }
-  #sidebar.closed ~ .map-wrap .leaflet-top.leaflet-left { left: 10px; top: 56px; }
 }
-
-/* 刷新控件红点（SW 有更新时） */
-.refresh-ctl, .cityjump-ctl { position: relative; }
-.refresh-badge {
-  position: absolute; top: -2px; right: -2px; width: 9px; height: 9px;
-  background: #D32F2F; border-radius: 50%; border: 1.5px solid #fff; display: none;
-}
-.refresh-badge.show { display: block; }
-
-/* 城市快跳面板 */
-.cityjump-panel {
-  display: none; position: absolute; top: 38px; left: 0;
-  background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 6px;
-  box-shadow: 0 2px 10px #0002; min-width: 150px; max-height: 60vh; overflow-y: auto; z-index: 1500;
-}
-.cityjump-panel.open { display: block; }
-.cj-item {
-  display: flex; align-items: center; gap: 6px; width: 100%;
-  border: none; background: #fff; padding: 6px 8px; border-radius: 6px;
-  font-size: 12px; color: #333; cursor: pointer; text-align: left; white-space: nowrap;
-}
-.cj-item:hover { background: #F3F0E9; }
-.cj-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.cj-count { color: #999; font-size: 10px; margin-left: auto; }
-.cj-list { max-height: 230px; overflow-y: auto; scrollbar-width: none; }
-.cj-list::-webkit-scrollbar { display: none; }
-.cj-arrow {
-  display: block; width: 100%; border: none; background: #F6F4EE;
-  padding: 2px 0; font-size: 10px; color: #999; cursor: pointer; border-radius: 6px;
-}
-.cj-arrow:hover { background: #ECEAE4; color: #555; }
 
 /* 板块层（侧栏第一级） */
 .region-chips {

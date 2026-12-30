@@ -24,3 +24,12 @@ html.mc-mobile-on .map-desk-rail { display: none !important; }
 @media (max-width: 47.99rem) {
   .map-desk-rail { display: none; }
 }
+
+/* 桌面双波轮弹层：贴在左上角底图小图标右侧，不遮目录列、不挡右上角 */
+.mc-desk-lens-panel {
+  position: absolute; left: calc(var(--sp-2) + 44px); top: var(--sp-2); width: 336px;
+  z-index: calc(var(--z-sheet) - 30); pointer-events: auto;
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
+}
+.mc-desk-lens-panel .mc-bridge { border-top: 1px solid var(--mc-black-rim); border-top-left-radius: var(--r-sm); border-top-right-radius: var(--r-sm); }
+html.mc-mobile-on .mc-desk-lens-panel { display: none; }

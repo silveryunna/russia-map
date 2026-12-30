@@ -5,7 +5,6 @@ export const MAP_CORE_MODULE_PATHS = [
   'src/pages/map.js',
   'src/pages/map/map-context.js',
   'src/pages/map/map-display-fns.js',
-  'src/pages/map/map-popup-taxonomy.js',
   'src/pages/map/map-markers-ops.js',
   'src/pages/map/map-chrome-helpers.js',
   'src/pages/map/map-map-init.js',

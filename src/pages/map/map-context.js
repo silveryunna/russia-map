@@ -76,7 +76,12 @@ export function createMapContext() {
   ctx.currentRoute = () => ctx.routes.find(r => r.id === ctx.state.routeId) || null;
   ctx.sbBody = () => document.getElementById('sb-body');
   ctx.sbViewMode = 'tree';
-  ctx.pinCoatingMode = 'category';
+  try { ctx.pinCoatingMode = localStorage.getItem('map.pinCoating.v1') || 'category'; } catch { ctx.pinCoatingMode = 'category'; }
+  ctx.layersApi = null;
+  ctx.gpxToolbox = null;
+  ctx.trackCalendar = null;
+  ctx.mapBottomTools = null;
+  ctx.commitLensFilter = null;
   ctx.taxRuntime = null;
   ctx.taxCloud = null;
   ctx.BEACON_ICON_SIZE = [38, 38];

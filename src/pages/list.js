@@ -294,7 +294,7 @@ export function mountListPage(el = null, ctx = {}) {
       _timers.delete(t);
       coverTimer = null;
       if (disposed) return;
-      apiFetch(`/api/v1/media/place-covers?ids=${fresh.join(',')}`, { timeoutMs: 8000 }).then((res) => {
+      apiFetch('/api/v1/photos/place-summaries', { method: 'POST', body: { ids: fresh }, timeoutMs: 10000 }).then((res) => {
         if (disposed || !res || !res.covers) return;
         for (const [pid, info] of Object.entries(res.covers)) {
           if (info && info.thumbUrl) { coverMap.set(pid, info); applyCoverToDom(pid); }

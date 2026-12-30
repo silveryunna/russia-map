@@ -9,7 +9,7 @@
 // 被本工具取代的旧脚本（git 历史可查）：audit-china-cross.mjs / geocode-amap.mjs / verify-coords-yandex.mjs
 // 另有单职工具保留：audit-baidu.mjs（第四商业源，独立计费）、geocode-yandex.mjs（俄区 pending 正查）
 import { readFileSync, writeFileSync } from 'node:fs';
-import { gcj2wgs } from '../src/pages/map/coords.js';
+import { gcj2wgs } from '../src/domain/geo/coords.js';
 import { CN_CITIES, CITY_REGION, PROVINCE, AGREE, FAR, distM, cleanName, coreName, nameScore } from './lib/audit-shared.mjs';
 
 const MODE = process.argv[2] || 'cross';

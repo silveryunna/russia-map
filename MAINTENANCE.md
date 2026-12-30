@@ -539,26 +539,26 @@ tail -c 25 data/points.json | od -c
 - 发布后照例 `npm run publish` 上线；设计全文见 `D:\KIMI\MAP\ratings-plan-202610\UNIFIED-内容体系统一.md`
 - ⚠️ API 目前只收 `photo/note/checkin` 三类（`api/index.php` 类型白名单），朋友**评分**投稿需先扩 API 再入此管道
 
-## 11. 地图区域遮罩（单一中国区域，两个模式互为补集）
+## 11. 中国国界与底图切换（2026-12-30 里程碑一重构后现行方案）
 
-遮罩是"区分中国/非中国两套瓦片"的视觉手段，样式在 `__renderMask__` 里，pane `region-mask-pane`(z350)，fillColor `#efeeea`（fillOpacity .9）。
+> ⚠️ **旧方案已作废**：2026-10 版「中国模式把境外整体涂灰 / 非中国模式把中国整体涂灰、两个模式用同一 `china-boundary.json` 互为补集 + `region-mask-pane` + `ECS_RING/SCS_RING` 海湾锚线补丁」已**彻底删除**（`renderMask`、`.region-ctl` 手动三态按钮、`nm-layer-v1` 里的 `mode` 锁均已退役）。**严禁按下文历史教训把「给国外涂灰」或「海湾锚线往内陆推几度」的旧逻辑做回来**。
 
-**需求（2026-10-10 用户明确重申）**：
-- **中国模式**：境外**全部**灰白 —— 边界遵守"地图中国"的海岸线/海域边界；中国一侧（陆地 + 内水 + 渤海/黄海/东海/南海十段线内海域）零遮罩、显示瓦片细节。
-- **非中国模式**：把"中国模式的那块区域"整体灰白，其余显示 OSM。
-- 即：两个模式用的**是同一份区域** `data/china-boundary.json`，互为补集：
-  - 中国模式 → 多边形 `[世界矩形环, ...中国各环]` + nonzero 绕数 = 世界 − 中国区域（灰境外）
-  - 非中国模式 → 多边形 `[...中国各环]` = 中国区域本身（灰中国）
+**现行原则（站主拍板）**：
+- **按当前瓦片供应商分流，不按 cn/world 区域模式分流**：国产持证底图（`高德`/`腾讯`/`天地图`）自带审图号与标准国界，**零遮罩零矫正线**；境外源瓦片（`OSM`/Esri，包括中国区域下手动选 OSM）才画矫正层（`layers.js` `boundaryOverlayMode` / `renderBoundaryOverlay`）。
+- **境外底图三层矫正（只在 WGS84 底图上出现）**：
+  1. `data/china-land-mask.json`：纯陆地国土多边形（外环 CCW、洞 CW，`nonzero`），铺柔和浅色底 `fillOpacity: 0.88`（色值读 `--surface-sunken` 计算值）盖住 OSM 瓦片内画错的陆地国界像素，**只盖陆地、不盖海水**；
+  2. `data/china-border-lines.json` 里 `kind === 'land-border'` 的要素：画清晰的标准国界/海岸线实线（色值读 `--brand`）；
+  3. 同文件里 `kind === 'dash'` 的要素：**恰好 10 段**南海十段线原始 `LineString`，逐段画短实线（官方画法就是 10 段短实线，**不连成闭合圈、不用 `dashArray` 切虚线**）。海水保持底图原本的蓝色、国外不涂灰。
+- **三个 JSON 的职责不要混淆**：
+  - `data/china-boundary.json`：**主权判定多边形**（含渤海/黄海/东海/十段线内海域、台湾、钓鱼岛、藏南、阿克赛钦），供 `pointInChina(lat,lng)` 与 `decideBasemapRegion` 判定是否自动切中国底图。此文件**保持既有字节不动**。
+  - `data/china-land-mask.json`：纯陆地多边形（`level: 'land-only'`），不含海域（南海中心 `(113,15)`、渤海中心 `(120.8,39)` 必须在外，台湾本岛/藏南/阿克赛钦/钓鱼岛陆地必须在内）。**`china-land.json`（旧灰罩实验文件）与此无关且早已删除**。
+  - `data/china-border-lines.json`：`land-border` 线段集合 + `dash` 10 段线段。
+- **底图与波轮规则**：中国默认 `高德`（GCJ-02），中国组可选 `高德/腾讯/天地图/OSM`，世界组可选原文 OSM / Esri English / Esri 地形。波轮选具体国家 → 锁定 `cn` 或 `world`；波轮「全部」→ 按地图中心点（GCJ 底图下先 `projector.fromMap` 换回 WGS）`pointInChina` 自动判定。切底图时 `anchorView(isGcjBasemap(sel))` 调 `Projector.setMapDatum` 并平移视野保持地面中心不动，所有 marker/折线/边界/轨迹经 `toMap` 重投影；datum 翻转批量 `setLatLng` 时给 `markerClusterGroup._ignoreMove = true` 最后每组一次 `refreshClusters()`（否则逐 marker `_childMarkerMoved` 走 remove/add 会造成上千节点 DOM 抖动，C 门 churn 门会红）。
 
-- ⚠️ 曾试过"非中国模式只灰陆地（另出一份纯陆地环 `china-land.json`）"，被用户否掉（"不对，要求是……非中国模式，则是除去中国模式部分"），该文件已删除，不要重做。
-- 改边界务必走脚本：`/tmp/fryenv/Scripts/python tools/build_boundary.py`（该 venv 已装 frykit+shapely，邻国 `ne_*.json` 在 `$TEMP`；用户拒绝新装依赖，用这个现成 venv）。脚本自带 31 项点位断言 + 全图 22 万点扫描（国界内零遮罩），任一不过直接退出，**不要手改 JSON**。脚本输出与线上文件应字节一致（`cmp` 验证）。
-- 判定遮罩的数学是 nonzero 绕数：环方向决定"填/挖"，`orient(sign=1.0)` 保证外环 CCW、洞 CW。改渲染规则或环方向前，先用绕数法做点位断言，别靠肉眼：
-  ```bash
-  node -e "…逐点算 winding != 0…"   # 中国模式：南海/东海/渤海=不覆盖；莫斯科/日本海=覆盖
-  ```
-- **锚线必须深入中国内陆**：海域环的中国侧边界（`ECS_RING`/`SCS_RING` 里那串"锚线"点）要压在中国陆地内部，否则内湾会漏在区域外，渲染成"灰色楔子盖住海面"。
-  - 2026-10-10 修过的实例：辽东湾北部（锦州/盘锦/营口外海 40.4–40.9°N / 120.75–122°E）被灰成楔形，原因是锚线 `(122.5,40.3)→(120.0,40.5)` 贴着海岸走；北移到 `(122.6,41.3)→(120.2,41.4)` 后消失。
-  - 每次改了锚线，务必用上面的 ASCII 栅格扫一遍渤海（117–126E / 36–42N），肉眼看有没有"湾内出现 #"。
+**构建与离线质量门（不装全局依赖）**：
+- 生成脚本：`tools/build_boundary.py`（frykit `config.data_source = 'tianditu'` + shapely）。本机使用**仓库外隔离 venv** `D:\KIMI\MAP\.boundary-venv`（命令 `D:/KIMI/MAP/.boundary-venv/Scripts/python tools/build_boundary.py`；旧 `/tmp/fryenv` 路径作废）。默认只写 `china-land-mask.json` 与 `china-border-lines.json` 两个辅助文件，并先校验既有 `china-boundary.json` 通过 45 项主权断言；只有显式加 `--sovereign` 才允许重算主权文件（日常严禁）。
+- 离线质量门：`node tools/check-china-boundary.mjs`（纯 Node 零依赖射线法：45 项主权正反点位 + 11 项纯陆地/不盖海域点位 + 十段线恰 10 段且坐标合法非空 + 线段类型必须 `LineString`）。已同时挂进 `npm test`（`test-manifest.mjs`）与 `tools/check-data.mjs`（pre-commit 改 `data/` 时触发），防止后续任何人手滑改坏边界 JSON。
+- 绕数方向仍遵守 `orient(sign=1.0)`（外环 CCW、洞 CW）；改生成逻辑后务必跑 `build_boundary.py` 自带断言与 `check-china-boundary.mjs` 双验证，再开浏览器切 OSM 目视确认「海是蓝的、国外不灰、国界是一条明确实线、十段线 10 段齐全」。
 
 ## 12. 静态资源与数据的缓存策略（重要）
 

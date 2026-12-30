@@ -1,4 +1,4 @@
-// 地图顶头搜索下拉子模块（含「最近查看点位」本机记录；从 mobile-shell.js 拆出）
+// 地图顶头搜索下拉子模块（含「最近查看点位」本机记录与专注搜索模式进出回调）
 // 注：搜索 input 内的 keydown（Enter 选中首项 / Esc 收起并 blur）是局部输入框按键，已登记在 test-back-stack.mjs 白名单。
 import { RECENT_POINTS_STORAGE_KEY, sanitizeRecentIds, pushRecentId } from '../../../domain/map/tools-registry.js';
 
@@ -9,7 +9,9 @@ function safeStorage(win) {
   try { return win.localStorage; } catch { return null; }
 }
 
-export function createLensSearch({ win, getStackEl, getPoints, onSearch, onPickPoint, map }) {
+export function createLensSearch({ win, getStackEl, getPoints, onSearch, onPickPoint, map, onFocusChange }) {
+  let inFocus = false;
+
   function readRecentIds() {
     try { return sanitizeRecentIds(JSON.parse(safeStorage(win)?.getItem(RECENT_POINTS_STORAGE_KEY) || '[]')); } catch { return []; }
   }
@@ -18,18 +20,33 @@ export function createLensSearch({ win, getStackEl, getPoints, onSearch, onPickP
   }
 
   function bindSearch() {
-    const stackEl = getStackEl();
-    if (!stackEl) return () => {};
-    const input = stackEl.querySelector('.mc-hu-input');
-    const drop = stackEl.querySelector('.mc-search-drop');
+    const host = getStackEl();
+    if (!host) return () => {};
+    const input = host.querySelector('.mc-hu-input');
+    const drop = host.querySelector('.mc-search-drop');
     if (!input || !drop) return () => {};
-    const hide = () => { drop.hidden = true; drop.innerHTML = ''; };
+
+    const notifyFocus = (next) => {
+      const b = !!next;
+      if (b === inFocus) return;
+      inFocus = b;
+      if (onFocusChange) { try { onFocusChange(b); } catch { /* ignore */ } }
+    };
+
+    const hide = () => { drop.hidden = true; drop.innerHTML = ''; drop._items = []; };
+    const exitAll = () => {
+      hide();
+      if (input.value) input.value = '';
+      try { input.blur(); } catch { /* ignore */ }
+      notifyFocus(false);
+    };
     const bindDropClicks = (list) => {
       drop.querySelectorAll('button[data-pid]').forEach((b) => {
         b.addEventListener('pointerdown', (e) => e.preventDefault());
-        b.addEventListener('click', () => {
+        b.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopPropagation();
           const p = list.find((x) => x.id === b.dataset.pid);
-          hide(); input.value = ''; input.blur();
+          exitAll();
           if (p) { writeRecentIds(pushRecentId(readRecentIds(), p.id)); if (onPickPoint) onPickPoint(p); }
         });
       });
@@ -54,24 +71,41 @@ export function createLensSearch({ win, getStackEl, getPoints, onSearch, onPickP
       drop._items = list;
       bindDropClicks(list);
     };
-    const onBlur = () => win.setTimeout(hide, 180);
+
+    const onFocus = () => { notifyFocus(true); showRecent(); };
+    const onBlur = () => {
+      win.setTimeout(() => {
+        if (host.ownerDocument && host.ownerDocument.activeElement === input) return;
+        hide();
+        notifyFocus(false);
+      }, 180);
+    };
     const onKeydown = (e) => {
       if (e.key === 'Enter' && drop._items && drop._items[0] && !drop.hidden) {
-        const p = drop._items[0]; hide(); input.value = ''; input.blur();
+        e.preventDefault();
+        const p = drop._items[0];
+        exitAll();
         if (p) { writeRecentIds(pushRecentId(readRecentIds(), p.id)); if (onPickPoint) onPickPoint(p); }
-      } else if (e.key === 'Escape') { hide(); input.blur(); }
+      } else if (e.key === 'Escape') {
+        e.stopPropagation();
+        exitAll();
+      }
     };
-    input.addEventListener('focus', showRecent);
+    const onMapClick = () => {
+      if (input.value || inFocus) exitAll(); else hide();
+    };
+
+    input.addEventListener('focus', onFocus);
     input.addEventListener('input', renderResults);
     input.addEventListener('keydown', onKeydown);
     input.addEventListener('blur', onBlur);
-    if (map && map.on) map.on('click', hide);
+    if (map && map.on) map.on('click', onMapClick);
     return () => {
-      input.removeEventListener('focus', showRecent);
+      input.removeEventListener('focus', onFocus);
       input.removeEventListener('input', renderResults);
       input.removeEventListener('keydown', onKeydown);
       input.removeEventListener('blur', onBlur);
-      if (map && map.off) map.off('click', hide);
+      if (map && map.off) map.off('click', onMapClick);
     };
   }
 

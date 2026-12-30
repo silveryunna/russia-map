@@ -40,45 +40,6 @@ export function installMiniCards({
   let rafId = 0;
   const boundGroups = new Map(); // clusterGroup -> handler（精确退订，零延迟猜时器）
 
-  let hudEl = null;
-  const HudControl = L.Control.extend({
-    onAdd() {
-      const box = L.DomUtil.create('div', 'ef-map-hud');
-      const toggle = L.DomUtil.create('button', 'ef-hud-btn', box);
-      toggle.type = 'button';
-      toggle.id = 'ef-mc-toggle';
-      toggle.setAttribute('aria-pressed', String(enabled));
-      const gear = L.DomUtil.create('button', 'ef-hud-btn is-plain', box);
-      gear.type = 'button';
-      gear.id = 'ef-theme-open';
-      gear.textContent = '配色与小卡设置';
-      L.DomEvent.disableClickPropagation(box);
-      L.DomEvent.disableScrollPropagation(box);
-      L.DomEvent.on(toggle, 'click', (e) => {
-        L.DomEvent.preventDefault(e);
-        const next = setMiniCardsEnabled(!getMiniCardsEnabled());
-        if (onToggleToast) onToggleToast(next);
-      });
-      L.DomEvent.on(gear, 'click', (e) => {
-        L.DomEvent.preventDefault(e);
-        if (openSettings) openSettings();
-      });
-      hudEl = box;
-      syncHud();
-      return box;
-    },
-  });
-  const hudCtl = new HudControl({ position: 'topright' });
-  hudCtl.addTo(map);
-
-  function syncHud() {
-    const btn = document.getElementById('ef-mc-toggle');
-    if (!btn) return;
-    btn.classList.toggle('is-on', enabled);
-    btn.setAttribute('aria-pressed', String(enabled));
-    btn.textContent = enabled ? '点位小卡 · 开' : '点位小卡 · 关';
-  }
-
   function renderSceneDom(scene) {
     const keep = new Set(scene.nodes.map((n) => n.id));
     for (const [id, rec] of cardEls) {
@@ -227,7 +188,7 @@ export function installMiniCards({
   map.on('moveend zoomend resize layeradd layerremove', scheduleFrame);
   map.on('popupopen popupclose', scheduleFrame);
 
-  const unsubMini = subscribeMiniCards((on) => { enabled = !!on; syncHud(); scheduleFrame(); });
+  const unsubMini = subscribeMiniCards((on) => { enabled = !!on; scheduleFrame(); });
   const unsubPrefs = subscribePrefs(() => { if (enabled) scheduleFrame(); });
 
   const api = {
@@ -244,7 +205,6 @@ export function installMiniCards({
       unsubMini();
       unsubPrefs();
       unregClusters();
-      hudCtl.remove();
       layer.remove();
     },
   };
@@ -257,7 +217,6 @@ export function installMiniCards({
     scene: () => lastScene,
     setModalOpen: api.setModalOpen,
   };
-  syncHud();
   if (enabled) scheduleFrame();
   return api;
 }

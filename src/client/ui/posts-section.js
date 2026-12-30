@@ -7,6 +7,9 @@ import { readToken, saveSession, clearSession } from '../../shared/auth-session.
 import { renderMarkdown } from '../../domain/markdown.js';
 import '../../shared/ui/text-tabs.css';
 import { createPostsApi } from '../api/modules/posts.js';
+import { createPhotosApi } from '../api/modules/photos.js';
+import { openPhotoPicker } from './photo-picker-sheet.js';
+import { photoMarkdownSnippet } from '../media/photo-url.js';
 import { unwrapSyncEngine, loadUserSyncEngine } from './sync-engine-ref.js';
 import { openLocalDatabase } from '../storage/local-db.js';
 
@@ -144,6 +147,7 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
         <datalist id="ps-dl">${points.filter((p) => !p.pending).map((p) => `<option value="${esc(p.name)}">${esc(p.city)}</option>`).join('')}</datalist>
         <input id="ps-title" maxlength="120" placeholder="标题（笔记建议填，心得可留空）">
         <textarea id="ps-body" rows="4" placeholder="正文…（点位心得支持离线暂存，联网自动上传）"></textarea>
+        <div class="fr-note" style="display:flex;justify-content:flex-end;margin-top:4px"><button type="button" class="pl-btn small" id="ps-insert-photo">插入照片</button></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <input id="ps-rating" type="number" min="1" max="5" step="0.5" placeholder="我的评分 1–5（可选，存私人米其林）" style="flex:1;min-width:120px">
           <input id="ps-tags" placeholder="标签逗号分隔（可选）" style="flex:2;min-width:160px">
@@ -203,6 +207,29 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
     };
     visSel.onchange = syncHint;
     syncHint();
+
+    const insPhotoBtn = mountEl.querySelector('#ps-insert-photo');
+    if (insPhotoBtn) insPhotoBtn.onclick = () => {
+      openPhotoPicker({
+        api: createPhotosApi(), multi: true, title: '插入照片到正文',
+        onPick: (chosen) => {
+          const ta = mountEl.querySelector('#ps-body');
+          if (!ta || !chosen.length) return;
+          const snippet = chosen.map((p) => photoMarkdownSnippet(p.id, p.note || '照片')).join('\n\n');
+          const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
+          const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : ta.value.length;
+          const before = ta.value.slice(0, start), after = ta.value.slice(end);
+          const padBefore = before && !before.endsWith('\n') ? '\n\n' : '';
+          const padAfter = after && !after.startsWith('\n') ? '\n\n' : '';
+          ta.value = before + padBefore + snippet + padAfter + after;
+          ta.focus();
+          if (kindSel && kindSel.value === 'moment') {
+            kindSel.value = 'note';
+            toast('已切换为「笔记」格式以显示插入的照片');
+          }
+        },
+      });
+    };
 
     mountEl.querySelector('#ps-pub').onclick = async () => {
       const btn = mountEl.querySelector('#ps-pub');

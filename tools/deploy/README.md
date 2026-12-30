@@ -17,7 +17,7 @@
 | `niuma-api.service` | systemd 单元：`User=niuma`（无登录权限系统账号）、`/opt/node22/bin/node /srv/niuma/current/server/index.js` 监听 `127.0.0.1:8787` |
 | `/etc/niuma-api.env` | 后端环境变量（`root:niuma 0640`）：`APP_DB_PATH`、`TOKENHUB_API_KEY`、`TOKENHUB_MODEL`、`ADMIN_INITIAL_PASSWORD`（仅无可用 admin 时首次建库引导生效）等 |
 | `/srv/niuma/data/app.db` | Node 后端 SQLite 数据库（WAL 模式，`node:sqlite`，外键开启）；每天 03:53 由 `/srv/niuma/bin/backup-app-db.sh` 做在线热备 |
-| `/srv/niuma/backups/` | 每日备份目录：`app-YYYYMMDD.db`（单 DB 快照）与 `full/niuma-full-YYYYMMDD.tar.gz`（完整包：app.db + `media-files/` + `track-files/` + `.immich-crypto-key` + `.media-sign-secret` + `immich-config.json`），均保留 14 天。母本 `tools/deploy/backup-app-db.sh` |
+| `/srv/niuma/backups/` | 每日备份目录（硬链接快照制，取代旧全量 tar.gz）：`snapshots/YYYYMMDD/`（一致性 `app.db` + `cp -al` 硬链接的 `media-files/` 与 `track-files/` + `BACKUP-INFO.txt`）与 `app-YYYYMMDD.db`，均保留 14 天；未变化的 sha 照片在 14 份快照中只占 1 份磁盘空间。母本 `tools/deploy/backup-app-db.sh`（`post-receive` 每次发布自动同步到 `/srv/niuma/bin/` 并幂等确保 03:53 cron）。异地备份由 NAS 在内网主动跑 `tools/deploy/nas-pull-backup.sh` 拉取（只增不删不带 `--delete`），NAS 不直接参与网站运行。 |
 | `/srv/niuma/bin/health-check.sh` | 每 10 分钟检查 `version.json` sha == git main、本机与公网 `/api/v1/health` 200（**不查 PHP**）。母本 `tools/deploy/health-check.sh` |
 | `/srv/niuma/app/` | 安卓签名 APK（`niuma-travel.apk`）与元数据（`release.json`）持久目录（不入 git）；`post-receive` 每次把此目录内容合并进新 release 的 `public/app/`，配合 git 内 `app/index.html` 下载页提供 `https://julyyunna.art/app/` 下载，发版与软链回滚均不丢安装包 |
 | `/opt/node22` | Node 22 LTS（`/opt/node-v22.x.x-linux-x64` 软链，npmmirror 官方包 + SHA256 校验安装） |
@@ -26,7 +26,7 @@
 
 ## nginx 路由分工（`/www/server/panel/vhost/nginx/julyyunna.art.conf`）
 
-- `location ^~ /api/v1/` → `proxy_pass http://127.0.0.1:8787`（Node/Fastify；`client_max_body_size 4m`、`proxy_read_timeout 120s` 给 AI 留余量）。`^~` 保证不落入静态 `js/json` 正则缓存规则，API 响应头统一 `Cache-Control: no-store`。
+- `location ^~ /api/v1/` → `proxy_pass http://127.0.0.1:8787`（Node/Fastify；`client_max_body_size 20m` 支撑照片 multipart 上传，后端 Fastify multipart `fileSize:18MB`/`bodyLimit:19MB`；`proxy_read_timeout 120s` 给 AI 留余量）。`^~` 保证不落入静态 `js/json` 正则缓存规则；后端 `security.js` 对未自设缓存头的 API 响应默认补 `Cache-Control: no-store`，但照片图片接口 `/api/v1/photos/:id/image`（公开 86400s / 非公开 3600s，ETag 304）与公共目录快照 `/api/v1/catalog/snapshot`（`public, max-age=60`，ETag 304）会保留路由自设的缓存头。非 `/api/v1/` 的 `/api/` 路径由 nginx 直接返回 404 JSON（旧 PHP 已彻底退役）。
 - `location ^~ /api/` → 冻结的旧 PHP（`root /www/wwwroot/julyyunna.art`），不随 release 变化，保证回滚到旧前端时仍可用。
 - `/tdt/` → 天地图瓦片服务端反代（Key 只在 nginx 配置里，前端不持有）。
 
