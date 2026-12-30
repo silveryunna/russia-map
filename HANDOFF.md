@@ -17,7 +17,7 @@
 ## 1.1 最新交接 · 2026-12-30（小红书 IA 三件套 + 相册三态/点位实拍封面，两批上线）
 
 - **批次一（服务端 `014` 迁移与接口）已上线**：发布 sha `f7adb5e`（前后端同版本核验通过）。线上库已确认执行 `014_album_team_place.sql`、`media` 外键正确指向 `albums`、公网 `/api/v1/media/place-covers` 200（`cache-control: no-store`）。发布前已手动跑 `/srv/niuma/bin/backup-app-db.sh` 完整备份。
-- **批次二（点位库市集化 + 地图纯工具抽屉/桌面 64px 轨/深链 + 「我的」作品流与相册挂点）**：全量 `npm test` **91 项全绿**、生产产物浏览器行为门 **C0–C16 全绿**（新增 C14 同源与原地弹详情、C15 深链穿透 Lens/纯抽屉/最近查看/桌面轨、C16 作品流/三态角标/二级设置 LIFO），并已在 390×844 与 1366×820 真实截图目检通过。具体文件与架构契约见 `ROADMAP.md`「已拍板落地专项 · 方案 A 小红书 IA 三件套」。
+- **批次二（点位库市集化 + 地图纯工具抽屉/桌面 64px 轨/深链 + 「我的」作品流与相册挂点）已上线**：线上前后端同版本 sha `fd703677a7cbbb670ac0bdfbe5b03e59e2f21ec8`（已用 Playwright 直连公网 https://julyyunna.art 复测同源、原地详情、纯抽屉 8 项、?pid=p533 深链、游客作品流无登录墙、桌面 64/300 轨宽，0 pageerror）。全量 `npm test` **91 项全绿**、生产产物浏览器行为门 **C0–C16 全绿**（新增 C14 同源与原地弹详情、C15 深链穿透 Lens/纯抽屉/最近查看/桌面轨、C16 作品流/三态角标/二级设置 LIFO），并已在 390×844 与 1366×820 真实截图目检通过。具体文件与架构契约见 `ROADMAP.md`「已拍板落地专项 · 方案 A 小红书 IA 三件套」。
 - **后续接手的坑与边界（务必遵守）**：
   1. **不要再给手机抽屉塞回点位树**：手机端 `#sidebar` 已由 CSS 强制 `display:none`，`openCatalog`/`mc-catalog` 已物理删除并有单测/行为门拦截。手机看列表去「点位」Tab，看路线走工具舱「每日动线」（独立 `mc-routes-sheet`）。
   2. **工具改动只改 `src/domain/map/tools-registry.js` 和对应 runner 实现表**：手机抽屉与桌面 64px 轨共用该注册表与 `map-tools-runner.js`；`theme` 项 `id` 不能改（行为门 C13 依赖 `[data-tool="theme"]`）。
