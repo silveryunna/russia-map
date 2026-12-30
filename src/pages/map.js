@@ -15,6 +15,7 @@ import { createChromeHelpers } from './map/map-chrome-helpers.js';
 import { createMapInit } from './map/map-map-init.js';
 import { createMapEvents } from './map/map-events-bind.js';
 import { createMapBoot } from './map/map-boot-main.js';
+import { createDeskRail } from './map/desk-rail.js';
 
 let sharedMapCtx = null;
 
@@ -29,6 +30,7 @@ function getMapRuntime() {
     createMapInit(ctx),
     createMapEvents(ctx),
     createMapBoot(ctx),
+    createDeskRail(ctx),
   );
   sharedMapCtx = ctx;
   return ctx;

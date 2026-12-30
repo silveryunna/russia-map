@@ -47,7 +47,7 @@ export function registerAdminToolRoutes(app, { db, config, mediaDir, blobStore }
     } else {
       albumId = `dir-${Date.now().toString(36)}`;
       const title = String(b.albumTitle || '目录导入相册').trim().slice(0, 80) || '目录导入相册';
-      const vis = b.visibility === 'public' ? 'public' : 'private';
+      const vis = ['public', 'team', 'private'].includes(b.visibility) ? b.visibility : 'private';
       const now = Date.now();
       db.prepare('INSERT INTO albums(id, owner_id, title, visibility, created_at_ms, updated_at_ms) VALUES(?,?,?,?,?,?)')
         .run(albumId, req.user.id, title, vis, now, now);

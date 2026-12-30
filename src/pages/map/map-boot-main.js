@@ -16,7 +16,8 @@ import { installTrackCalendarEntry } from './track/calendar-entry.js';
 import { installMiniCards } from './mini-cards.js';
 import { initTheme } from '../../shared/theme/runtime.js';
 import { navLinks, navHref } from './nav.js';
-import { initPlayer } from './player.js';
+import { initPlayer, playRoute } from './player.js';
+import { pushRecentId, sanitizeRecentIds, RECENT_POINTS_STORAGE_KEY } from '../../domain/map/tools-registry.js';
 import { openVisitRepository } from '../visits/repository.js';
 import { showDegradedBanner } from '../../shared/degraded-banner.js';
 import { initDataSafety } from '../../shared/data-safety.js';
@@ -162,6 +163,11 @@ export function createMapBoot(ctx) {
       },
       onDetailClosed: () => {
         if (ctx.selectionStore && typeof ctx.selectionStore.getSelectedId === 'function' && ctx.selectionStore.getSelectedId()) ctx.selectionStore.select(null);
+        // ?pid= 深链临时豁免在详情关闭时解除，恢复本机 Lens 过滤视野（绝不改写 map.filter.v1）
+        if (ctx.focusExemptPid) {
+          ctx.focusExemptPid = null;
+          ctx.refreshMarkers();
+        }
       },
     });
     // 一次选点打卡模式：纯状态机 + 底部悬浮提示；Esc 与返回键统一由上方共享 OverlayStack 的 onBeforeClose 处理
@@ -243,6 +249,23 @@ export function createMapBoot(ctx) {
         openThemeDialog({ onClose: () => ctx.miniCards?.setModalOpen(false) });
       },
       onToast: (s) => ctx.mapToast(s),
+      getRoutes: () => ctx.routes || [],
+      onSelectRoute: (rid) => {
+        const r = (ctx.routes || []).find((x) => x.id === rid);
+        if (!r || !ctx.map) return;
+        ctx.state.tab = 'routes'; ctx.state.routeId = r.id; ctx.selectionStore.select(null);
+        ctx.suppressFit = true;
+        ctx.refreshMarkers(); ctx.renderSidebar(); ctx.renderChrome();
+        const pts = ctx.routePoints(r).map((x) => ctx.mapProjector.toMap(x.p.lat, x.p.lon));
+        if (pts.length) ctx.map.flyToBounds(L.latLngBounds(pts), { padding: [56, 56], maxZoom: 13, duration: 0.6 });
+      },
+      onPlayRoute: (rid) => {
+        const r = (ctx.routes || []).find((x) => x.id === rid);
+        if (!r || !ctx.map) return;
+        ctx.state.tab = 'routes'; ctx.state.routeId = r.id;
+        ctx.refreshMarkers(); ctx.renderSidebar(); ctx.renderChrome();
+        setTimeout(() => { try { playRoute(); } catch { /* 播放异常不阻塞浏览 */ } }, 250);
+      },
       onArmCheckin: () => { if (ctx.detailPresenter) ctx.detailPresenter.close(); if (ctx.checkinArm) ctx.checkinArm.arm(); },
       isCheckinArmed: () => !!(ctx.checkinArm && ctx.checkinArm.isArmed()),
       onDisarmCheckin: (reason) => { if (ctx.checkinArm) ctx.checkinArm.disarm(reason || 'back'); },
@@ -260,9 +283,37 @@ export function createMapBoot(ctx) {
   }
   
     ctx.bindEvents();
+    if (typeof ctx.mountDeskRail === 'function') ctx.mountDeskRail();
     ctx.refreshMarkers();
     ctx.renderSidebar();
     ctx.renderChrome();
+    // ?pid= 深链：只消费显式点位 id 定位一次，不改写用户 map.filter.v1；临时豁免穿透当前 Lens，关闭详情恢复
+    try {
+      const deepPid = new URLSearchParams(location.search).get('pid');
+      if (deepPid) {
+        const clean = new URL(location.href);
+        clean.searchParams.delete('pid');
+        try { history.replaceState(null, '', clean.pathname + clean.search + clean.hash); } catch { /* ignore */ }
+        const target = ctx.pointById.get(deepPid);
+        if (target && !target.pending) {
+          ctx.focusExemptPid = target.id;
+          if (ctx.state.tab !== 'points') { ctx.state.tab = 'points'; ctx.state.routeId = null; }
+          if (ctx.state.city !== '全部' && target.city !== ctx.state.city) ctx.state.city = '全部';
+          ctx.state.region = '';
+          if (typeof ctx.syncRegionVisibility === 'function') ctx.syncRegionVisibility();
+          ctx.refreshMarkers();
+          ctx.renderSidebar();
+          ctx.renderChrome();
+          if (ctx.map) ctx.map.flyTo(ctx.mapProjector.toMap(target.lat, target.lon), Math.max(ctx.map.getZoom(), 14), { duration: 0.5 });
+          ctx.selectionStore.select(target.id);
+          if (ctx.detailPresenter) ctx.detailPresenter.open(target);
+          try { localStorage.setItem(RECENT_POINTS_STORAGE_KEY, JSON.stringify(pushRecentId(sanitizeRecentIds(JSON.parse(localStorage.getItem(RECENT_POINTS_STORAGE_KEY) || '[]')), target.id))); } catch { /* ignore */ }
+          ctx.mapToast('已定位「' + target.name + '」（地图双波轮未改，关闭详情即恢复）');
+        } else {
+          ctx.mapToast('未找到该点位（可能已合并或移除）');
+        }
+      }
+    } catch (e) { console.warn('deep-link pid handle failed', e); }
     installShortcuts({
       search: ctx.focusSidebarSearch,
       region: ctx.cycleRegion,

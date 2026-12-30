@@ -124,8 +124,8 @@
   }
 
   /* 地图页本就是「地图 + 侧栏」，大屏只加宽侧栏（内层同宽，避免留白） */
-  body #sidebar { width: 420px; }
-  body #sidebar .sb-inner { width: 420px; }
+  body #sidebar { width: var(--map-sb-w, 300px); }
+  body #sidebar .sb-inner { width: var(--map-sb-w, 300px); }
 
   /* 大屏头部补上打印入口（窄屏隐藏，见上方 .pl-head .pl-print-head） */
   .pl-head .pl-print-head { display: inline-flex; }

@@ -9,7 +9,7 @@
 
 /* ===== 侧栏 ===== */
 #sidebar {
-  width: 380px;
+  width: var(--map-sb-w, 300px);
   flex-shrink: 0;
   background: var(--bg);
   border-right: 1px solid var(--line);
@@ -19,7 +19,7 @@
   overflow: hidden;
 }
 #sidebar.closed { width: 0; border-right: none; }
-.sb-inner { width: 380px; display: flex; flex-direction: column; height: 100%; }
+.sb-inner { width: var(--map-sb-w, 300px); display: flex; flex-direction: column; height: 100%; }
 
 .sb-header { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
 .sb-title-row { display: flex; align-items: center; justify-content: space-between; }

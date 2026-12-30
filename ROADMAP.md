@@ -18,7 +18,7 @@
 4. **UI 形态收口**
    - 地图筛选确认保留**双波轮**（收敛为统一样式原语 `Dial`，双实例即国家/城市双波轮，淘汰「鼓面/薄轨/Lens/波轮」多套平行样式命名）。
    - 点位详情统一用 `BottomSheet`（悬浮、入 `OverlayStack`）+ `PlaceCard`（含用户早前拍板的**三级权重翻页评分卡**：我的私人米其林 > 朋友结构化评分[按人去重] > 第三方平台分，平台/成员一页、我的米其林一页）。
-   - **R3 旧稿中的「5×2 分类圆盘矩阵 + 频道 Tab」保留为远期候选计划，近期不施工**（避免筛选控件第三次换皮）。
+   - **点位库「分类圆盘 + 纯文字频道 Tab」已于 2026-12-30 经站主重新拍板并实施（取代旧「近期不施工」记录）**：圆盘仅在点位库（`CategoryDial`：单行圆盘常驻 + 5×2 矩阵就地展开），与纯文字 Tab 读写**同一个 `listFilterStore`**（`list.filter.v1`）；地图双波轮 `Dial` 只管空间国家/城市（`map.filter.v1`），两套状态严格隔离。
 5. **监控与异地备份边界**
    - 告警采用**腾讯云自带监控告警**（控制台配置 HTTP 可用性监控 + 通知模板，见 `docs/RUNBOOK.md` 3 分钟配置步骤）。
    - 服务器本地完整备份必须修全（已修：DB 热备快照 + 媒体目录 + 轨迹压缩块目录 + Immich/媒体密钥文件打包，保留 14 天）；**异地（NAS/本机）自动拉取暂不做**，远期再开。
@@ -62,7 +62,17 @@
 - 原生录制改进（若需改 Java 再发一次 APK）：分页读点 `readPoints({offset, limit})` 替代停止时一次导出 5 万点 JSON、原生状态事件推送替代 2s 轮询、「上次未结束录制恢复」引导；`TrackRecorder` 锁屏/国产 ROM 保活真机测试与电池白名单引导。
 - **远期储备（已拍板记录，近期不动工）**：
   - 本地打包进 APK 的过渡（配合 `HttpClient.baseUrl` 与 `PlaceDirectory` 数据源可注入设计，目标是功能沉淀后秒开任意页面）；
-  - `list` 点位库的「5×2 分类圆盘矩阵 + 频道 Tab」原型（待当前波轮与详情体系稳定后由用户重新拍板再立项）。
+  - （已销项：点位库「分类圆盘 + 纯文字 Tab」已于 2026-12-30 拍板落地并上线，见下方专项记录。）
+
+### 已拍板落地专项 · 方案 A 小红书 IA 三件套（2026-12-30 站主拍板，分两批上线）
+> 五项站主拍板：① 手机纯工具抽屉 + 搜索最近查看；② 桌面同步改 64px 工具轨（落地为 64px 轨 + 300px 可折叠目录 + 悬浮详情不固定右栏）；③ 保留分类圆盘（3-① 单行常驻 + 矩阵展开，严格同源）；④ 封面「4a 图纸打底 + 4b 本人实拍融合」、相册补 `team` 三态（4c）；⑤ 卡片原地弹 PlaceCard。
+- **批次一（服务端先行，已上线）**：迁移 `014_album_team_place.sql`（`albums`/`media` 重建表放开 `team` CHECK 且列默认 `private`、加 `media.place_id`，外键安全顺序先子后父删表，`AlbumVisibilitySchema` 复用 `VisibilitySchema`）；相册/照片组合权限取更严一级；`POST /api/v1/media/place-link` 批量挂本人照片（非本人整批事务回滚）、`GET /api/v1/media/place-covers`（本人照片封面只发本人，公共兜底必须双重 public，`no-store` 防共享缓存）；上传不传 `visibility` 默认 `private`；非公开签名 TTL 缩至 10 分钟。回归 `tools/test-album-team-place.mjs`。
+- **批次二（前端三件套与地图深链）**：
+  - **同源模型**：`src/domain/list/list-filter.js`（`list.filter.v1` 本机存储，分类 `cats` 存真实子类 `categoryId` 复用原匹配口径；Tab 为 `cats` 预设写入器、高亮由 `activePresetId` 派生；`done/facets/query/region` 正交叠加不改分类 Tab 高亮；筛选面板含板块统计 `regionStats`/`l-region-stats`）；点位库 `list.js` 默认双列 `PlaceTile` 卡片流（首批 30 张 + IntersectionObserver 加载更多）、原地弹 PlaceCard（复用 `createDetailPresenter` 封装 `src/pages/visits/place-detail-opener.js`）、卡片/树表双模式（树表保留勾选打卡）；`filterChipsHtml` 胶囊海与裸跳 `./map.html` 已退役。
+  - **统一缩略卡**：`src/shared/ui/place-tile.js`（`PlaceTile`：图纸网格 + `data-coat` 信标涂装色环 + `stencilInner` 图标打底，照片 `<img class="pt-photo">` 捕获阶段 `load/error` 淡入/移除兜底，零内联事件防裂图零 CLS；含 `trackCoverHtml` 轨迹矢量封面）+ `src/shared/ui/ui-icons.js`（线性 SVG 图标与三态角标）。
+  - **地图页**：`?pid=` 深链用 `ctx.focusExemptPid` 临时豁免穿透当前 Lens（不改 `map.filter.v1`，关闭详情解除豁免并恢复过滤）；手机纯工具抽屉基于 `src/domain/map/tools-registry.js` + `map-tools-runner.js`，手机端 `#sidebar` 直接 `display:none`、旧 `openCatalog`/`mc-catalog`/假节点 `MutationObserver` 套娃已物理删除，「每日动线」改由独立 `mc-routes-sheet` 浏览绘制/播放；搜索支持「最近查看点位」（`map.recentPids.v1`）；桌面新增 `src/pages/map/desk-rail.js` 64px 工具轨（同源 registry）与 300px 可折叠目录列（`--map-sb-w` 同步驱动 `#sidebar` 与 `.sb-inner`，收起调 `invalidateSize()`）。
+  - **「我的」与相册**：`account.js` 改为作品流主页（4 真实统计替掉全库点数充数、3 工具格、`笔记|相册|轨迹|打卡` 纯文字 Tab、笔记便签卡/相册封面卡/轨迹矢量卡/打卡卡、角标点击直切三态，游客无登录墙可看本机作品流、主动点击才弹登录 Sheet）；所有设置表单与原 admin 成员/系统功能收进 `OverlayStack` 二级设置 Sheet（URL `?view=settings` 直达，LIFO 返回作品流）；`album.js` 支持相册/照片三态下拉、上传默认私有权限选择、照片查看器内搜索挂到点位（`placeId`）与 `?open=<albumId>` 直达详情。
+  - **质量门**：新增 `tools/test-list-filter-tools.mjs` 入 `test-manifest.mjs`；`design-lint` 基线已收紧（`account.js`/`list.js`/`list.css` 零 emoji/零违规新增）；行为契约门新增 **C14/C15/C16** 真实浏览器断言（同源、隔离、原地详情翻页、深链豁免不改 Lens、纯抽屉与最近查看、桌面轨折叠、作品流与角标三态切换）。
 
 ## 四、贯穿性欠账（不随重构延期遗忘）
 

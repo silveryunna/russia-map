@@ -8,6 +8,9 @@ import '../../../shared/ui/mc-shell.css';
 import { createOverlayStack } from '../../../shared/ui/overlay-stack.js';
 import { openExpandDock } from '../../../shared/ui/expand-dock.js';
 import { createMapCapsuleDock } from '../../../shared/ui/shell-nav.js';
+import { MAP_TOOLS, MAP_TOOL_GROUPS, MAP_DRAWER_FOOT_ACTIONS, RECENT_POINTS_STORAGE_KEY, sanitizeRecentIds, pushRecentId } from '../../../domain/map/tools-registry.js';
+import { iconSvg } from '../../../shared/ui/ui-icons.js';
+import { createMapToolRunner } from '../map-tools-runner.js';
 import {
   ALL_COUNTRY, ALL_CITY, LENS_STORAGE_KEY,
   reduceLensFilter, lensActiveCount, lensDetailCount,
@@ -43,7 +46,7 @@ export function mountMapMobileShell(opts) {
   let lensState = loadLensFilter(storage);
   let active = false;
   let root = null, stackEl = null, latchEl = null, lensWrap = null;
-  let stack = null, disposeBack = null, disposeMiniSub = null, catalogObserver = null;
+  let stack = null, disposeBack = null, disposeMiniSub = null;
   let dock = null;
   let collapsed = false, lensOpen = false, fanOpen = false, fanHandle = null;
   let snapLock = { country: false, city: false };
@@ -283,20 +286,50 @@ export function mountMapMobileShell(opts) {
     stack.open({ id: 'mc-lens-more', modal: true, el: box });
   }
 
-  // ===== 点位目录抽屉（保留旧四级目录全部数据能力，改为固定浮层 + 栈遮罩） =====
-  function openCatalog(tab = null) {
-    const sb = doc.getElementById('sidebar');
-    if (!sb) return;
-    setCollapsed(false);
-    sb.classList.remove('closed');
-    if (tab === 'routes') doc.getElementById('tab-routes')?.click();
-    else doc.getElementById('tab-points')?.click();
-    const anchor = doc.createElement('div');
-    anchor.style.display = 'none';
-    stack.open({
-      id: 'mc-catalog', modal: true, className: 'ov-catalog', el: anchor,
-      onClose: () => { sb.classList.add('closed'); },
-    });
+  // ===== 每日动线浏览 Sheet（替代旧版打开侧栏目录的套娃；直接浏览与绘制路线，不开 #sidebar） =====
+  function openRoutesSheet() {
+    if (stack.isOpen('mc-routes-sheet')) return;
+    const box = doc.createElement('div');
+    box.className = 'mc-sheet-box';
+    box.setAttribute('data-testid', 'routes-sheet');
+    let selId = null;
+    const allRoutes = () => (typeof opts.getRoutes === 'function' ? (opts.getRoutes() || []) : []);
+    const render = () => {
+      const routes = allRoutes();
+      const cur = routes.find((r) => r.id === selId) || null;
+      if (!cur) {
+        box.innerHTML = `<div class="mc-sheet-band"><span>每日动线 · 共 ${routes.length} 条</span><button type="button" data-r-close aria-label="关闭">×</button></div>
+          <div class="mc-sheet-body">${routes.length ? routes.map((r) => `<button type="button" class="mc-route-item" data-rid="${esc(r.id)}">
+            <b>${esc(r.day || '')} · ${esc(r.name)}</b>
+            <small>${esc(r.city)} · ${esc(r.duration || '')} · ${(r.steps || []).length} 站</small>
+            <p>${esc(r.summary || '')}</p>
+          </button>`).join('') : '<div class="mc-sec-label">动线数据尚未就绪</div>'}</div>`;
+      } else {
+        box.innerHTML = `<div class="mc-sheet-band"><span>${esc(cur.city)} · ${esc(cur.day || '')}</span><button type="button" data-r-close aria-label="关闭">×</button></div>
+          <div class="mc-sheet-body">
+            <button type="button" class="mc-route-back" data-r-back>返回动线列表</button>
+            <div style="font-size:16px;font-weight:800">${esc(cur.name)}</div>
+            <div class="mc-sec-label">${esc(cur.duration || '')}</div>
+            <p style="font-size:13px;margin:0">${esc(cur.summary || '')}</p>
+            <div class="mc-sec-label">站点顺序（${(cur.steps || []).length} 站）</div>
+            <div class="mc-tool-group" style="margin-bottom:0">${(cur.steps || []).map((s, i) => `<div class="mc-tool-btn" style="cursor:default"><span>${i + 1}. ${esc(s.label || s.point || s.pointId)}</span></div>`).join('')}</div>
+          </div>
+          <div class="mc-dual">
+            <button type="button" class="sec" data-r-play>播放路线</button>
+            <button type="button" class="pri" data-r-view>在地图查看这条线</button>
+          </div>`;
+      }
+      box.querySelectorAll('[data-r-close]').forEach((b) => { b.onclick = () => stack.close('mc-routes-sheet', 'x'); });
+      box.querySelectorAll('[data-rid]').forEach((b) => { b.onclick = () => { selId = b.dataset.rid; render(); }; });
+      const back = box.querySelector('[data-r-back]');
+      if (back) back.onclick = () => { selId = null; render(); };
+      const view = box.querySelector('[data-r-view]');
+      if (view) view.onclick = () => { stack.close('mc-routes-sheet', 'view'); if (selId && opts.onSelectRoute) opts.onSelectRoute(selId); };
+      const play = box.querySelector('[data-r-play]');
+      if (play) play.onclick = () => { stack.close('mc-routes-sheet', 'play'); if (selId && opts.onPlayRoute) opts.onPlayRoute(selId); };
+    };
+    render();
+    stack.open({ id: 'mc-routes-sheet', modal: true, el: box });
   }
 
   let focusTimer = null, focusDeadline = 0;
@@ -358,47 +391,54 @@ export function mountMapMobileShell(opts) {
     stack.open({ id: 'mc-gpx-actions', modal: true, el: box });
   }
 
-  // ===== 工具抽屉（聚合所有迁移入口） =====
+  // ===== 纯工具抽屉（严格只放工具，不放点位目录树、不重复底部 Dock 页面跳转；与桌面工具轨同源 registry） =====
   function openTools() {
     const box = doc.createElement('div');
     box.className = 'mc-drawer-box';
+    const runTool = createMapToolRunner({
+      'mini-cards': () => { setMiniCardsEnabled(!getMiniCardsEnabled()); render(); },
+      'lens': () => { stack.close('mc-tools', 'pick'); setCollapsed(false); openLens(); },
+      'routes': () => { stack.close('mc-tools', 'pick'); openRoutesSheet(); },
+      'gpx': () => { stack.close('mc-tools', 'pick'); openGpxActions(); },
+      'calendar': () => { stack.close('mc-tools', 'pick'); openCalendar(); },
+      'offline': () => { stack.close('mc-tools', 'pick'); win.location.href = './today.html'; },
+      'theme': () => { stack.close('mc-tools', 'pick'); opts.onOpenTheme && opts.onOpenTheme(); },
+      'data-settings': () => { stack.close('mc-tools', 'pick'); win.location.href = './account.html?view=settings'; },
+    });
     const render = () => {
-      const cardsOn = getMiniCardsEnabled();
-      const silver = doc.documentElement.dataset.dialFinish === 'silver';
+      const groupsHtml = MAP_TOOL_GROUPS.map((g) => {
+        const items = MAP_TOOLS.filter((t) => t.group === g.id);
+        return `<div class="mc-tool-group">
+          <div class="mc-tool-gtitle">${esc(g.label)}</div>
+          ${items.map((t) => {
+            const isToggle = !!t.toggle;
+            const on = t.id === 'mini-cards' ? getMiniCardsEnabled() : false;
+            const right = isToggle
+              ? `<span class="mc-t-sw ${on ? 'is-on' : ''}" aria-hidden="true"></span>`
+              : `<span class="mc-t-chev">${iconSvg('chevR', 'mc-ic-sm')}</span>`;
+            const sub = t.id === 'mini-cards' ? (on ? '已开启 · 仅本机记忆' : '已关闭 · 仅本机记忆') : t.sub;
+            return `<button type="button" class="mc-tool-row" data-tool="${esc(t.id)}"${isToggle ? ` aria-pressed="${on}"` : ''}>
+              <span class="mc-t-ico">${iconSvg(t.icon)}</span>
+              <span class="mc-t-txt"><b>${esc(t.title)}</b><small>${esc(sub)}</small></span>
+              ${right}
+            </button>`;
+          }).join('')}
+        </div>`;
+      }).join('');
       box.innerHTML = `
-        <div class="mc-sheet-band"><span>地图工具舱</span><button type="button" data-t-close aria-label="关闭">×</button></div>
-        <div class="mc-sheet-body" style="flex:1">
-          <div class="mc-tool-group">
-            <button type="button" class="mc-tool-btn" data-tool="catalog"><span>点位四级目录检索</span><span>国家 / 城市 / 群组 ›</span></button>
-            <button type="button" class="mc-tool-btn" data-tool="routes"><span>每日动线与播放</span><span>动线页签 ›</span></button>
-            <button type="button" class="mc-tool-btn" data-tool="gpx"><span>GPX 轨迹工具箱</span><span>导入 / 导出 ›</span></button>
-            <button type="button" class="mc-tool-btn" data-tool="calendar"><span>跑步日历</span><span>每日里程 ›</span></button>
-          </div>
-          <div class="mc-tool-group">
-            <button type="button" class="mc-tool-btn" data-tool="cards"><span>点位简要小卡</span><span>${cardsOn ? '已开启（本机）' : '已关闭（本机）'}</span></button>
-            <button type="button" class="mc-tool-btn" data-tool="theme"><span>主题配色与鼓面涂装</span><span>${silver ? '银灰钛' : '曜石黑'} · 黄调 ›</span></button>
-          </div>
-          <div class="mc-tool-group">
-            <button type="button" class="mc-tool-btn" data-tool="plan"><span>行程计划</span><span>plan ›</span></button>
-            <button type="button" class="mc-tool-btn" data-tool="today"><span>今日执行</span><span>today ›</span></button>
-            <button type="button" class="mc-tool-btn" data-tool="notes"><span>笔记与心得</span><span>notes ›</span></button>
-            <button type="button" class="mc-tool-btn" data-tool="account"><span>数据与账号</span><span>我的 ›</span></button>
-          </div>
+        <div class="mc-tool-head"><div><b>地图工具舱</b><small>MAP TOOLS // 纯工具菜单</small></div><button type="button" class="mc-t-close" data-t-close aria-label="关闭工具抽屉">${iconSvg('x')}</button></div>
+        <div class="mc-sheet-body mc-tool-body">${groupsHtml}<div class="mc-tool-tip">点位目录请点底部「点位」Tab；找单个点可直接用上方搜索。</div></div>
+        <div class="mc-tool-foot">
+          ${MAP_DRAWER_FOOT_ACTIONS.map((f) => `<button type="button" class="mc-t-fab" data-t-foot="${esc(f.id)}" aria-label="${esc(f.label)}">${iconSvg(f.icon)}<span>${esc(f.label)}</span></button>`).join('')}
         </div>`;
       box.querySelector('[data-t-close]').onclick = () => stack.close('mc-tools', 'x');
-      box.querySelectorAll('[data-tool]').forEach((b) => {
+      box.querySelectorAll('[data-t-foot]').forEach((b) => {
         b.onclick = () => {
-          const k = b.dataset.tool;
-          if (k === 'cards') { setMiniCardsEnabled(!getMiniCardsEnabled()); render(); return; }
-          stack.close('mc-tools', 'pick');
-          if (k === 'catalog') openCatalog();
-          else if (k === 'routes') openCatalog('routes');
-          else if (k === 'gpx') openGpx();
-          else if (k === 'calendar') openCalendar();
-          else if (k === 'theme') opts.onOpenTheme && opts.onOpenTheme();
-          else if (['plan', 'today', 'notes', 'account'].includes(k)) win.location.href = `./${k}.html`;
+          const f = MAP_DRAWER_FOOT_ACTIONS.find((x) => x.id === b.dataset.tFoot);
+          if (f) win.location.href = f.href;
         };
       });
+      box.querySelectorAll('[data-tool]').forEach((b) => { b.onclick = () => runTool(b.dataset.tool); });
     };
     render();
     stack.open({ id: 'mc-tools', modal: true, el: box });
@@ -417,7 +457,7 @@ export function mountMapMobileShell(opts) {
       stack.close('mc-lens-more', 'latch');
       stack.close('mc-tools', 'latch');
       stack.close('mc-gpx-actions', 'latch');
-      stack.close('mc-catalog', 'latch');
+      stack.close('mc-routes-sheet', 'latch');
     }
   }
   function bindLatch() {
@@ -437,33 +477,53 @@ export function mountMapMobileShell(opts) {
     latchEl.addEventListener('click', (e) => { if (e.detail === 0) setCollapsed(!collapsed); });
   }
 
-  // ===== 搜索 =====
+  // ===== 搜索（含「最近查看点位」快捷兜底） =====
+  function readRecentIds() {
+    try { return sanitizeRecentIds(JSON.parse(safeStorage(win)?.getItem(RECENT_POINTS_STORAGE_KEY) || '[]')); } catch { return []; }
+  }
+  function writeRecentIds(ids) {
+    try { safeStorage(win)?.setItem(RECENT_POINTS_STORAGE_KEY, JSON.stringify(ids)); } catch { /* ignore */ }
+  }
   function bindSearch() {
     const input = stackEl.querySelector('.mc-hu-input');
     const drop = stackEl.querySelector('.mc-search-drop');
     const hide = () => { drop.hidden = true; drop.innerHTML = ''; };
-    const renderResults = () => {
-      const q = input.value.trim();
-      if (!q || !opts.onSearch) { hide(); return; }
-      const list = (opts.onSearch(q) || []).slice(0, 6);
-      if (!list.length) { drop.innerHTML = `<div class="mc-search-sub" style="padding:var(--sp-2)">无匹配点位</div>`; drop.hidden = false; return; }
-      drop.innerHTML = list.map((p) => `<button type="button" data-pid="${esc(p.id)}">${esc(p.name)}<span class="mc-search-sub">${esc(p.city)} · ${esc(p.type || '')}</span></button>`).join('');
+    const showRecent = () => {
+      if (input.value.trim()) return;
+      const byId = new Map((opts.points || []).map((p) => [p.id, p]));
+      const recent = readRecentIds().map((id) => byId.get(id)).filter(Boolean).slice(0, 6);
+      if (!recent.length) { hide(); return; }
+      drop.innerHTML = '<div class="mc-search-sub" style="padding:var(--sp-2)">最近查看</div>' + recent.map((p) => `<button type="button" data-pid="${esc(p.id)}">${esc(p.name)}<span class="mc-search-sub">${esc(p.city)} · ${esc(p.type || '')}</span></button>`).join('');
+      drop._items = recent;
       drop.hidden = false;
+      bindDropClicks(recent);
+    };
+    const bindDropClicks = (list) => {
       drop.querySelectorAll('button[data-pid]').forEach((b) => {
         b.addEventListener('pointerdown', (e) => e.preventDefault());
         b.addEventListener('click', () => {
           const p = list.find((x) => x.id === b.dataset.pid);
           hide(); input.value = ''; input.blur();
-          if (p && opts.onPickPoint) opts.onPickPoint(p);
+          if (p) { writeRecentIds(pushRecentId(readRecentIds(), p.id)); if (opts.onPickPoint) opts.onPickPoint(p); }
         });
       });
-      drop._items = list;
     };
+    const renderResults = () => {
+      const q = input.value.trim();
+      if (!q || !opts.onSearch) { showRecent(); return; }
+      const list = (opts.onSearch(q) || []).slice(0, 6);
+      if (!list.length) { drop.innerHTML = `<div class="mc-search-sub" style="padding:var(--sp-2)">无匹配点位</div>`; drop._items = []; drop.hidden = false; return; }
+      drop.innerHTML = list.map((p) => `<button type="button" data-pid="${esc(p.id)}">${esc(p.name)}<span class="mc-search-sub">${esc(p.city)} · ${esc(p.type || '')}</span></button>`).join('');
+      drop.hidden = false;
+      drop._items = list;
+      bindDropClicks(list);
+    };
+    input.addEventListener('focus', showRecent);
     input.addEventListener('input', renderResults);
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && drop._items && drop._items[0] && !drop.hidden) {
         const p = drop._items[0]; hide(); input.value = ''; input.blur();
-        opts.onPickPoint && opts.onPickPoint(p);
+        if (p) { writeRecentIds(pushRecentId(readRecentIds(), p.id)); opts.onPickPoint && opts.onPickPoint(p); }
       } else if (e.key === 'Escape') { hide(); input.blur(); }
     });
     input.addEventListener('blur', () => win.setTimeout(hide, 180));
@@ -549,13 +609,7 @@ export function mountMapMobileShell(opts) {
 
     bindLatch();
     bindSearch();
-    const sb = doc.getElementById('sidebar');
-    if (sb && typeof win.MutationObserver === 'function') {
-      catalogObserver = new win.MutationObserver(() => {
-        if (sb.classList.contains('closed') && stack.isOpen('mc-catalog')) stack.close('mc-catalog', 'sb-closed');
-      });
-      catalogObserver.observe(sb, { attributes: true, attributeFilter: ['class'] });
-    }
+    // 手机端不再挂载或监听 #sidebar 目录抽屉（纯工具抽屉与点位 Tab 分工）
 
     // 初始即把本机记忆的 Lens 筛选应用到图针层
     if (opts.onFilterApplied) opts.onFilterApplied(lensState, { fitView: false });
@@ -569,12 +623,12 @@ export function mountMapMobileShell(opts) {
     if (fanHandle) fanHandle.close('teardown');
     if (focusTimer) { win.clearInterval(focusTimer); focusTimer = null; }
     // 只关闭本组件自有的浮层（共享栈里可能有详情卡等非本组件浮层，严禁 closeAll 误伤）
-    for (const id of ['mc-lens', 'mc-lens-more', 'mc-tools', 'mc-gpx-actions', 'mc-catalog']) {
+    for (const id of ['mc-lens', 'mc-lens-more', 'mc-tools', 'mc-gpx-actions', 'mc-routes-sheet']) {
       if (stack.isOpen(id)) stack.close(id, 'teardown');
     }
     if (disposeBack) { disposeBack(); disposeBack = null; }
     if (disposeMiniSub) disposeMiniSub();
-    if (catalogObserver) catalogObserver.disconnect();
+    // catalogObserver 已随套娃抽屉一并移除
     if (root) root.remove();
     if (dock) dock.el.remove();
     doc.documentElement.classList.remove('mc-mobile-on');

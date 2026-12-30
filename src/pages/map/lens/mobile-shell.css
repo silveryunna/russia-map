@@ -206,26 +206,39 @@ html.mc-mobile-on .map-wrap .leaflet-top.leaflet-left { top: calc(var(--native-s
 html.mc-mobile-on .map-wrap .leaflet-bottom { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
 html.mc-mobile-on #map [data-gpx-toolbox-host] { bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important; max-height: calc(100dvh - 240px); overflow-y: auto; }
 
-html.mc-mobile-on .map-layout #sidebar {
-  position: fixed; left: 0; top: 0; bottom: 0; height: 100dvh;
-  width: min(320px, 84vw); max-width: 84vw;
-  transform: translateX(0); transition: transform var(--dur-2) var(--ease-1);
-  z-index: 1120; background: var(--ef-bone); border-right: 1px solid var(--ef-ink);
-}
-html.mc-mobile-on .map-layout #sidebar.closed {
-  width: min(320px, 84vw); transform: translateX(-101%); border-right: 0;
-}
-html.mc-mobile-on .map-layout #sidebar .sb-inner,
-html.mc-mobile-on .map-layout #sidebar:not(.closed) .sb-inner { width: 100%; }
-html.mc-mobile-on .map-layout #sidebar.closed ~ .map-wrap .leaflet-top.leaflet-left,
-html.mc-mobile-on .map-layout #sidebar:not(.closed) ~ .map-wrap .leaflet-top.leaflet-left {
-  left: var(--sp-2); top: calc(var(--native-status-top, 0px) + 104px);
-}
-html.mc-mobile-on .map-layout #sidebar:not(.closed) ~ .map-wrap .sidebar-pill { left: var(--sp-2); }
-html.mc-mobile-on .sb-cities { max-height: 28px; overflow: hidden; }
-html.mc-mobile-on .sb-cities button { height: 24px; padding: 0 var(--sp-2); }
-html.mc-mobile-on .sb-tags { max-height: 28px; overflow: hidden; }
-html.mc-mobile-on .sb-tags button { height: 24px; }
+/* 纯工具抽屉定稿：手机端点位四级目录彻底移出抽屉，#sidebar 不再在手机端展示（桌面目录列不受影响） */
+html.mc-mobile-on .map-layout #sidebar { display: none !important; }
+html.mc-mobile-on .map-wrap .leaflet-top.leaflet-left { left: var(--sp-2); top: calc(var(--native-status-top, 0px) + 104px); }
+
+/* 纯工具抽屉内部组件（全令牌、字号 >=12px） */
+.mc-tool-head { background: var(--ef-dark); color: var(--ef-bone); padding: var(--sp-3); border-bottom: 2px solid var(--ef-signal); display: flex; align-items: center; justify-content: space-between; flex: none; }
+.mc-tool-head b { display: block; font-size: 16px; font-weight: 800; }
+.mc-tool-head small { display: block; font-size: 12px; color: var(--ef-hair); margin-top: 2px; }
+.mc-t-close { width: 36px; height: 36px; border: 1px solid var(--ef-ink-2); background: var(--mc-shell); color: var(--ef-bone); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.mc-tool-body { flex: 1; gap: var(--sp-3); }
+.mc-tool-gtitle { font-size: 12px; font-weight: 800; color: var(--ef-mut); padding: var(--sp-1) var(--sp-3); background: var(--ef-paper); border-bottom: 1px solid var(--border-subtle); }
+.mc-tool-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 52px; padding: var(--sp-2) var(--sp-3); border: 0; border-bottom: 1px solid var(--border-subtle); background: transparent; color: var(--ef-ink); text-align: left; cursor: pointer; }
+.mc-tool-row:last-child { border-bottom: 0; }
+.mc-t-ico { width: 34px; height: 34px; flex: none; border: 1px solid var(--ef-hair); background: var(--surface); display: flex; align-items: center; justify-content: center; color: var(--ef-ink); }
+.mc-t-txt { flex: 1; min-width: 0; }
+.mc-t-txt b { display: block; font-size: 14px; font-weight: 700; }
+.mc-t-txt small { display: block; font-size: 12px; color: var(--ef-mut); margin-top: 2px; }
+.mc-t-sw { width: 36px; height: 20px; border: 1px solid var(--ef-ink); background: var(--ef-g2); position: relative; flex: none; }
+.mc-t-sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; background: var(--surface); border: 1px solid var(--ef-ink); }
+.mc-t-sw.is-on { background: var(--ef-signal); }
+.mc-t-sw.is-on::after { left: 19px; background: var(--ef-ink); }
+.mc-ic-sm { width: 16px; height: 16px; display: block; }
+.mc-t-chev { color: var(--ef-mut); }
+.mc-tool-tip { font-size: 12px; color: var(--ef-mut); text-align: center; padding: var(--sp-1) var(--sp-2); }
+.mc-tool-foot { border-top: 1px solid var(--ef-ink); background: var(--ef-bone); padding: var(--sp-3); display: flex; justify-content: space-around; align-items: center; flex: none; }
+.mc-t-fab { width: 58px; height: 58px; border-radius: 50%; background: var(--surface); border: 1px solid var(--ef-ink); box-shadow: var(--ef-shadow-soft); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--ef-ink); font-size: 12px; font-weight: 700; cursor: pointer; }
+.mc-t-fab .ui-ic { width: 20px; height: 20px; }
+.mc-route-item { width: 100%; text-align: left; border: 1px solid var(--ef-ink); background: var(--surface); padding: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-2); cursor: pointer; color: var(--ef-ink); }
+.mc-route-item b { font-size: 14px; display: block; }
+.mc-route-item small { font-size: 12px; color: var(--ef-mut); display: block; margin-top: 2px; }
+.mc-route-item p { font-size: 12px; color: var(--ef-ink-2); margin: var(--sp-1) 0 0; }
+.mc-route-back { min-height: 36px; border: 1px solid var(--ef-ink); background: var(--ef-bone); font-size: 12px; font-weight: 700; padding: 0 var(--sp-2); cursor: pointer; margin-bottom: var(--sp-2); }
+.mc-search-tag { font-size: 12px; color: var(--ef-mut); margin-left: var(--sp-1); }
 
 /* 更多筛选面板与工具抽屉的内部块（走 OverlayStack 模态壳） */
 .mc-sheet-box { position: absolute; left: 0; right: 0; bottom: 0; background: var(--ef-bone); border-top: 1px solid var(--ef-ink); max-height: 80dvh; display: flex; flex-direction: column; pointer-events: auto; }

@@ -5,6 +5,7 @@
 export const MANIFEST = [
   { cmd: ["tools/test-notes-p0-dial-finish.mjs"] },
   { cmd: ["tools/test-map-lens-overlay.mjs"] },
+  { cmd: ["tools/test-list-filter-tools.mjs"] },
   { cmd: ["tools/test-chunk-isolation.mjs"] },
   { cmd: ["tools/test-map-popup.mjs"] },
   { cmd: ["tools/test-endfield-theme-callouts.mjs"] },

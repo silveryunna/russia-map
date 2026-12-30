@@ -1,0 +1,99 @@
+/* PlaceTile 统一点位缩略卡与作品卡原语样式（全部走 tokens.css 令牌，字号 >=12px，间距走 --sp-*） */
+.ui-ic { width: 20px; height: 20px; display: block; flex: none; }
+
+.place-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--ef-ink);
+  border-radius: 0;
+  box-shadow: var(--ef-shadow-soft);
+  color: var(--ef-ink);
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  font-family: var(--font-ui);
+}
+.place-tile:hover { box-shadow: var(--ef-shadow-sel); }
+.pt-cover { position: relative; width: 100%; aspect-ratio: 180 / 112; min-height: 112px; border-bottom: 1px solid var(--ef-ink); background: var(--ef-bone); overflow: hidden; }
+.pt-draft-svg { display: block; width: 100%; height: 100%; position: absolute; inset: 0; }
+.pt-bg { fill: var(--ef-bone); }
+.pt-grid { fill: none; stroke: var(--ef-g1); stroke-width: 1; }
+.pt-topbar { fill: var(--bc-a); }
+.pt-cross { stroke: var(--ef-hair); stroke-width: 1; stroke-dasharray: 3 3; }
+.pt-ring { fill: var(--ef-paper); stroke: var(--bc-a); stroke-width: 2; }
+.pt-ring-outer { fill: none; stroke: var(--ef-ink-2); stroke-width: 1; stroke-dasharray: 2 3; }
+.pt-stencil { color: var(--ef-ink); }
+.pt-reg { stroke: var(--ef-ink); stroke-width: 1.4; }
+.pt-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--dur-2) var(--ease-1); }
+.pt-photo.is-ready { opacity: 1; }
+.pt-cat-chip {
+  position: absolute; left: var(--sp-2); bottom: var(--sp-2); z-index: 3;
+  display: inline-flex; align-items: center; gap: var(--sp-1);
+  background: var(--surface); color: var(--ef-ink);
+  border: 1px solid var(--ef-ink); padding: 0 var(--sp-2);
+  min-height: 24px; font-size: 12px; font-weight: 800; line-height: 24px;
+}
+.pt-cat-dot { width: 8px; height: 8px; background: var(--bc-a, var(--ef-signal)); border: 1px solid var(--ef-ink); display: inline-block; flex: none; }
+.pt-mine-flag {
+  position: absolute; left: var(--sp-2); top: var(--sp-2); z-index: 3;
+  background: var(--ef-dark); color: var(--ef-signal); font-size: 12px; font-weight: 700;
+  padding: 0 var(--sp-1); line-height: 22px; border: 1px solid var(--ef-ink);
+}
+.pt-vis-slot { position: absolute; right: var(--sp-1); top: var(--sp-1); z-index: 4; }
+.pt-body { padding: var(--sp-2) var(--sp-3) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-1); flex: 1; }
+.pt-name { font-size: 14px; font-weight: 800; line-height: 1.35; color: var(--ef-ink); display: flex; align-items: center; gap: var(--sp-1); }
+.pt-done-dot { width: 8px; height: 8px; background: var(--ef-signal); border: 1px solid var(--ef-ink); display: inline-block; flex: none; }
+.pt-hl { font-size: 12px; line-height: 1.45; color: var(--ef-ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pt-foot { margin-top: auto; padding-top: var(--sp-1); display: flex; align-items: center; justify-content: space-between; gap: var(--sp-1); font-size: 12px; color: var(--ef-mut); }
+.pt-foot-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-foot-r { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); }
+
+.vis-badge {
+  width: 32px; height: 32px; border: 1px solid var(--ef-ink); background: var(--ef-bone); color: var(--ef-ink);
+  display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; border-radius: 0; position: relative;
+}
+.vis-badge-ic { width: 16px; height: 16px; display: block; }
+.vis-badge.is-public { background: var(--ef-signal); color: var(--ef-signal-ink); border-color: var(--ef-signal-ink); }
+.vis-badge.is-team { background: var(--ef-dark); color: var(--ef-signal); border-color: var(--ef-dark); }
+.vis-badge[data-vis-static] { cursor: default; }
+
+.trk-cover { display: block; width: 100%; aspect-ratio: 180 / 112; border-bottom: 1px solid var(--ef-ink); }
+.trk-bg { fill: var(--ef-dark); }
+.trk-grid { fill: none; stroke: var(--ef-ink-2); stroke-width: 1; }
+.trk-line { stroke: var(--ef-signal); stroke-width: 2.5; stroke-linejoin: round; }
+.trk-start { fill: var(--ef-dark); stroke: var(--ef-signal); stroke-width: 2; }
+.trk-end { fill: var(--ef-signal); }
+
+/* 双列作品/卡片网格 */
+.feed-2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); padding: var(--sp-3); align-items: stretch; }
+.feed-2col > * { min-width: 0; }
+
+/* 纯文字短下划线 Tab（小红书式去胶囊化，全站作品流/点位库共用） */
+.text-tabs { display: flex; align-items: stretch; gap: var(--sp-1); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ef-hair); }
+.text-tabs::-webkit-scrollbar { display: none; }
+.text-tab {
+  flex: none; min-height: 44px; padding: 0 var(--sp-3); border: 0; background: transparent;
+  color: var(--ef-ink-2); font-size: 14px; font-weight: 600; position: relative; cursor: pointer; white-space: nowrap;
+}
+.text-tab.is-on { color: var(--ef-ink); font-weight: 800; font-size: 15px; }
+.text-tab.is-on::after { content: ''; position: absolute; left: var(--sp-3); right: var(--sp-3); bottom: 0; height: 3px; background: var(--ef-ink); }
+.text-tab-custom { font-size: 12px; color: var(--ef-ink-2); background: var(--ef-paper); border: 0; padding: 0 var(--sp-2); min-height: 32px; align-self: center; cursor: pointer; white-space: nowrap; }
+
+.pt-act-btn {
+  position: relative; min-height: 32px; padding: 0 var(--sp-2); border: 1px solid var(--ef-ink);
+  background: var(--ef-bone); color: var(--ef-ink); font-size: 12px; font-weight: 700; cursor: pointer; border-radius: 0;
+}
+.pt-act-btn::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+.pt-act-btn.is-pri { background: var(--ef-signal); color: var(--ef-signal-ink); }
+.pt-act-btn.is-done { background: var(--ef-dark); color: var(--ef-signal); }
+
+@media (max-width: 47.99rem) {
+  .place-bottom-sheet.is-nonmap-page { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); max-height: 58dvh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-photo { transition: none; }
+}

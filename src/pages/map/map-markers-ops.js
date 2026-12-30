@@ -44,7 +44,13 @@ export function createMarkersOps(ctx) {
     const list = ctx.state.city === '全部' ? ctx.geoPoints() : ctx.geoPoints().filter(p => p.city === ctx.state.city);
     const base = ctx.state.tab === 'life' ? list.filter(ctx.lifeCat) : list.filter(ctx.matchTags);
     // 地图专属双鼓 Lens：只作用于上图/聚合/小卡共用的 visiblePoints，不改侧栏与点位库筛选
-    return ctx.mapLensPred ? base.filter(ctx.mapLensPred) : base;
+    const lensOut = ctx.mapLensPred ? base.filter(ctx.mapLensPred) : base;
+    // ?pid= 深链临时豁免：目标点被当前本机 Lens 筛掉时仍强制并回显示（marker/cluster/小卡同源生效），详情关闭后清空豁免恢复
+    if (ctx.focusExemptPid && !lensOut.some((p) => p.id === ctx.focusExemptPid)) {
+      const fp = ctx.pointById && ctx.pointById.get(ctx.focusExemptPid);
+      if (fp && !fp.pending) return [...lensOut, fp];
+    }
+    return lensOut;
   }
 
   function fitLensBounds() {

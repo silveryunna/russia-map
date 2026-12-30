@@ -42,6 +42,11 @@ export function mountAlbumPage(el = null, ctx = {}) {
 
   let me = null;
   let points = [];
+  let uploadVis = 'private'; // 上传照片默认私有（拍板：默认私有，不依赖相册兜底）
+  let placeEditorOpen = false;
+  let placeQ = '';
+  const visText = (v) => (v === 'public' ? '公开' : (v === 'team' ? '团队可见' : '私人'));
+  const visTip = (v) => (v === 'public' ? '公开相册内公开照片对任何人可见（精确 GPS 默认不公开）' : (v === 'team' ? '团队相册内照片对登录团员可见，游客不可见' : '私人相册只有你自己能看'));
   let albums = [];
   let currentAlbumId = '';
   let detail = null; // { album, photos }
@@ -91,6 +96,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
   }
 
   async function openAlbum(id, { keepViewer = false } = {}) {
+    placeEditorOpen = false; placeQ = '';
     currentAlbumId = id;
     const prevIdx = viewerIdx;
     if (!keepViewer) viewerIdx = -1;
@@ -108,7 +114,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
       ${img}
       <div class="alb-card-body">
         <div class="alb-card-title">${esc(a.title)}</div>
-        <div class="alb-meta">${a.visibility === 'public' ? '公开' : '私人'} · ${a.count} 张${a.author ? ' · ' + esc(a.author) : ''}</div>
+        <div class="alb-meta">${visText(a.visibility)} · ${a.count} 张${a.author ? ' · ' + esc(a.author) : ''}</div>
       </div>
     </button>`;
   }
@@ -130,7 +136,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
         <div class="alb-actions" style="align-items:flex-end">
           <label style="flex:2;min-width:160px;margin:0">新建相册标题<input id="new-alb-title" maxlength="80" placeholder="如：2027 五一莫斯科"></label>
           <label style="flex:1;min-width:120px;margin:0">可见性
-            <select id="new-alb-vis"><option value="private">私人（仅自己）</option><option value="public">公开（任何人可看）</option></select>
+            <select id="new-alb-vis"><option value="private">私有（仅自己，默认）</option><option value="team">团队可见（仅登录团员）</option><option value="public">公开（任何人可看）</option></select>
           </label>
           <button type="button" class="pl-btn primary" id="new-alb-btn">创建相册</button>
         </div>
@@ -317,20 +323,29 @@ export function mountAlbumPage(el = null, ctx = {}) {
         <div class="alb-actions">
           <button type="button" class="pl-btn small" id="alb-back">← 返回相册列表</button>
           <h2 style="margin:0;font-size:18px">${esc(a.title)}</h2>
-          <span class="alb-meta">${a.visibility === 'public' ? '公开相册' : '私人相册'} · ${photos.length} 张</span>
+          <span class="alb-meta">${visText(a.visibility)}相册 · ${photos.length} 张</span>
         </div>
         ${a.mine ? `
         <div class="alb-actions">
           <button type="button" class="pl-btn small" id="alb-ren">重命名</button>
-          <button type="button" class="pl-btn small" id="alb-vis">${a.visibility === 'public' ? '转为私人' : '转为公开'}</button>
+          <label class="alb-meta" style="display:inline-flex;align-items:center;gap:var(--sp-1)">相册可见性 <select id="alb-vis-sel">
+            <option value="private"${a.visibility === 'private' ? ' selected' : ''}>私有（仅自己）</option>
+            <option value="team"${a.visibility === 'team' ? ' selected' : ''}>团队可见</option>
+            <option value="public"${a.visibility === 'public' ? ' selected' : ''}>公开（任何人）</option>
+          </select></label>
           <button type="button" class="pl-btn small danger" id="alb-del">删除相册</button>
         </div>` : ''}
       </div>
 
       ${a.mine ? `
       <div class="alb-form">
-        <div class="alb-row" style="justify-content:space-between">
+        <div class="alb-row" style="justify-content:space-between;flex-wrap:wrap">
           <b>上传照片到这个相册</b>
+          <label class="alb-meta">默认权限 <select id="up-vis">
+            <option value="private"${uploadVis === 'private' ? ' selected' : ''}>私有（默认）</option>
+            <option value="team"${uploadVis === 'team' ? ' selected' : ''}>团队可见</option>
+            <option value="public"${uploadVis === 'public' ? ' selected' : ''}>公开</option>
+          </select></label>
           <label class="pl-btn primary" style="cursor:pointer;margin:0">
             ${uploading ? '上传中…' : '选择照片上传'}
             <input type="file" id="up-input" accept="image/jpeg,image/png,image/webp,image/*" multiple style="display:none" ${uploading ? 'disabled' : ''}>
@@ -338,9 +353,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
         </div>
         <div class="alb-tip" style="margin-top:var(--sp-2)">自动压缩为长边 2048px JPEG 并生成缩略图，上传前先从原图读取 EXIF 拍摄时间与定位。${
           /Android/i.test(navigator.userAgent) ? '安卓浏览器可能抹去照片定位信息，上传后可在照片详情手动钉点。' : ''
-        } 当前相册为「${a.visibility === 'public' ? '公开' : '私人'}」，${
-          a.visibility === 'public' ? '公开相册内照片对任何人可见，但精确 GPS 默认不公开。' : '私人相册只有你自己能看。'
-        }</div>
+        } 当前相册为「${visText(a.visibility)}」：${visTip(a.visibility)}</div>
         ${uploading ? `<div class="alb-tip" style="margin-top:var(--sp-2)">正在处理：${uploadProgress.done}/${uploadProgress.total} ${esc(uploadProgress.current)}</div>
           <div class="alb-progress"><i style="width:${uploadProgress.total ? Math.round(uploadProgress.done / uploadProgress.total * 100) : 0}%"></i></div>` : ''}
         ${lastUploadErrors.length ? `<div class="alb-tip" style="margin-top:var(--sp-2)">有 ${lastUploadErrors.length} 张未上传成功：${lastUploadErrors.map((e) => `${esc(e.name)}（${esc(e.msg)}）`).join('；')}</div>` : ''}
@@ -349,12 +362,20 @@ export function mountAlbumPage(el = null, ctx = {}) {
       ${photos.length ? `<div class="alb-grid">${photos.map((p, i) => `
         <button type="button" class="alb-photo" data-photo-idx="${i}">
           <img src="${esc(p.thumbUrl)}" loading="lazy" alt="${esc(p.note || a.title)}">
-          <div class="alb-photo-cap">${p.visibility === 'private' && a.mine ? '仅自己 · ' : ''}${esc(p.note || fmtDate(p.takenAtMs).slice(0, 10) || '照片')}</div>
+          <div class="alb-photo-cap">${a.mine && p.visibility === 'private' ? '仅自己 · ' : (a.mine && p.visibility === 'team' ? '团队 · ' : '')}${esc(p.note || fmtDate(p.takenAtMs).slice(0, 10) || '照片')}</div>
         </button>`).join('')}</div>`
         : '<div class="card" style="padding:var(--sp-5);text-align:center;color:var(--muted)">这个相册还没有照片。</div>'}
 
       ${viewerIdx >= 0 && photos[viewerIdx] ? renderViewer(photos[viewerIdx], photos.length) : ''}
     `;
+  }
+
+  function placeCandidatesHtml(curPhoto) {
+    const q = String(placeQ || '').trim().toLowerCase();
+    const list = (points || []).filter((x) => !x.pending && (!q || (x.name + x.city + (x.highlight || '') + x.type).toLowerCase().includes(q))).slice(0, 8);
+    return list.map((pt) => '<button type="button" class="pl-btn small" data-link-pid="' + esc(pt.id) + '" style="margin:0 var(--sp-1) var(--sp-1) 0">' + esc(pt.name) + '（' + esc(pt.city) + '）</button>').join('')
+      + (curPhoto && curPhoto.placeId ? '<button type="button" class="pl-btn small danger" data-link-pid="">清除关联</button>' : '')
+      + (!list.length ? '<span class="alb-meta">无匹配点位</span>' : '');
   }
 
   function renderViewer(p, totalCount) {
@@ -377,10 +398,23 @@ export function mountAlbumPage(el = null, ctx = {}) {
           <label class="alb-tip" style="display:block;margin-top:var(--sp-2)">一句话说明<input id="m-note" value="${esc(p.note || '')}" maxlength="200" style="width:100%;margin-top:4px"></label>
           <div class="alb-row" style="margin-top:var(--sp-2)">
             <button type="button" class="pl-btn small" id="m-save-note">保存说明</button>
-            <button type="button" class="pl-btn small" id="m-vis">${p.visibility === 'public' ? '设为仅自己可见' : '设为公开（随相册公开）'}</button>
+            <label class="alb-meta">照片 <select id="m-vis-sel">
+              <option value="private"${p.visibility === 'private' ? ' selected' : ''}>仅自己</option>
+              <option value="team"${p.visibility === 'team' ? ' selected' : ''}>团队可见</option>
+              <option value="public"${p.visibility === 'public' ? ' selected' : ''}>公开</option>
+            </select></label>
             <a class="pl-btn small" href="${esc(p.fullUrl)}" target="_blank" rel="noopener" style="text-decoration:none">打开原图页</a>
             <button type="button" class="pl-btn small danger" id="m-del">删除照片</button>
           </div>
+          <div class="alb-row" style="margin-top:var(--sp-2);flex-wrap:wrap">
+            <span class="alb-meta">关联点位：<b>${esc(p.placeId ? ((points.find((x) => x.id === p.placeId) || {}).name || p.placeId) : '未关联')}</b></span>
+            <button type="button" class="pl-btn small" id="m-place-btn">${placeEditorOpen ? '收起挂点' : (p.placeId ? '更换点位' : '挂到点位')}</button>
+            ${p.placeId ? `<a class="pl-btn small" href="./map.html?pid=${encodeURIComponent(p.placeId)}" style="text-decoration:none">去地图查看</a>` : ''}
+          </div>
+          ${placeEditorOpen ? `<div class="alb-tip" style="margin-top:var(--sp-2);border:1px solid var(--line);padding:var(--sp-2)">
+            <input id="m-place-q" placeholder="搜索点位名称 / 城市 / 机位…" value="${esc(placeQ)}" style="width:100%;margin-bottom:var(--sp-2)" autocomplete="off" />
+            <div id="m-place-cands">${placeCandidatesHtml(p)}</div>
+          </div>` : ''}
 
           <div style="border-top:1px solid var(--line);margin-top:var(--sp-3);padding-top:var(--sp-2)">
             <b style="font-size:13px">位置与精确坐标公开开关</b>
@@ -497,11 +531,15 @@ export function mountAlbumPage(el = null, ctx = {}) {
         try { await api.updateAlbum(currentAlbumId, { title: t.trim() }); await openAlbum(currentAlbumId, { keepViewer: true }); toast('已重命名'); }
         catch (e) { toast(e.message); }
       };
-      q('alb-vis').onclick = async () => {
-        const next = detail.album.visibility === 'public' ? 'private' : 'public';
-        try { await api.updateAlbum(currentAlbumId, { visibility: next }); await openAlbum(currentAlbumId, { keepViewer: true }); await loadAlbums(); toast(next === 'public' ? '相册已公开' : '相册已转为私人'); }
+      const avs = q('alb-vis-sel');
+      if (avs) avs.onchange = async () => {
+        const next = avs.value;
+        if (next === 'public' && !confirm('公开后任何人无需登录即可查看此相册内公开照片（精确 GPS 默认不公开），确认设为公开？')) { avs.value = detail.album.visibility; return; }
+        try { await api.updateAlbum(currentAlbumId, { visibility: next }); await openAlbum(currentAlbumId, { keepViewer: true }); await loadAlbums(); toast(next === 'public' ? '相册已公开' : (next === 'team' ? '相册已设为团队可见' : '相册已转为私有')); }
         catch (e) { toast(e.message); }
       };
+      const upVisSel = q('up-vis');
+      if (upVisSel) upVisSel.onchange = () => { uploadVis = upVisSel.value; };
       q('alb-del').onclick = async () => {
         if (!confirm(`删除相册「${detail.album.title}」及其内全部照片记录？磁盘上不再被引用的文件也会删除，不可恢复。`)) return;
         try {
@@ -541,12 +579,37 @@ export function mountAlbumPage(el = null, ctx = {}) {
         try { await api.updateMedia(p.id, { note: q('m-note').value.trim() }); await openAlbum(currentAlbumId, { keepViewer: true }); toast('说明已保存'); }
         catch (e) { toast(e.message); }
       };
-      q('m-vis').onclick = async () => {
+      const mvs = q('m-vis-sel');
+      if (mvs) mvs.onchange = async () => {
         const p = detail.photos[viewerIdx];
-        const next = p.visibility === 'public' ? 'private' : 'public';
-        try { await api.updateMedia(p.id, { visibility: next }); await openAlbum(currentAlbumId, { keepViewer: true }); toast('照片可见性已更新'); }
+        const next = mvs.value;
+        try { await api.updateMedia(p.id, { visibility: next }); await openAlbum(currentAlbumId, { keepViewer: true }); toast('照片可见性已更新为「' + visText(next) + '」'); }
         catch (e) { toast(e.message); }
       };
+      const placeBtn = q('m-place-btn');
+      if (placeBtn) placeBtn.onclick = () => { placeEditorOpen = !placeEditorOpen; placeQ = ''; render(); };
+      const placeQInput = q('m-place-q');
+      if (placeQInput) placeQInput.oninput = () => {
+        placeQ = placeQInput.value;
+        const cands = q('m-place-cands');
+        if (cands) { cands.innerHTML = placeCandidatesHtml(detail.photos[viewerIdx]); bindLinkCands(); }
+      };
+      const bindLinkCands = () => {
+        $app.querySelectorAll('[data-link-pid]').forEach((b) => {
+          b.onclick = async () => {
+            const p = detail.photos[viewerIdx];
+            const pid = b.dataset.linkPid || '';
+            try {
+              await api.updateMedia(p.id, { placeId: pid });
+              placeEditorOpen = false; placeQ = '';
+              await openAlbum(currentAlbumId, { keepViewer: true });
+              const pn = pid ? (((points.find((x) => x.id === pid) || {}).name) || pid) : '';
+              toast(pid ? '已关联到点位：' + pn + '（本人可在点位卡看到你的实拍封面）' : '已清除点位关联');
+            } catch (e) { toast(e.message); }
+          };
+        });
+      };
+      bindLinkCands();
       q('m-del').onclick = async () => {
         const p = detail.photos[viewerIdx];
         if (!confirm('删除这张照片？不可恢复。')) return;
@@ -627,6 +690,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
         }
         if (prep.takenAtMs) fd.append('takenAtMs', String(prep.takenAtMs));
         fd.append('showGpsPublic', '0');
+        fd.append('visibility', uploadVis); // 显式传上传默认权限（默认私有）
         await api.uploadPhoto(currentAlbumId, fd);
       } catch (e) {
         lastUploadErrors.push({ name: file.name, msg: e.message });
@@ -657,6 +721,15 @@ export function mountAlbumPage(el = null, ctx = {}) {
       ]);
       await loadAlbums();
       render();
+      const openId = new URLSearchParams(window.location.search).get('open');
+      if (openId) {
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.delete('open');
+          window.history.replaceState(null, '', u.pathname + u.search);
+        } catch { /* ignore */ }
+        try { await openAlbum(openId); } catch { /* 无权限或已删除时停留在列表 */ }
+      }
     } catch (e) {
       $app.innerHTML = `<div class="card" style="padding:var(--sp-4)">相册加载失败：${esc(e.message)}</div>`;
     }

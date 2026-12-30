@@ -57,6 +57,7 @@ export function createMapContext() {
   ctx.checkinArmView = null;
   ctx.mapLensState = loadLensFilter(null);
   ctx.mapLensPred = null;
+  ctx.focusExemptPid = null; // ?pid= 深链临时豁免点位 id（不入持久化、不改 map.filter.v1，详情关闭即清空）
   ctx.selectionStore = createSelectionStore(null);
   ctx.visitRepo = null;
   ctx.markerById = new Map();

@@ -1,0 +1,26 @@
+/* 桌面 64px 地图工具轨与 300px 可折叠目录列（手机 mc-mobile-on 下完全隐藏，不与手机抽屉混用） */
+.map-desk-rail {
+  width: 64px; flex: none; height: 100%; background: var(--ef-dark); color: var(--ef-bone);
+  border-right: 1px solid var(--ef-ink); display: flex; flex-direction: column; align-items: center;
+  padding: var(--sp-2) 0; gap: var(--sp-2); box-sizing: border-box; z-index: 900; overflow-y: auto; scrollbar-width: none;
+}
+.map-desk-rail::-webkit-scrollbar { display: none; }
+html.mc-mobile-on .map-desk-rail { display: none !important; }
+
+.dr-btn {
+  width: 44px; height: 44px; flex: none; border: 1px solid var(--ef-ink-2); background: var(--mc-shell);
+  color: var(--ef-bone); display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 0; padding: 0;
+}
+.dr-btn:hover { border-color: var(--ef-bone); }
+.dr-btn.is-on { background: var(--ef-signal); color: var(--ef-signal-ink); border-color: var(--ef-signal); }
+.dr-btn.is-plus { background: var(--ef-signal); color: var(--ef-signal-ink); border-color: var(--ef-signal); font-size: 22px; font-weight: 800; }
+.dr-btn .ui-ic { width: 20px; height: 20px; }
+.dr-sep { width: 32px; height: 1px; background: var(--ef-ink-2); flex: none; }
+.dr-spacer { flex: 1; min-height: var(--sp-2); }
+
+/* 目录列宽度统一由变量驱动（#sidebar 与 .sb-inner 同步，杜绝 inner 过宽被 overflow 裁切） */
+#map-desk-sb-toggle-anchor { position: relative; }
+
+@media (max-width: 47.99rem) {
+  .map-desk-rail { display: none; }
+}
