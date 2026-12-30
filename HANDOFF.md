@@ -31,7 +31,7 @@
 - **第 1 批已上线**：线上 sha `81116d5`（zod 契约归 `server/contracts/`、卸载前端 zod/leaflet.locatecontrol、删孤儿与退役脚本、零白名单孤儿模块门 `tools/test-no-orphan-modules.mjs`）。
 - **第 2 批已上线**：线上 sha `ccdf5f2`（分享单轨 `/s/<token>`，下线 `track-shares`/`preferences`/`taxonomy-overrides` 共 8 个旧 REST 兼容接口并 404 负向守卫；相册多选批量挂点；`.mc-sheet-*` 样式移全站 `mc-shell.css` 修复非地图页弹层被遮罩拦截；行为门 C17）。
 - **第 3 批已上线**：线上 sha `846bbea`（首屏静态闭包瘦身：拆 `taxonomy-sync-controller.js`、`loadUserSyncEngine` 动态加载 runtime-sync、`detail-presenter` 归位 `src/client/ui/` 且非地图页动态 import、`album` 静态闭包 26→13 模块；侧栏复用 `PlaceTile` 去假山、窄屏跳过隐藏 `#sidebar` 空渲染；行为门 C0–C17 全绿）。
-- **第 4 批**：线上 sha `BATCH4_SHA_PLACEHOLDER`（`npm run publish` 自动跑 91 项测试与 C0–C18 行为门）。要点：
+- **第 4 批**：线上 sha `e416c0d2da23509e8fb03bcec02049bcafcfb89c`（`npm run publish` 自动跑 91 项测试与 C0–C18 行为门）。要点：
   1. 组装根拆瘦：`src/pages/account.js` 986→**181 行**（子模块在 `src/pages/account/`：`works-feed.js`/`settings-sheet.js`/`login-sheet.js`/`admin-panels.js`，所有设置 DOM 只在 `settingsBox` 内查 `#ac-body`）；`mobile-shell.js` 655→**368 行**（子模块在 `src/pages/map/lens/`：`drum-view.js`/`lens-sheets.js`/`lens-search.js`——**注意经 `getStack()` 惰性取栈实例，切勿在工厂顶层解构 `deps.stack` 拿到未初始化 null**）。`lens-search.js` 含局部 input keydown 白名单（`test-back-stack.mjs` 已同步）。
   2. 归位：打卡仓储唯一入口改为 `src/client/storage/visit-repository.js`（`src/pages/visits/` 目录已删除）；非地图页详情 opener 在 `src/client/ui/place-detail-opener.js`（内部动态 import `./detail-presenter.js`）；纯后端 `share-clean.js` 与 `public-view.js` 在 `server/share/`（不再留在 `src/domain/` 被孤儿门算作前端模块）。
   3. 样式去化石：`form-common.css`（原 `friend.css`）、`src/pages/notes.css`（原 `notes2.css`），`.text-tabs` 样式抽至 `src/shared/ui/text-tabs.css`（由 `place-tile.css` `@import` 及 `notes.js`/`account.js`/`posts-section.js` 显式 import），全站 `.fr-tab` 胶囊 Tab 已清零（新增 C18c 防回潮）。
