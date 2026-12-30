@@ -7,8 +7,7 @@ import { michelinDimsForPoint } from '../domain/rating-summary.js';
 import { dateInZone } from '../domain/local-date.js';
 import { openVisitRepository } from './visits/repository.js';
 import { createPostsSection } from '../client/ui/posts-section.js';
-import { getUserSyncEngine } from '../client/storage/runtime-sync.js';
-import { unwrapSyncEngine } from '../client/ui/sync-engine-ref.js';
+import { unwrapSyncEngine, loadUserSyncEngine } from '../client/ui/sync-engine-ref.js';
 import { createPostsApi } from '../client/api/modules/posts.js';
 import { showDegradedBanner } from '../shared/degraded-banner.js';
 import { initDataSafety } from '../shared/data-safety.js';
@@ -253,7 +252,7 @@ export function mountNotesPage(el = null, ctx = {}) {
         if (!onlineNow) throw Object.assign(new Error('offline'), { status: 0 });
         await postsApi.createPost({ kind: 'moment', visibility: 'public', title: '', body: noteBody, pointId: id });
         // 触发一次统一同步把刚设为 public 的 place_rating 推上云，公开聚合立即生效
-        await getUserSyncEngine().then((b) => (b && b.engine ? b.engine.syncNow() : null)).catch(() => {});
+        await loadUserSyncEngine().then((b) => (b && b.engine ? b.engine.syncNow() : null)).catch(() => {});
         toast('已公开为心得！评分已设为公开并计入点位评分');
       } catch (e) {
         if (e.status === 401 || e.status === 403) {
@@ -261,7 +260,7 @@ export function mountNotesPage(el = null, ctx = {}) {
           return info;
         }
         if (e.status === 0) {
-          const eng = unwrapSyncEngine(await getUserSyncEngine().catch(() => null));
+          const eng = unwrapSyncEngine(await loadUserSyncEngine().catch(() => null));
           if (eng && typeof eng.enqueueOfflineMoment === 'function') {
             await eng.enqueueOfflineMoment({ kind: 'moment', visibility: 'public', title: '', body: noteBody, pointId: id });
             toast('当前离线：评分与心得已存入本机队列，联网后自动同步发布');

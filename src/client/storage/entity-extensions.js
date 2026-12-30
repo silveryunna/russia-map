@@ -5,6 +5,10 @@ import { accountCloudPayload } from '../../domain/prefs/model.js';
 import { getLocalDoc, applyMergedAccount } from '../../shared/prefs/service.js';
 import { sessionToCloudMeta } from '../../domain/track/cloud-pack.js';
 import { computeTrackFingerprint } from './track-store.js';
+import { sharedTaxonomyRef, createTaxonomyPersonalSyncController } from './taxonomy-sync-controller.js';
+
+export { createTaxonomyPersonalSyncController };
+// 共享分类索引引用由 ./taxonomy-sync-controller.js 统一导出
 
 const TRACK_CMP_KEYS = ['id', 'title', 'activity', 'source', 'startMs', 'endMs', 'timeZone', 'distanceM', 'movingMs', 'elevationGainM', 'bbox'];
 
@@ -27,7 +31,7 @@ function cmpOfSession(s) { return normMetaFields(sessionToCloudMeta(s), s.id); }
 function cmpOfDto(d) { return normMetaFields(d || {}, d?.id ?? null); }
 
 // 模块级共享引用：保证页面同步创建的分类控制器（personalSyncFactory）与异步启动的统一引擎引用同一个 taxonomy index
-const sharedTaxonomyRef = { current: null, applying: 0 };
+
 const sharedDedupResults = new Map(); // sessionId -> existingSessionId（重复指纹去重命中记录，供 facade 返回）
 
 export function createEntityExtensions({ store, trackApi, trackTransfer, prefsStore = { getLocalDoc, applyMergedAccount }, taxonomyRef: refOpt = null }) {
@@ -174,79 +178,3 @@ export function createEntityExtensions({ store, trackApi, trackTransfer, prefsSt
  * 个人分类与统一引擎的桥接适配器（同步返回控制器对象；供 pages 层注入 bootstrapTaxonomySync 的 personalSyncFactory）。
  * engineProvider: () => Promise<engine|null>（动态解析统一引擎实例；内部不建任何网络请求/定时器调度轨）。
  */
-export function createTaxonomyPersonalSyncController({ index, engineProvider, taxonomyRef: refOpt = null }) {
-  const taxonomyRef = refOpt || sharedTaxonomyRef;
-    let status = 'idle';
-    const statusFns = new Set();
-    let timer = null;
-    let started = false;
-    let unsubIndex = null;
-    let unsubEngine = null;
-    let engineObj = null;
-    const DEBOUNCE_MS = 400;
-
-    const setStatus = (s) => {
-      if (s === status) return;
-      status = s;
-      for (const fn of statusFns) { try { fn(s); } catch { /* ignore */ } }
-    };
-
-  const scheduleReconcile = () => {
-      if (taxonomyRef.applying > 0) return; // 正在应用远端回写：跳过（基线会在 pull 完成后更新，由基线比对防回声）
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        timer = null;
-        void (async () => {
-          const eng = await engineProvider();
-          if (!eng) return;
-          await eng.reconcileExtensions({ schedule: true });
-          setStatus('syncing');
-        })().catch(() => setStatus('pending'));
-      }, DEBOUNCE_MS);
-    };
-
-    return {
-    async start() {
-        if (started) return;
-        started = true;
-        taxonomyRef.current = index; // 注册当前页面个人分类 index 给 extension applyRemote/localItems 使用
-        unsubIndex = index.onChange(() => scheduleReconcile());
-        engineObj = await engineProvider();
-        if (engineObj) {
-          unsubEngine = engineObj.subscribe((st) => {
-            if (st.online === false) setStatus('pending');
-            else if (st.running) setStatus('syncing');
-            else if (st.pendingCount > 0) setStatus('pending');
-            else setStatus('synced');
-          });
-          await engineObj.reconcileExtensions({ schedule: true });
-        }
-        return { ok: true };
-      },
-      flush() {
-        if (timer) { clearTimeout(timer); timer = null; }
-        return (async () => {
-          const eng = engineObj || await engineProvider();
-          if (!eng) return { ok: false, offline: true };
-          await eng.reconcileExtensions({ schedule: false });
-          await eng.syncNow();
-          return { ok: true, synced: true };
-        })();
-      },
-      retry() { return this.flush(); },
-      onStatus(fn) { statusFns.add(fn); try { fn(status); } catch { /* ignore */ } return () => statusFns.delete(fn); },
-      status() { return status; },
-      pendingCount() {
-        if (!engineObj) return 0;
-        return (engineObj.getStatus().counts?.waiting || 0); // 汇总在统一胶囊，此处供旧 UI 粗略指示
-      },
-      baseRevision() { return 0; },
-      dispose() {
-        if (timer) { clearTimeout(timer); timer = null; }
-        if (unsubIndex) { unsubIndex(); unsubIndex = null; }
-        if (unsubEngine) { unsubEngine(); unsubEngine = null; }
-        if (taxonomyRef.current === index) taxonomyRef.current = null;
-        started = false;
-      },
-    };
-}

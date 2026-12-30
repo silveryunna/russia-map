@@ -1,7 +1,6 @@
-// 非地图页（点位库 list.html、「我的」account.html）原地弹详情唯一入口：
-// 直接复用已上线的 DetailPresenter + PlaceCard（三级权重翻页、无全屏黑遮罩、modal:false 入共享 getAppOverlayStack()、LIFO 返回），
-// 不另造第二套详情模板。地图定位跳转统一走显式深链 ./map.html?pid=<id>（由地图页负责临时豁免穿透 Lens，不改 map.filter.v1）。
-import { createDetailPresenter } from '../map/detail-presenter.js';
+// 非地图页（点位库 list.html、「我的」account.html）原地弹详情轻封装：
+// 首屏零同步加载 DetailPresenter/PlaceCard 表单代码——首次用户点击详情时才动态 import() 并复用单例；
+// 统一复用 DetailPresenter + PlaceCard（无全屏黑遮罩、入共享 getAppOverlayStack()、LIFO 返回），跳地图走 ./map.html?pid=<id>。
 import { getAppOverlayStack } from '../../shared/ui/back-manager.js';
 import { getPlaceDirectory } from '../../shared/place-directory.js';
 import { readToken } from '../../shared/auth-session.js';
@@ -9,6 +8,10 @@ import { readToken } from '../../shared/auth-session.js';
 export function createSharedPlaceDetailOpener({ visitRepo, isVisited, onToggleVisit, onAfterSave } = {}) {
   let ratingsCache = null;
   let ratingsPromise = null;
+  let presenterPromise = null;
+  let presenterRef = null;
+  let seq = 0; // 防异步竞态：open 自增 seq，close/destroy 也自增使未完成的 open 失效
+
   const getPlatformEntry = (p) => (ratingsCache && ratingsCache.items ? ratingsCache.items[p.id] : null);
   const loadRatingsOnce = () => {
     if (ratingsCache) return Promise.resolve(ratingsCache);
@@ -17,21 +20,29 @@ export function createSharedPlaceDetailOpener({ visitRepo, isVisited, onToggleVi
     }
     return ratingsPromise;
   };
-  void loadRatingsOnce();
 
-  const presenter = createDetailPresenter({
-    map: null, // 非地图页无 Leaflet map 实例；DetailPresenter 内已做空值保护，且绝不平移任何地图
-    overlayStack: getAppOverlayStack(),
-    getNavTarget: (p) => ({ href: './map.html?pid=' + encodeURIComponent(p.id), label: '在地图查看 ›', blank: false }),
-    onOpenLegacyPopup: null, // 非地图页不弹 Leaflet 旧 popup，按钮由 PlaceCard 自动隐藏，保留「在地图查看 ›」
-    isVisited: (p) => (isVisited ? !!isVisited(p) : false),
-    onToggleVisit: (id) => (onToggleVisit ? Promise.resolve(onToggleVisit(id)) : Promise.resolve()),
-    getStore: () => (visitRepo ? visitRepo.store : null),
-    getPlatformEntry,
-    getLoggedIn: () => !!readToken(),
-    onAfterSave,
-    onDetailClosed: null,
-  });
+  const ensurePresenter = () => {
+    if (!presenterPromise) {
+      presenterPromise = import('../../client/ui/detail-presenter.js').then((m) => {
+        const p = m.createDetailPresenter({
+          map: null, // 非地图页无 Leaflet map 实例；绝不平移任何地图
+          overlayStack: getAppOverlayStack(),
+          getNavTarget: (pt) => ({ href: './map.html?pid=' + encodeURIComponent(pt.id), label: '在地图查看 ›', blank: false }),
+          onOpenLegacyPopup: null, // 非地图页不弹 Leaflet 旧 popup，保留「在地图查看 ›」
+          isVisited: (pt) => (isVisited ? !!isVisited(pt) : false),
+          onToggleVisit: (id) => (onToggleVisit ? Promise.resolve(onToggleVisit(id)) : Promise.resolve()),
+          getStore: () => (visitRepo ? visitRepo.store : null),
+          getPlatformEntry,
+          getLoggedIn: () => !!readToken(),
+          onAfterSave,
+          onDetailClosed: null,
+        });
+        presenterRef = p;
+        return p;
+      }).catch((err) => { presenterPromise = null; throw err; });
+    }
+    return presenterPromise;
+  };
 
   const markNonMapSheet = () => {
     const el = document.querySelector('[data-place-detail]');
@@ -39,15 +50,35 @@ export function createSharedPlaceDetailOpener({ visitRepo, isVisited, onToggleVi
   };
 
   return {
-    open: (point) => { if (point) { presenter.open(point); markNonMapSheet(); } },
+    open: (point) => {
+      if (!point) return;
+      const mySeq = ++seq;
+      void ensurePresenter().then((p) => {
+        if (mySeq !== seq) return; // 期间已关闭或销毁
+        p.open(point);
+        markNonMapSheet();
+      }).catch(() => {});
+    },
     openById: async (pid) => {
       if (!pid) return false;
-      const p = await getPlaceDirectory().getById(pid).catch(() => null);
-      if (p) { presenter.open(p); markNonMapSheet(); return true; }
-      return false;
+      const mySeq = ++seq;
+      const [p, presenter] = await Promise.all([
+        getPlaceDirectory().getById(pid).catch(() => null),
+        ensurePresenter(),
+      ]);
+      if (!p || mySeq !== seq || !presenter) return false;
+      presenter.open(p);
+      markNonMapSheet();
+      return true;
     },
-    close: (reason) => presenter.close(reason || 'close'),
-    isOpen: presenter.isOpen,
-    destroy: () => presenter.destroy(),
+    close: (reason) => {
+      seq++;
+      if (presenterRef) presenterRef.close(reason || 'close');
+    },
+    isOpen: () => !!(presenterRef && presenterRef.isOpen()),
+    destroy: () => {
+      seq++;
+      if (presenterRef) { try { presenterRef.destroy(); } catch { /* ignore */ } presenterRef = null; }
+    },
   };
 }

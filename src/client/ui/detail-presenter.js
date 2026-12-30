@@ -5,8 +5,8 @@
 //  - 小卡可见性：非模态不隐藏小卡（onModalChange(false)），通过 onLayoutChange 触发 LayoutArbiter 避让详情卡矩形。
 import './detail-sheet.css';
 import { createOverlayStack } from '../../shared/ui/overlay-stack.js';
-import { createPlaceCard } from '../../client/ui/place-card.js';
-import { createPlaceRatingApi } from '../../client/api/modules/place-ratings.js';
+import { createPlaceCard } from './place-card.js';
+import { createPlaceRatingApi } from '../api/modules/place-ratings.js';
 
 export const PLACE_DETAIL_OVERLAY_ID = 'map-place-detail';
 

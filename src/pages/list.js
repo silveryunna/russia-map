@@ -11,7 +11,7 @@ import { categoryBadgeHtml } from '../shared/category-badge.js';
 import { PUBLIC_FACET_DEFS } from '../domain/taxonomy/facets.js';
 import { getCategoryNode } from '../domain/taxonomy/registry.js';
 import { bootstrapTaxonomySync } from '../shared/taxonomy/cloud-bootstrap.js';
-import { createTaxonomyPersonalSyncController } from '../client/storage/entity-extensions.js';
+import { createTaxonomyPersonalSyncController } from '../client/storage/taxonomy-sync-controller.js';
 import { getPlaceDirectory } from '../shared/place-directory.js';
 import { installShortcuts } from '../shared/shortcuts.js';
 import { mountShareButton } from '../shared/share.js';

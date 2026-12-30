@@ -4,7 +4,7 @@ import { installShortcuts } from '../../shared/shortcuts.js';
 import { installAppNav } from '../../shared/app-nav.js';
 import { createCheckinArmMachine } from '../../domain/map/checkin-arm.js';
 import { createCheckinArmView } from './checkin-arm-view.js';
-import { createDetailPresenter } from './detail-presenter.js';
+import { createDetailPresenter } from '../../client/ui/detail-presenter.js';
 import { mountMapMobileShell } from './lens/mobile-shell.js';
 import { loadLensFilter, reduceLensFilter } from '../../domain/map/lens-filter.js';
 import { readToken } from '../../shared/auth-session.js';

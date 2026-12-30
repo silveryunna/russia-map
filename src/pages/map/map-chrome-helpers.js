@@ -52,8 +52,12 @@ export function createChromeHelpers(ctx) {
 
   function renderChrome() {
     const done = ctx.geoPoints().filter(p => ctx.state.checked.has(p.id)).length;
-    document.getElementById('sb-stats').textContent =
+    const statsEl = document.getElementById('sb-stats');
+    if (statsEl) statsEl.textContent =
       `${ctx.geoPoints().length} 点位 · ${ctx.routes.length} 条动线 · 已打卡 ${done} · 待核 ${ctx.pendingPoints().length}`;
+
+    // 窄屏下 #sidebar 隐藏（打卡清单/城市胶囊均不在手机上展示）：只同步一行统计文本，不重建城市按钮 DOM
+    if (typeof window !== 'undefined' && window.innerWidth < 768) return;
   
     const pills = ['全部', ...sortCities(ctx.meta.cities)];
     document.getElementById('city-pills').innerHTML = pills.map(c => {

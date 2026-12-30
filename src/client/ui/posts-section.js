@@ -6,8 +6,7 @@ import { apiFetch } from '../../shared/http.js';
 import { readToken, saveSession, clearSession } from '../../shared/auth-session.js';
 import { renderMarkdown } from '../../domain/markdown.js';
 import { createPostsApi } from '../api/modules/posts.js';
-import { getUserSyncEngine } from '../storage/runtime-sync.js';
-import { unwrapSyncEngine } from './sync-engine-ref.js';
+import { unwrapSyncEngine, loadUserSyncEngine } from './sync-engine-ref.js';
 import { openLocalDatabase } from '../storage/local-db.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -50,7 +49,7 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
   async function refreshPendingFromEngine() {
     if (!me) { offlineQueue = []; return; }
     try {
-      const eng = unwrapSyncEngine(await getUserSyncEngine().catch(() => null));
+      const eng = unwrapSyncEngine(await loadUserSyncEngine().catch(() => null));
       if (!eng || typeof eng.subscribe !== 'function' || typeof eng.getPendingMoments !== 'function') return;
       if (!engineUnsub) {
         engineUnsub = eng.subscribe((st) => {
@@ -232,10 +231,10 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
           const st = await openLocalDatabase();
           const sr = await st.savePlaceRating({ placeId: pt.id, overall: rating, visibility });
           if (!sr.ok) throw new Error(sr.error || '评分保存失败');
-          if (onlineNow) void getUserSyncEngine().then((b) => (b && b.engine ? b.engine.syncNow() : null)).catch(() => {});
+          if (onlineNow) void loadUserSyncEngine().then((b) => (b && b.engine ? b.engine.syncNow() : null)).catch(() => {});
         }
         if (kind === 'moment' && !onlineNow) {
-          const eng = unwrapSyncEngine(await getUserSyncEngine());
+          const eng = unwrapSyncEngine(await loadUserSyncEngine());
           if (!eng || typeof eng.enqueueOfflineMoment !== 'function') throw new Error('离线同步队列不可用');
           await eng.enqueueOfflineMoment(payload);
           toast('当前离线：心得已存入本机待同步队列，联网后自动发布');
@@ -253,7 +252,7 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
         // 弱网/请求超时（非 HTTP 4xx 拒绝）时，心得自动降级进离线队列不丢稿
         if (kind === 'moment' && (e.status === 0)) {
           try {
-            const eng = unwrapSyncEngine(await getUserSyncEngine());
+            const eng = unwrapSyncEngine(await loadUserSyncEngine());
             if (!eng || typeof eng.enqueueOfflineMoment !== 'function') throw new Error('离线同步队列不可用');
             await eng.enqueueOfflineMoment(payload);
             toast('网络不稳定：心得已存入本机待同步队列，联网后自动补发');

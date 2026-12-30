@@ -197,6 +197,13 @@ export function createDisplayFns(ctx) {
 
   function renderSidebar() {
     const body = ctx.sbBody();
+    if (!body) return;
+    // 窄屏纯工具抽屉模式：#sidebar 已由 CSS 彻底隐藏，跳过全量目录树 HTML 拼接与 innerHTML 写入，杜绝隐藏空转
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      if (!body.dataset.mobileSkipped) { body.innerHTML = ''; body.dataset.mobileSkipped = '1'; }
+      return;
+    }
+    if (body.dataset.mobileSkipped) delete body.dataset.mobileSkipped;
     if (ctx.state.tab === 'routes') {
       body.innerHTML = ctx.currentRoute() ? ctx.routeDetailHtml(ctx.currentRoute()) : ctx.routeListHtml();
     } else if (ctx.state.tab === 'life') {

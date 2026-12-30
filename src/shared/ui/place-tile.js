@@ -58,7 +58,7 @@ export function placeTileHtml(point, opts = {}) {
     </div>
     <div class="pt-body">
       <div class="pt-name">${point?.done ? '<i class="pt-done-dot" aria-hidden="true"></i>' : ''}${esc(point?.name || '未命名点位')}</div>
-      <div class="pt-hl">${esc(point?.highlight || opts.fallbackText || '')}</div>
+      <div class="pt-hl">${esc(opts.hlText !== undefined ? opts.hlText : (point?.highlight || opts.fallbackText || ''))}</div>
       ${footLeft || footRightHtml ? `<div class="pt-foot"><span class="pt-foot-l">${footLeft}</span><span class="pt-foot-r">${footRightHtml}</span></div>` : ''}
     </div>
   </article>`;

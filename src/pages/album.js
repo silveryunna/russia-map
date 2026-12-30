@@ -5,7 +5,6 @@ import { apiFetch } from '../shared/http.js';
 import { readToken } from '../shared/auth-session.js';
 import { createAlbumsApi } from '../client/api/modules/albums.js';
 import { prepareImageForUpload } from '../client/media/image-prepare.js';
-import { openLocalDatabase } from '../client/storage/local-db.js';
 import { getPlaceDirectory } from '../shared/place-directory.js';
 import { getAppOverlayStack, installAppBackHandlers } from '../shared/ui/back-manager.js';
 
@@ -206,6 +205,8 @@ export function mountAlbumPage(el = null, ctx = {}) {
 
   async function prefillImmichDates() {
     try {
+      // 延迟到打开 Immich 导入面板时才加载本地行程库，避免相册首屏静态拖入整套 trip-store 引擎
+      const { openLocalDatabase } = await import('../client/storage/local-db.js');
       const store = await openLocalDatabase();
       const trips = await store.listTrips();
       const t = trips.find((x) => x.dateMode === 'fixed' && x.startDate && x.endDate && (x.status === 'active' || x.status === 'planned'))
