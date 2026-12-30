@@ -3252,18 +3252,22 @@
   {
     "id": "p114",
     "name": "马德里旅馆（乌拉尔重型机器制造厂构成主义综合体）",
-    "name_en": "Kultury Street, 1",
+    "name_en": "Hotel Madrid",
     "city": "叶卡捷琳堡",
-    "cluster": "独立点位",
+    "cluster": "② 乌拉尔机械厂区群",
     "type": "建筑",
     "highlight": "1928 年由列宁格勒建筑师 P. Оранский 参与设计的 Уралмаш 工业综合体代表作：规划可容纳十万人的模范社会主义城区；旅馆原为职工宿舍、后接待外国专家，锤子与镰刀形平面，四层——一层商场/药房/食堂，二至四层旅馆；灰色阳台+红色立面，内部有雕塑、壁画、壁柱与花槽装饰",
     "note": "ул. Машиностроителей 4, Екатеринбург（乌拉尔马什区）；地铁 1 号线 Уралмаш 站；周边整片都是构成主义住宅群，适合步行扫街",
     "lat": 56.886155,
     "lon": 60.588635,
+    "confidence": 100,
+    "tags": [
+      "酒店/旅馆"
+    ],
     "estimatedDuration": 45,
     "durationBasis": "estimate",
     "region": "ru",
-    "country": "RU",
+    "country": "俄罗斯",
     "categoryId": "sight.architecture"
   },
   {
@@ -9392,27 +9396,6 @@
     "region": "ru",
     "country": "俄罗斯",
     "categoryId": "food.dining"
-  },
-  {
-    "id": "p441",
-    "name": "马德里酒店旧址（Гостиница Мадрид）",
-    "name_en": "Hotel Madrid",
-    "city": "叶卡捷琳堡",
-    "cluster": "② 乌拉尔机械厂区群",
-    "type": "建筑",
-    "highlight": "乌拉尔机械厂时期标志性酒店建筑，现列为景点建筑",
-    "note": "ул. Машиностроителей 4",
-    "lat": 56.886155,
-    "lon": 60.588635,
-    "confidence": 100,
-    "tags": [
-      "酒店/旅馆"
-    ],
-    "estimatedDuration": 45,
-    "durationBasis": "estimate",
-    "region": "ru",
-    "country": "俄罗斯",
-    "categoryId": "sight.architecture"
   },
   {
     "id": "p442",
