@@ -49,7 +49,7 @@
   - 删除 `op:'delete'` 遇 `baseRevision` 冲突在引擎内自动按服务端最新 revision rebase 重推（上限 2 次，不再卡 conflict 假排队）。
   - 旧轨迹 REST 写壳 `PUT/DELETE /api/v1/me/tracks/:id` **已下线公网实测 404**；`POST .../restore` 保留并同事务补写 `sync_ops` 流水；`DELETE .../permanent` 硬删前经 SyncCore 补写删除流水；`pull` 对物理已删行下发真实删除 `revision`。
   - **SW 离线深链修复**：`navCacheKeyForUrl` 按 pathname 归一（`/s/` → `./s.html`，带 query 页面 → 对应 HTML 壳），在线只按无 query 壳 key 写 `SHELL_CACHE`，离线先查当前壳缓存再兜底 `index.html`（沙箱离线导航实测通过）。
-- **刀 3（本批提交，上线 sha 回填见 `docs` 后续或实时 `/version.json`）**：
+- **刀 3 已上线**（代码与产物上线 sha `087c2e3`，随后仅本交接 sha 回填文档提交，实时线上版本以 `/version.json` 为准）：
   - 统一会话事件总线：`auth-session.js` `saveSession/clearSession` 派发 `AUTH_CHANGED_EVENT`；`runtime-sync.js` 模块级会话协调器串行对齐启停引擎与胶囊（昵称变更 userId 不变自动忽略）。删掉 `account.js` 手动启停引擎代码；`notes.js` 给内嵌 `posts-section` 传 `onAuthChange`（内嵌登出/换号停引擎并干净切到对应身份库）。同步胶囊 `mountSyncBadge` 支持 `rebind` 换号重绑与 `destroy` 销毁，退出/换号无条件清理旧胶囊与订阅（根治假幂等死胶囊）。附带修复 `account` 的 `visitRepo` 跨换号缓存串本机库问题。
   - GPX 工具箱与跑步日历作为**非模态浮层纳入共享 `OverlayStack`**（`getAppOverlayStack`），层级由栈分配（移除内联 `z-index:650/665` 游离层），Esc/安卓返回 LIFO 先关 GPX/日历不误关底层详情；按地图容器视口矩形换算 fixed 坐标保持原视觉位置。行为门新增 **C19a/C19b**（入栈 LIFO 与清空无残留、同页登出/换号引擎与胶囊重绑、笔记内嵌登出）。
   - 桌面轨清理：删 `desk-rail.js` `.forEach(()=>{})` 空循环；`lens` 按钮桌面 tooltip 对齐实际动作；`offline` 工具（桌面与手机）跳 `today.html#offline-pack` 直接定位到离线瓦片打包卡（`today` 支持 hash/查询参数定位）。
