@@ -3,6 +3,7 @@
 // - 照片叠加：可选 coverThumbUrl 的 <img class="pt-photo"> 叠在图纸之上，默认透明，加载成功才淡入（load 捕获监听加 is-ready），
 //   失败/过期/断网直接移除 img 露出底层图纸——永不裂图、布局高度固定零 CLS；事件委托兼容 CSP（零内联 on* 属性）。
 import './place-tile.css';
+import { fieldTextForSlot } from '../../domain/place/place-schema.js';
 import { getCategoryNode, categoryIdForPoint } from '../../domain/taxonomy/registry.js';
 import { stencilInner } from '../../domain/taxonomy/stencil-icons.js';
 import { iconSvg, visibilityBadgeHtml } from './ui-icons.js';
@@ -27,7 +28,7 @@ export function draftCoverHtml(point, { categoryId = null } = {}) {
     <line class="pt-cross" x1="36" y1="16" x2="36" y2="98"/>
     <circle class="pt-ring" cx="94" cy="56" r="27"/>
     <circle class="pt-ring-outer" cx="94" cy="56" r="32"/>
-    <g class="pt-stencil" transform="translate(81 43) scale(1.08)">${stencilInner(node.id)}</g>
+    <g class="pt-stencil" transform="translate(81 43) scale(1.08)">${stencilInner(node.stencilKey || node.id)}</g>
     <path class="pt-reg" d="M164 16v10M159 21h10"/>
   </svg>`;
 }
@@ -42,11 +43,11 @@ export function draftCoverHtml(point, { categoryId = null } = {}) {
 export function placeTileHtml(point, opts = {}) {
   const cid = placeTileCategoryId(point, opts.categoryId || null);
   const node = getCategoryNode(cid) || { label: point?.type || '点位' };
-  const badge = opts.badgeText !== undefined ? opts.badgeText : node.label;
+  const badge = opts.badgeText !== undefined ? opts.badgeText : (fieldTextForSlot('tile.badge', point, { effectiveCategoryLabel: node.label }) || node.label);
   const coverUrl = opts.coverThumbUrl && typeof opts.coverThumbUrl === 'string' ? opts.coverThumbUrl : '';
   const visHtml = opts.vis ? `<span class="pt-vis-slot">${visibilityBadgeHtml(opts.vis, { interactiveAttr: opts.interactiveVisAttr || '' })}</span>` : '';
   const cardAttr = opts.cardAttr !== undefined ? opts.cardAttr : `data-card-pid="${esc(point?.id || '')}"`;
-  const footLeft = opts.footLeft !== undefined ? esc(opts.footLeft) : esc(point?.city || '');
+  const footLeft = opts.footLeft !== undefined ? esc(opts.footLeft) : esc(fieldTextForSlot('tile.footLeft', point));
   const footRightHtml = opts.footRightHtml !== undefined ? opts.footRightHtml : '';
   return `<article class="place-tile${point?.done ? ' is-done' : ''}" ${cardAttr}>
     <div class="pt-cover">
@@ -58,7 +59,7 @@ export function placeTileHtml(point, opts = {}) {
     </div>
     <div class="pt-body">
       <div class="pt-name">${point?.done ? '<i class="pt-done-dot" aria-hidden="true"></i>' : ''}${esc(point?.name || '未命名点位')}</div>
-      <div class="pt-hl">${esc(opts.hlText !== undefined ? opts.hlText : (point?.highlight || opts.fallbackText || ''))}</div>
+      <div class="pt-hl">${esc(opts.hlText !== undefined ? opts.hlText : (fieldTextForSlot('tile.hl', point) || opts.fallbackText || ''))}</div>
       ${footLeft || footRightHtml ? `<div class="pt-foot"><span class="pt-foot-l">${footLeft}</span><span class="pt-foot-r">${footRightHtml}</span></div>` : ''}
     </div>
   </article>`;

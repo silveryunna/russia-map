@@ -9,6 +9,8 @@ import { cardFeedHtml } from './index-card-view.js';
 import { loadTheme } from '../../shared/theme/runtime.js';
 import { sortCities, COUNTRY_STYLE } from './layers.js';
 import { countryOfCity } from '../../domain/map/lens-filter.js';
+import { searchPlaces } from '../../domain/place/search-places.js';
+import { fieldTextForSlot } from '../../domain/place/place-schema.js';
 import { regionOf } from '../../shared/regions.js';
 
 export function createDisplayFns(ctx) {
@@ -48,22 +50,11 @@ export function createDisplayFns(ctx) {
   }
 
   function matchPoints(q) {
-    q = (q || '').trim().toLowerCase();
-    const out = [];
-    if (!q) return out;
-    for (const p of ctx.geoPoints()) {
-      const name = p.name.toLowerCase();
-      const nameEn = (p.name_en || '').toLowerCase();
-      let score = 0;
-      if (name.startsWith(q) || nameEn.startsWith(q)) score = 1;
-      else if (name.includes(q) || nameEn.includes(q)) score = 2;
-      else if ((p.type || '').toLowerCase().includes(q) || p.cluster.toLowerCase().includes(q) ||
-        (p.tags || []).some((t) => t.toLowerCase().includes(q))) score = 3;
-      else if ((p.highlight || '').toLowerCase().includes(q) || (p.note || '').toLowerCase().includes(q) ||
-        p.city.toLowerCase().includes(q)) score = 4;
-      if (score) out.push({ p, score });
-    }
-    return out.sort((a, b) => a.score - b.score || a.p.name.localeCompare(b.p.name));
+    if (!(q || '').trim()) return [];
+    return searchPlaces(ctx.geoPoints(), q, {
+      withScore: true,
+      effectiveCategoryIdOf: (p) => (ctx.taxRuntime ? ctx.taxRuntime.categoryIdOfPoint(p) : (p.categoryId || '')),
+    });
   }
 
   function matchIds(q) {
@@ -186,7 +177,7 @@ export function createDisplayFns(ctx) {
         <input type="checkbox" data-check="${ctx.esc(p.id)}" style="accent-color:${ctx.meta.cityColors[p.city] || ctx.CITY_FALLBACK}" ${done ? 'checked' : ''} title="标记已打卡">
         <div class="pr-main">
           <div class="pr-name${done ? ' done' : ''}">${categoryBadgeForPoint(p, 20, ctx.taxRuntime ? ctx.taxRuntime.categoryIdOfPoint(p) : null)}${ctx.hlRaw(ctx.esc(p.name), ctx.state.query)}${withBadges ? ratingBadges(p.id) : ''}</div>
-          <div class="pr-sub">${p.confidence != null && p.confidence < 100 ? '待核 · ' : ''}${ctx.esc(p.type)} · ${ctx.esc(p.highlight)}${d ? ` · 距我 ${d}` : ''}</div>
+          <div class="pr-sub">${p.confidence != null && p.confidence < 100 ? '待核 · ' : ''}${ctx.esc(fieldTextForSlot('row.subline', p, { effectiveCategoryId: ctx.taxRuntime ? ctx.taxRuntime.categoryIdOfPoint(p) : '' }))}${d ? ` · 距我 ${d}` : ''}</div>
         </div>
       </div>`;
   }

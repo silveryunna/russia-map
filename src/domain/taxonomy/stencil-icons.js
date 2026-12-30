@@ -1,3 +1,4 @@
+import { findCategoryNode } from './registry.js';
 // 厚块漏板图形注册表（纯 SVG 内层片段，viewBox 0 0 24 24，currentColor 着色）
 export const STENCIL_ICONS = {
   "food.dining": "<rect x=\"3\" y=\"6\" width=\"12\" height=\"14\"/><rect x=\"2\" y=\"3\" width=\"14\" height=\"2.4\"/><rect x=\"15\" y=\"8\" width=\"7\" height=\"2.4\"/><rect x=\"15\" y=\"15.6\" width=\"7\" height=\"2.4\"/><rect x=\"19.6\" y=\"8\" width=\"2.4\" height=\"10\"/>",
@@ -26,7 +27,12 @@ export const STENCIL_ICONS = {
   "help-circle": "<path d=\"M6 2h12l4 4v12l-4 4H6l-4-4V6l4-4z M7.5 5.5h9l2 2v9l-2 2h-9l-2-2v-9l2-2z\" fill-rule=\"evenodd\" clip-rule=\"evenodd\"/><rect x=\"10.6\" y=\"6.4\" width=\"2.8\" height=\"7\"/><rect x=\"10.6\" y=\"14.8\" width=\"2.8\" height=\"2.8\"/>"
 };
 
-export function stencilInner(categoryId) {
-  const body = STENCIL_ICONS[categoryId] || STENCIL_ICONS['help-circle'];
+export function stencilInner(categoryIdOrKey) {
+  let body = STENCIL_ICONS[categoryIdOrKey];
+  if (!body && categoryIdOrKey) {
+    const node = findCategoryNode(categoryIdOrKey);
+    if (node && node.stencilKey) body = STENCIL_ICONS[node.stencilKey];
+  }
+  if (!body) body = STENCIL_ICONS['help-circle'];
   return '<g fill="currentColor" stroke="none">' + body + '</g>';
 }

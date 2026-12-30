@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { buildPointsFromSources, initBaseFromPoints, loadLedgerMap, LEDGER_FIELDS, normalizeCategoryOverrides } from './build-points.mjs';
+import { LEDGER_FACT_TO_POINT_KEY } from '../src/domain/place/place-schema.js';
 import { extractCategoryOverrideMap } from './import-category-overrides.mjs';
 import { categoryIdForPoint } from '../src/domain/taxonomy/registry.js';
 import { buildRatingsData, stripManualFromRatings, MANUAL_SOURCES } from './build-ratings.mjs';
@@ -36,7 +37,7 @@ for (const script of ['tools/build-points.mjs', 'tools/build-ratings.mjs']) {
   const base = readJson('data/points.base.json');
   let leaked = 0;
   for (const p of base) {
-    for (const f of LEDGER_FIELDS) if (ledgerMap.has(`${p.id}|${f}`) && Object.prototype.hasOwnProperty.call(p, f)) leaked++;
+    for (const f of LEDGER_FIELDS) { const pk = LEDGER_FACT_TO_POINT_KEY[f]; if (ledgerMap.has(`${p.id}|${f}`) && Object.prototype.hasOwnProperty.call(p, pk)) leaked++; }
   }
   if (!leaked) ok(`points.base.json 无账本重复字段（账本管理 ${ledgerMap.size} 个键）`);
   else fail(`points.base.json 重复存放了 ${leaked} 个账本已管理字段`);
@@ -68,7 +69,16 @@ for (const script of ['tools/build-points.mjs', 'tools/build-ratings.mjs']) {
   // 往返幂等：initBase 再 build 结果不变
   const reBase = initBaseFromPoints(built, ledgerMap);
   assert.deepStrictEqual(buildPointsFromSources({ base: reBase, ledgerMap }), built);
-  ok('buildPointsFromSources 保留非账本字段、不 mutate base、往返幂等');
+  const factBase = [{ id: 'd1', name: '时长点', estimatedDuration: 40, type: '餐饮' }, { id: 'd2', name: '时长点', estimatedDuration: 60 }];
+  const factLedger = new Map([['d1|duration', 90], ['d1|name_local', 'Тест']]);
+  const fbBuilt = buildPointsFromSources({ base: factBase, ledgerMap: factLedger });
+  assert.equal(fbBuilt[0].estimatedDuration, 90, '账本 duration 必须写入点位 estimatedDuration');
+  assert.equal(fbBuilt[0].name_local, 'Тест', '账本 name_local 必须写入点位 name_local');
+  assert.equal(fbBuilt[1].estimatedDuration, 60, '未进账本的 base estimatedDuration 原样保留');
+  const fbRe = initBaseFromPoints(fbBuilt, factLedger);
+  assert.equal(fbRe[0].estimatedDuration, undefined, '账本已管理 estimatedDuration 必须从 base 剥离');
+  assert.deepStrictEqual(buildPointsFromSources({ base: fbRe, ledgerMap: factLedger }), fbBuilt, 'duration/name_local 账本映射往返幂等');
+  ok('buildPointsFromSources 保留非账本字段、账本 duration/name_local 单源映射不漂移、往返幂等');
 }
 
 {
@@ -131,7 +141,8 @@ for (const script of ['tools/build-points.mjs', 'tools/build-ratings.mjs']) {
   const builtPts = readJson('data/points.json');
   const ovDoc = readJson('data/category-overrides.json');
   const ovs = ovDoc.categoryOverrides || {};
-  for (const pt of builtPts) assert.equal(pt.categoryId, ovs[pt.id] || categoryIdForPoint(pt), `点位 ${pt.id} categoryId 与权威派生/覆盖一致`);
+  const baseById = new Map(readJson('data/points.base.json').map((b) => [b.id, b]));
+  for (const pt of builtPts) assert.equal(pt.categoryId, ovs[pt.id] || (baseById.get(pt.id) || {}).categoryId || categoryIdForPoint(pt), `点位 ${pt.id} categoryId 与权威派生/覆盖一致`);
   ok(`points.json 全部 ${builtPts.length} 个点位均携带权威 categoryId 且与覆盖表一致`);
 }
 

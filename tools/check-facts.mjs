@@ -13,6 +13,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { FACT_FIELDS, FACT_STATUS, SOURCE_TYPES, factKey, indexFacts, factCoverage } from '../src/domain/plan/facts.js';
+import { factValueFromPoint, validateFactValue } from '../src/domain/place/place-schema.js';
 
 const dir = resolve(process.argv[2] || './data');
 const factsDir = join(dir, 'facts');
@@ -40,44 +41,8 @@ function canonical(value) {
 }
 
 // points.json 的消费口径：缺字段按 unknown / null 处理
-function pointValue(point, field) {
-  if (!point) return undefined;
-  if (field === 'openCalendar') return point.openCalendar === undefined ? 'unknown' : point.openCalendar;
-  if (field === 'ticket') return point.ticket === undefined ? 'unknown' : point.ticket;
-  if (field === 'duration') return point.estimatedDuration === undefined ? null : point.estimatedDuration;
-  if (field === 'name_local') return point.name_local === undefined ? '' : point.name_local;
-  return undefined;
-}
-
-function checkValue(field, value) {
-  if (field === 'openCalendar') {
-    if (value === 'unknown') return null;
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return 'openCalendar 需要对象或 "unknown"';
-    if (value.alwaysOpen !== undefined) {
-      if (typeof value.alwaysOpen !== 'boolean') return 'openCalendar.alwaysOpen 需布尔值';
-      if (value.alwaysOpen === true) return null;
-    }
-    for (const k of ['days', 'open', 'close']) if (typeof value[k] !== 'string' || !value[k]) return `openCalendar 缺 ${k}`;
-    for (const k of ['open', 'close']) if (!TIME_RE.test(value[k])) return `openCalendar.${k} 需 HH:MM`;
-    if (value.lastEntry !== undefined && !TIME_RE.test(value.lastEntry)) return 'openCalendar.lastEntry 需 HH:MM';
-    if (value.crossDay !== undefined && typeof value.crossDay !== 'boolean') return 'openCalendar.crossDay 需布尔值';
-    return null;
-  }
-  if (field === 'ticket') {
-    if (typeof value !== 'string' || !value.trim()) return 'ticket 需要非空字符串或 "unknown"';
-    return null;
-  }
-  if (field === 'duration') {
-    if (value === null) return null;
-    if (!Number.isInteger(value) || value <= 0 || value > 720) return 'duration 需要 1–720 的整数或 null';
-    return null;
-  }
-  if (field === 'name_local') {
-    if (typeof value !== 'string' || !value.trim()) return 'name_local 需要非空字符串';
-    return null;
-  }
-  return `未知字段 ${field}`;
-}
+const pointValue = factValueFromPoint;
+const checkValue = validateFactValue;
 
 // ---------- 读取数据 ----------
 if (!existsSync(factsDir)) {

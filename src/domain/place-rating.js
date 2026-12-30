@@ -6,7 +6,8 @@
 //  - 三级权重口径：我的私人米其林 > 朋友结构化评分（按人一行去重均分）> 第三方平台分。
 import { michelinDimsForPoint } from './rating-summary.js';
 
-export { michelinDimsForPoint };
+import { mergeDimsWithExisting } from './rating-summary.js';
+export { michelinDimsForPoint, mergeDimsWithExisting };
 
 export const PLACE_RATING_VISIBILITIES = ['private', 'team', 'public'];
 const RESERVED_DIM_KEYS = new Set(['overall', 'total', 'score', 'count', 'note', 'dims']);

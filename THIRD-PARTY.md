@@ -91,3 +91,18 @@
 2. 不转售第三方原始数据；只分发我们核验过的派生事实，并标注来源与核验日期。
 3. 连续定位轨迹仅在使用者明确开启并处于可见记录状态时采集（全天自动记录为默认关闭的可选模式）；不做设备指纹；埋点可在设置中关闭。GPX 文件导入工具在游客模式下全程本地处理、不上传。
 4. 收到侵权/许可证通知时，24 小时内先下架再沟通。
+
+### 1c. 2026-12-31 点位契约重构复用的宽松许可源码/数据与工具依赖（路线 1 拍板：保持代码 MIT）
+
+| 来源 / 包 | 许可证（已核实官方 LICENSE / package.json） | 复用方式与落点 | 合规动作与边界 |
+|---|---|---|---|
+| `@jsonforms/core` v3.9.0（`eclipsesource/jsonforms`，`packages/core/src/util/runtime.ts`、`path.ts`、`resolvers.ts`、`uischema.ts`） | **MIT**（Copyright (c) 2017-2019 EclipseSource Munich；包内 LICENSE 为 Copyright (c) 2019 EclipseSource GmbH） | **复制并改编源码**为 `src/domain/place/ui-rules.js`：提供 `RuleEffect`、`resolveData`/`composeWithUi`/`toDataPathSegments` 与 `evalVisibility`/`evalEnablement`/`evalReadonly`；TS 转纯 JS，去 lodash/ajv 改零依赖 `matchSchemaSubset` | 原 MIT 许可证全文与版权头逐字保留在 `src/domain/place/ui-rules.js` 文件顶部；零外部依赖，前后端共用 |
+| `@openstreetmap/id-tagging-schema` v7.4.0（`data/presets/*.json` 的 `terms` 英文搜索关键词） | **ISC**（`LICENSE.md`：Copyright (c) iD Contributors，允许 use, copy, modify, distribute，须保留版权声明） | 少量英文搜索关键词本地化整理进 `src/domain/taxonomy/registry.js` 的 `CATEGORY_PROFILES.*.terms`（与自写中文关键词合并） | ISC 许可全文（见下）在此登记并保留版权归属 `Copyright (c) iD Contributors`；未整包引入几千个 OSM 预设，不进前端大包 |
+| `@mapbox/togeojson` v0.16.2（`mapbox/togeojson`，传递依赖 `@xmldom/xmldom` MIT、`concat-stream` MIT、`minimist` MIT） | **BSD-2-Clause** | 仅作根目录 **devDependencies** 供 `tools/add-places.mjs` / `tools/lib/place-io.mjs` 在电脑端解析 KML | 不进浏览器打包产物、不被 `server/` 生产代码 import；BSD-2-Clause 保留版权于原包 LICENSE（node_modules 内） |
+
+ISC License 全文（`@openstreetmap/id-tagging-schema`，Copyright (c) iD Contributors）：
+
+> Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies. THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+- 孤儿空文件清理：删除 `data/friend-aliases.json`（内容为 `{}` 且全站代码 0 引用的历史空壳）；点位别名统一走点位自带 `aliases` 字段（`place-schema.js` 正式字段）与统一搜索 `search-places.js`。
+- 公共点位 id 上限放宽为 `pNNN/pNNNN`（`/^p\d{3,4}$/`）、允许同名（软去重走 `place-merge.js` 外部 ID 优先 + `data/place-dedup-ignores.json` 忽略配对账本），均不涉及第三方代码许可变化。

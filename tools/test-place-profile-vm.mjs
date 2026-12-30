@@ -6,7 +6,7 @@
 // - 导航纯函数：国内默认高德（GCJ 坐标单次转换，与 nav.amapNav 一致）、俄罗斯默认 Yandex、其它默认 Google；次级链接不与主按钮文案重复；
 // - Section 注册表与 CARD_PRESETS 完整无重复；note 绝对图片 URL 与原生虚拟源 URL 生成器分流正确。
 import assert from 'node:assert/strict';
-import { FIELD_SPECS } from '../src/domain/place/fields.js';
+import { FIELD_SPECS } from '../src/domain/place/place-schema.js';
 import { formatOpenCalendarBrief } from '../src/domain/place/format-fields.js';
 import { navLinks, navHref, mapAppLaunchFor, secondaryNavLinks } from '../src/domain/place/navigation.js';
 import { buildPointProfileVM } from '../src/domain/place/profile-vm.js';

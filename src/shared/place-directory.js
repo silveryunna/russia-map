@@ -4,6 +4,12 @@
 //  - 数据源 source 与 baseUrl 可注入：未来安卓切「本地打包进 APK + baseUrl 指向腾讯云 API」只需换 source 配置，业务查询接口不变；
 //  - 预留个人私有自定义点 customPlacesProvider（P4 CustomPlace `cp_*`）：统一经 get/getById/getAll/query 出口查询，不散写 fetch('./data/points.json')。
 
+import { searchPlaces } from '../domain/place/search-places.js';
+import { normalizePlaceDraft, partitionDraftForSources } from '../domain/place/place-draft.js';
+import { validatePlaceDraft } from '../domain/place/place-validator.js';
+import { findDuplicateCandidates, planNonDestructiveMerge, mergePairKey } from '../domain/place/place-merge.js';
+import { formLayoutFor } from '../domain/place/place-schema.js';
+
 export function createHttpPlaceSource({ baseUrl = './', fetchImpl = null } = {}) {
   const base = String(baseUrl || './').endsWith('/') ? String(baseUrl || './') : `${baseUrl}/`;
   const doFetch = fetchImpl || ((...args) => globalThis.fetch(...args));
@@ -36,6 +42,8 @@ export function createPlaceDirectory({ source = null, customPlacesProvider = nul
   let customProvider = typeof customPlacesProvider === 'function' ? customPlacesProvider : null;
   let taxonomyIndex = null; // 可选挂载个人分类 index，使 query({ categoryId }) 走生效分类（base + 个人覆盖）
   let overridesMapCache = null;
+  const listeners = new Set();
+  let draftSeq = 0;
 
   function once(key, loader) {
     if (!cache.has(key)) {
@@ -118,21 +126,53 @@ export function createPlaceDirectory({ source = null, customPlacesProvider = nul
       const cats = normArr(filter.categoryId);
       const types = normArr(filter.type);
       const regions = normArr(filter.regionId || filter.region);
-      const q = typeof filter.text === 'string' ? filter.text.trim().toLowerCase() : '';
-
-      return list.filter((p) => {
+      const q = typeof filter.text === 'string' ? filter.text.trim() : '';
+      const matchNonText = (p) => {
         if (!p) return false;
         if (filter.includePending === false && p.pending) return false;
         if (cities.length && !cities.includes(p.city)) return false;
         if (types.length && !types.includes(p.type)) return false;
         if (regions.length && !regions.includes(p.regionId || p.region)) return false;
         if (cats.length && !cats.includes(this.getEffectiveCategoryId(p))) return false;
-        if (q) {
-          const hay = `${p.name || ''} ${p.name_en || ''} ${p.type || ''} ${p.city || ''}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
         return true;
-      });
+      };
+      const base = q ? searchPlaces(list, q, { effectiveCategoryIdOf: (p) => this.getEffectiveCategoryId(p) }) : list;
+      return base.filter(matchNonText);
+    },
+
+    /** 全站统一搜索（返回点位数组，已按匹配度排序） */
+    async search(text, opts = {}) {
+      const list = await this.getAll(opts);
+      return searchPlaces(list, text, { effectiveCategoryIdOf: (p) => this.getEffectiveCategoryId(p) });
+    },
+
+    // ---- 点位写侧统一门面（表单 / 工具共用同一归一、校验、去重与布局规则） ----
+    normalizeDraft(input, opts = {}) { return normalizePlaceDraft(input, opts); },
+    partitionDraftForSources(draft, opts = {}) { return partitionDraftForSources(draft, opts); },
+    validateDraft(input, opts = {}) { return validatePlaceDraft(input, opts); },
+    formLayout(name = 'placeEdit', draft = {}, opts = {}) { return formLayoutFor(name, draft, opts); },
+    mergePairKey(a, b) { return mergePairKey(a, b); },
+    async findDuplicates(candidate, opts = {}) {
+      const all = Array.isArray(opts.existingPoints) ? opts.existingPoints : await this.getAll({ includeCustom: opts.includeCustom !== false });
+      return findDuplicateCandidates(candidate, all, opts);
+    },
+    planSourceRefresh(current, incoming, opts = {}) { return planNonDestructiveMerge({ current, incoming, ...opts }); },
+
+    /** 订阅目录数据变化（自定义点增删改、远端 pull 落库后触发）；返回退订函数 */
+    subscribe(fn) {
+      if (typeof fn !== 'function') return () => {};
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+
+    /** 通知目录刷新：使分类覆盖等派生缓存失效并广播变更，调用方下次 getAll/query 立即拿到最新自定义点 */
+    refresh(info = {}) {
+      overridesMapCache = null;
+      draftSeq += 1;
+      const payload = { reason: 'refresh', seq: draftSeq, ...info };
+      for (const fn of [...listeners]) {
+        try { fn(payload); } catch { /* 单个订阅者异常不阻断其它订阅者 */ }
+      }
     },
 
     async ready() {

@@ -14,6 +14,18 @@
 - **上线与回滚**：`npm run publish`（自动 `build:data` + `check-data` + `npm test` + vite build/assemble + ESM/产物门 + **生产产物全 9 页浏览器行为门** → commit → push VPS `post-receive` → 服务器装配 `public/` + 后端 `npm ci` → 原子切 `/srv/niuma/current` 软链 + 重启 `niuma-api` → **自检 version.json sha 与 `/api/v1/health`（已不查 PHP）**，失败自动回滚）。
 - **安卓 APK**：当前分发 **`v2.0.4`（build 10）** 在服务器 `/srv/niuma/app/`（`release.json` 与 `niuma-travel.apk` 持久化，公网下载 `https://julyyunna.art/app/niuma-travel.apk`），下载页 `https://julyyunna.art/app/`。构建需 **JDK 21**（`D:\DevTools\jdk-21`，`build-android.mjs` 自动指定）+ SDK `D:\DevTools\Android\Sdk`；正式命令 `npm run build:android -- --no-bump --upload`（自动构建 `site-out`、同版界面更新包、`cap sync`、`gradlew clean assembleRelease`、验签并安全上传 APK + 界面更新包做公网 sha256 核验）。旧 APK 自动备份在服务器 `/srv/niuma/app-backups/`。签名密钥备份三处：`D:\DevTools\android-keystore\`、`D:\KIMI\MAP\密钥归档-待转移NAS\android-keystore\`、VPS `/root/niuma-android-keystore-backup/`（密码不打印、不入 git；归档目录待转 NAS `dev/key-archive/`）。
 
+## 最新交接 · 2026-12-31（点位平台级重构 方案 A 路线 1 · 批次 1 公共契约与入库器上线）
+
+- **拍板**：路线 1（保持代码 MIT，直接使用/复制宽松许可源码库，保留版权头与 `THIRD-PARTY.md` 登记）、方案 A 分两批上线；边界 A1（私有自定义点仅本人私有、预留 `visibility` 列）、推荐去重口径（`externalRefs` 优先 + 软确认 + 忽略配对）、S1（SharePack 内嵌 `cp_` 只读快照）、K1（可选高德 Web 服务 Key，不配 Key 自动降级）。
+- **批次 1 已交付（网页与公共工具链，App 界面更新包留到批次 2 连同建点功能一起推送）**：
+  - 字段字典与布局分离（`place-schema.js` + `card-layouts.js`，旧 `fields.js` 已删），四种卡与小卡统一槽位渲染；账本 `duration`/`name_local` 由 `place-schema` 自动派生合并进 `points.json`（修通此前账本只合 2 字段的断链）；手填显式合法 `categoryId` 不再被构建覆盖。
+  - 分类 `ratingGroup`/`paletteKey`/`stencilKey`/`defaultDurationMin`/`terms` 与城市 `city-registry` 单源；评分维度跟随生效分类并保留历史已填维度；`type-vocab` 由注册表派生。
+  - 公共 `id` 放宽至 `p1000`+、允许同名（动线按 `pointId` 核对）；中国坐标校准门全域按国家生效；`cluster-engine` 修原地改坐标投影缓存。
+  - 统一搜索 `search-places.js`：实测真浏览器搜 `Московский Кремль` 立即命中「克里姆林宫」（此前 42 个 `name_local` 全搜不到）。
+  - 新增电脑公共快速入库器 `tools/add-places.mjs`（CSV/JSON/GeoJSON/KML/KMZ，默认 `--dry` 去重与分类预览，`--apply` 写源文件自动 build+check；`--enrich-amap` 可选高德补坐标）与类型迁移安全版 `migrate-types.mjs`；删除空壳孤儿 `data/friend-aliases.json`。
+  - 新增 4 个专项测试（`test-place-schema-layouts`、`test-place-draft-merge-search`、`test-place-import-tools`、`test-place-architecture`）全入 manifest；JSONForms `Rule` 模块按其 MIT 许可证复制改编并保留原版权头（`ui-rules.js`）。
+- **批次 2 待施工内容（紧接进行）**：`018_custom_places.sql` + SyncCore `custom_place`（服务端 zod 契约 + 默认行 adapter，前端强制 `visibility='private'`）、主库 DB v7 `customPlaces` 表（游客本机/成员多端同步、同一事务入 Outbox）、`trip-store` 白名单/`storeForEntity`/备份导出三处同步（并配机检防漏拉）、`PlaceDirectory` 自动挂私有 provider + 地图原子刷新；后端 `/api/v1/place-lookup/*` 多源代理（高德藏 Key、Nominatim 服务端 1 req/s 限流缓存熔断、Overpass 周边吸附、地图链接防 SSRF 解析）；App/网页「新建/编辑点位」自动表单 Sheet（多源带入不覆盖手选、重复软确认「仍然添加」、忽略配对、「保存并加入今日行程」、导出公共提案 + 提案转公共 CLI）；删除引用保护与照片只解挂；SharePack S1 内嵌 `cp_` 只读快照；行为门新增 C28 全链路验证后先 `npm run publish` 再 `npm run publish:ui-bundle`（不重打 APK）。
+
 ## 最新交接 · 2026-12-31（统一图层与标记引擎重构 + 真机 6 项拍板修复 → v2.0.4 (build 10) 已全量上线并公网实测通过）
 
 - **版本与坐标（全部经公网实时拉取核验）**：

@@ -1,8 +1,9 @@
 // PlaceCard 视图模型（纯函数，零 DOM/storage/时钟；供详情 BottomSheet / PlaceCard 与测试共用）
 // 三级权重口径：我的私人米其林（本人 place_rating）> 朋友结构化评分（团队 public+team / 公开 public 按人一行均分）> 第三方平台分。
 import { scoreFromRatings } from './callout.js';
-import { michelinDimsForPoint, resolveWeightedPlaceScore } from '../place-rating.js';
-import { getCategoryNode, categoryIdForPoint } from '../taxonomy/registry.js';
+import { michelinDimsForPoint, mergeDimsWithExisting, resolveWeightedPlaceScore } from '../place-rating.js';
+import { findCategoryNode, categoryIdForPoint } from '../taxonomy/registry.js';
+import { effectiveCategoryLabel } from '../place/place-schema.js';
 
 function fmtCount(c) {
   const n = Number(c) || 0;
@@ -37,7 +38,8 @@ export { formatOpenCalendarBrief } from '../place/format-fields.js';
  * 组装 PlaceCard 视图模型。
  * 约定：mine（我的评分）唯一事实源是本地主库 placeRatings（已经过 Outbox 与云端同步），远端聚合 ratingData 只提供朋友侧 summary/friends。
  */
-export function buildPlaceCardViewModel({ point = {}, platformEntry = null, ratingData = null, localMine = null, loggedIn = false } = {}) {
+export function buildPlaceCardViewModel({ point = {}, platformEntry = null, ratingData = null, localMine = null, loggedIn = false, effectiveCategoryId = '' } = {}) {
+  const effectiveCid = effectiveCategoryId || point.categoryId || categoryIdForPoint(point);
   const platforms = filterValidPlatformRatings(platformEntry);
   const platformScore = scoreFromRatings(platformEntry);
   const weighted = resolveWeightedPlaceScore({
@@ -77,11 +79,7 @@ export function buildPlaceCardViewModel({ point = {}, platformEntry = null, rati
     calendarBrief: (typeof point.hours === 'string' && point.hours) ? point.hours : formatOpenCalendarBrief(point.openCalendar),
     hoursUnknown: !point.hours && (!point.openCalendar || point.openCalendar === 'unknown'),
     ticket: typeof point.ticket === 'string' && point.ticket !== 'unknown' ? point.ticket : '',
-    durationText: Number.isInteger(point.estimatedDuration) && point.estimatedDuration > 0 ? `建议停留约 ${point.estimatedDuration} 分钟` : '',
-    categoryLabel: (() => {
-      const label = (getCategoryNode(point.categoryId || categoryIdForPoint(point)) || {}).label || '';
-      return label.startsWith('系统兜底') ? '' : label;
-    })(),
+    categoryLabel: effectiveCategoryLabel(point, effectiveCid),
     tagsText: Array.isArray(point.tags) ? point.tags.filter((t) => typeof t === 'string' && t).slice(0, 4) : [],
     platforms,
     platformScore,
@@ -89,7 +87,7 @@ export function buildPlaceCardViewModel({ point = {}, platformEntry = null, rati
     friendSummary,
     friends,
     mine: localMine || null,
-    dimsSpec: michelinDimsForPoint(point),
+    dimsSpec: mergeDimsWithExisting(michelinDimsForPoint(point, effectiveCid), localMine && localMine.dims),
     loggedIn: !!loggedIn,
   };
 }

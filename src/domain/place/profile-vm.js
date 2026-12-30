@@ -1,25 +1,25 @@
 // 点位详情统一视图模型 buildPointProfileVM（纯函数，零 DOM/storage/时钟）
 // 版式基准：用户拍板的「完整档案」紧凑骨架（旧版信息密度与秩序）+ 完整文字量 + 内嵌分类/照片 + 评分手风琴去噪音。
 import { buildPlaceCardViewModel } from '../map/place-card-model.js';
-import { pickFieldsForPlacement, effectiveCategoryLabel } from './fields.js';
+import { pickFieldsForLayout, pickFieldsForPlacement, effectiveCategoryLabel } from './place-schema.js';
 import { navHref, navLinks, secondaryNavLinks } from './navigation.js';
 
 export function buildPointProfileVM({
   point = {}, effectiveCategoryId = '', platformEntry = null, ratingData = null, localMine = null, loggedIn = false,
 } = {}) {
-  const base = buildPlaceCardViewModel({ point, platformEntry, ratingData, localMine, loggedIn });
-  // 副行沿用用户喜欢的旧完整档案口径「集群（或独立点位/城市）· 类型」，不重复拼城市名与分类名
-  const rawCluster = typeof point.cluster === 'string' && point.cluster.trim() ? point.cluster.trim() : '';
-  const placeGroup = rawCluster || (typeof point.city === 'string' ? point.city.trim() : '');
-  const typeText = typeof point.type === 'string' ? point.type.trim() : '';
-  const subtitleParts = [placeGroup, typeText].filter(Boolean);
-  const categoryLabel = effectiveCategoryLabel(point, effectiveCategoryId);
+  const baseVm = buildPlaceCardViewModel({ point, platformEntry, ratingData, localMine, loggedIn, effectiveCategoryId });
+  const base = baseVm;
+  // 副标题接通 FieldSpec 布局槽位 detail.subtitle（布局声明组内回退与组间拼接，不再在 VM 手拼）
+  const slotCtx = { effectiveCategoryId, effectiveCategoryLabel: effectiveCategoryLabel(point, effectiveCategoryId) };
+  const categoryLabel = slotCtx.effectiveCategoryLabel;
 
-  const foreignArr = pickFieldsForPlacement('foreign', point);
-  const bodyArr = pickFieldsForPlacement('body', point);
-  const noteArr = pickFieldsForPlacement('note', point);
-  const tagArr = pickFieldsForPlacement('tags', point);
-  const metaItems = pickFieldsForPlacement('meta', point);
+  const subtitleText = pickFieldsForLayout('detail.subtitle', point, slotCtx).text;
+  const foreignArr = pickFieldsForPlacement('foreign', point, slotCtx);
+  const bodyArr = pickFieldsForPlacement('body', point, slotCtx);
+  const noteArr = pickFieldsForPlacement('note', point, slotCtx);
+  const tagArr = pickFieldsForPlacement('tags', point, slotCtx);
+  const metaItems = pickFieldsForPlacement('meta', point, slotCtx);
+  const moreMetaItems = pickFieldsForPlacement('moreMeta', point, slotCtx);
 
   // 标签 chips 与分类标签合并展示：分类小标（生效分类名）放最前，后接公共 tags（不重复）
   const chips = [];
@@ -45,11 +45,12 @@ export function buildPointProfileVM({
     id: String(point.id || ''),
     title: point.name || '未命名点位',
     foreignText: foreignArr.length ? foreignArr[0].text : '',
-    subtitleText: subtitleParts.join(' · '),
+    subtitleText,
     chips,
     highlight: bodyArr.length ? bodyArr[0].text : '',
     note: noteArr.length ? noteArr[0].text : '',
     metaItems, // 每项 { key, label, text, muted, subText? }（停留未人工实证带 subText「（未核实）」），各字段至多一项不重复
+    moreMetaItems,
     primaryNav, // { href, label, appKey, blank }
     secondaryLinks: secondaryNavLinks(point, { includeMapLocate: false }),
     ratingsSummary,

@@ -5,10 +5,10 @@ import { PUBLIC_FACET_DEFS, pointMatchesFacet } from '../domain/taxonomy/facets.
 
 export function categoryBadgeHtml(categoryId, size = 20) {
   const node = getCategoryNode(categoryId);
-  const coatKey = node.coatKey || node.id.replace(/\./g, '-');
+  const coatKey = node.paletteKey || node.coatKey || node.id.replace(/\./g, '-');
   return '<svg xmlns="http://www.w3.org/2000/svg" class="cat-mini-badge" data-coat="' + coatKey + '" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" style="display:inline-block;vertical-align:-4px;margin-right:6px;flex:none" aria-hidden="true">'
     + '<rect x="0.8" y="0.8" width="22.4" height="22.4" rx="5.5" style="fill:var(--bc-a)"/>'
-    + '<g transform="translate(3.1 3.1) scale(0.742)" style="color:var(--bc-icon)">' + stencilInner(node.id) + '</g>'
+    + '<g transform="translate(3.1 3.1) scale(0.742)" style="color:var(--bc-icon)">' + stencilInner(node.stencilKey || node.id) + '</g>'
     + '</svg>';
 }
 

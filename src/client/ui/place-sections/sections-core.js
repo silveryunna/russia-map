@@ -119,18 +119,31 @@ export function introSection() {
 export function metaSection() {
   const grid = el('div', 'pc-meta-grid');
   grid.setAttribute('data-pc-meta-grid', '1');
+  const renderCells = (target, items) => {
+    for (const item of items || []) {
+      const cell = el('div', 'pc-meta-cell');
+      const valEl = el('span', 'pc-meta-v' + (item.muted ? ' is-muted' : ''), item.text);
+      if (item.subText) valEl.appendChild(el('span', 'pc-meta-sub', item.subText));
+      cell.append(el('span', 'pc-meta-k', item.label), valEl);
+      target.appendChild(cell);
+    }
+  };
   return {
     el: grid,
     update(vm) {
-      grid.innerHTML = '';
-      for (const item of vm.metaItems || []) {
-        const cell = el('div', 'pc-meta-cell');
-        const valEl = el('span', 'pc-meta-v' + (item.muted ? ' is-muted' : ''), item.text);
-        if (item.subText) valEl.appendChild(el('span', 'pc-meta-sub', item.subText));
-        cell.append(el('span', 'pc-meta-k', item.label), valEl);
-        grid.appendChild(cell);
-      }
+      grid.textContent = '';
+      renderCells(grid, vm.metaItems);
       grid.hidden = !(vm.metaItems && vm.metaItems.length);
+      if (vm.moreMetaItems && vm.moreMetaItems.length) {
+        const det = el('details', 'pc-more-meta');
+        det.setAttribute('data-pc-more-meta', '1');
+        det.appendChild(el('summary', 'pc-more-meta-sum', '更多档案'));
+        const moreGrid = el('div', 'pc-meta-grid');
+        renderCells(moreGrid, vm.moreMetaItems);
+        det.appendChild(moreGrid);
+        grid.appendChild(det);
+        grid.hidden = false;
+      }
     },
     dispose() { grid.remove(); },
   };

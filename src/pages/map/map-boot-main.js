@@ -188,6 +188,7 @@ export function createMapBoot(ctx) {
       },
       getClusterSummary: () => !!ctx.markerParams.showClusterCards,
       getClusterRects: () => (ctx.sceneRenderer ? ctx.sceneRenderer.getClusterRects() : []),
+      getEffectiveCategoryId: (p) => (ctx.taxRuntime ? ctx.taxRuntime.categoryIdOfPoint(p) : (p.categoryId || '')),
     });
     if (ctx.miniCards && typeof ctx.miniCards.registerZone === 'function') {
       ctx.miniCards.registerZone('place-detail-sheet', () => {

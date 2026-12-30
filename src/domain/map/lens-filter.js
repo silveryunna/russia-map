@@ -1,16 +1,10 @@
 // 地图专属「双机械波轮」筛选纯模型（零 DOM / 零 storage 全局依赖，可 Node 单测）
 // 边界：只写本机 map.filter.v1，绝不进 PrefsService 云同步，与 list.html 点位库筛选完全隔离。
+import { countryForCity } from '../place/city-registry.js';
 export const LENS_STORAGE_KEY = 'map.filter.v1';
 export const ALL_COUNTRY = '全部';
 export const ALL_CITY = '全部城市';
 
-const CODE_COUNTRY = { RU: '俄罗斯', KZ: '哈萨克斯坦', GE: '格鲁吉亚', CN: '中国', TR: '土耳其' };
-const CITY_COUNTRY = {
-  莫斯科: '俄罗斯', '莫斯科州/近郊': '俄罗斯', 圣彼得堡: '俄罗斯', 叶卡捷琳堡: '俄罗斯',
-  勒热夫: '俄罗斯', 大诺夫哥罗德: '俄罗斯', 摩尔曼斯克: '俄罗斯', 雅罗斯拉夫尔: '俄罗斯',
-  哈尔滨: '中国', 伊宁: '中国', 三亚: '中国', 赛里木湖: '中国', 博乐: '中国', 阿拉山口: '中国',
-  霍尔果斯: '中国', 乌鲁木齐: '中国', 阿拉木图: '哈萨克斯坦', 第比利斯: '格鲁吉亚',
-};
 
 export function countryOfPoint(point) {
   const p = point || {};
@@ -19,12 +13,7 @@ export function countryOfPoint(point) {
 
 // 全站唯一「城市/国家字段 → 标准国家中文名」判定（layers.js 旧 countryOf 也委托到这里，禁止第二份映射表漂移）
 export function countryOfCity(city, fallbackCountry = '') {
-  const byCity = CITY_COUNTRY[city];
-  if (byCity) return byCity;
-  const c = String(fallbackCountry || '').trim();
-  if (CODE_COUNTRY[c]) return CODE_COUNTRY[c];
-  if (['中国', '俄罗斯', '哈萨克斯坦', '格鲁吉亚', '土耳其'].includes(c)) return c;
-  return c || '其他';
+  return countryForCity(city, fallbackCountry);
 }
 
 export function sanitizeLensFilter(raw) {

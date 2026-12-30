@@ -2,13 +2,34 @@
 // 维度口径与 AGENTS 一致（全部正向，5=最好）：
 // 餐饮：口味/性价比/等位/环境；酒店：位置/景观/服务/性价比；景点与其它：出片/清净/可达/票价。
 
-export function michelinDimsForPoint(point = {}) {
-  const type = String(point.type || '');
-  const tags = Array.isArray(point.tags) ? point.tags.join(' ') : String(point.tags || '');
-  const s = `${type} ${tags}`;
-  if (/餐|咖啡|茶|酒吧|美食|食品|夜宵|烘焙|甜|饭|面|火锅|烤/.test(s)) return ['口味', '性价比', '等位', '环境'];
-  if (/酒店|旅馆|住宿|民宿|客栈|青旅|宾馆/.test(s)) return ['位置', '景观', '服务', '性价比'];
-  return ['出片', '清净', '可达', '票价'];
+import { ratingGroupForPoint } from './taxonomy/registry.js';
+
+export const MICHELIN_DIMS_BY_GROUP = Object.freeze({
+  food: Object.freeze(['口味', '性价比', '等位', '环境']),
+  hotel: Object.freeze(['位置', '景观', '服务', '性价比']),
+  sight: Object.freeze(['出片', '清净', '可达', '票价']),
+});
+
+// 评分维度按「生效主分类的 ratingGroup」路由（不再用正则猜 type+tags）：
+// 个人/公共把点位主分类改成餐饮后，评分维度同步变为餐饮维度。
+export function michelinDimsForPoint(point = {}, effectiveCategoryId = '') {
+  const group = ratingGroupForPoint(point || {}, effectiveCategoryId);
+  return [...(MICHELIN_DIMS_BY_GROUP[group] || MICHELIN_DIMS_BY_GROUP.sight)];
+}
+
+/** 保护历史已打分的维度：若本人既有评分含默认集之外的维度 key，合并保留在末尾，绝不因改分类丢分 */
+export function mergeDimsWithExisting(defaultDims = [], existingDims = null) {
+  const out = [];
+  for (const d of defaultDims || []) if (d && !out.includes(d)) out.push(d);
+  if (existingDims && typeof existingDims === 'object' && !Array.isArray(existingDims)) {
+    for (const k of Object.keys(existingDims)) {
+      if (k && !out.includes(k) && out.length < 12) {
+        const v = Number(existingDims[k]);
+        if (Number.isFinite(v) && v > 0) out.push(k);
+      }
+    }
+  }
+  return out;
 }
 
 const round1 = (n) => Math.round(n * 10) / 10;

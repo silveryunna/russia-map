@@ -21,7 +21,7 @@ export function navLinks(p = {}) {
     googlePin: `https://www.google.com/maps/search/?api=1&query=${q}`,
     googleNav: `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=transit&dir_action=navigate`,
   };
-  if (isChinaPlace(p) || isChinaPlaceByLegacyCity(p.city)) {
+  if (isChinaPlace(p)) {
     const [glat, glon] = wgs2gcj(lat, lon);
     const name = encodeURIComponent(p.name || '');
     n.amapPin = `https://uri.amap.com/marker?position=${glon},${glat}&name=${name}&src=travelmap`;
@@ -30,8 +30,6 @@ export function navLinks(p = {}) {
   return n;
 }
 
-const LEGACY_CN_EXTRA = ['文昌', '海口', '北京', '上海'];
-function isChinaPlaceByLegacyCity(city) { return LEGACY_CN_EXTRA.includes(city); }
 
 /** 主行动导航目标（网页 <a> 默认目标；iOS 非中国区给 Apple 地图） */
 export function navHref(p = {}, nav = navLinks(p), opts = {}) {

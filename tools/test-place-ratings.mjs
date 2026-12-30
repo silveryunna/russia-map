@@ -5,6 +5,7 @@
 //    无法归属点位保留不丢、michelin-manual 归位为站长本人种子、data_migrations 与重跑双幂等；
 // 3) 服务端真实路由：/sync/v2 的 place_rating push/pull/entity/乐观锁/未变快路径/跨账号隔离，只读聚合权限矩阵与批量接口；
 // 4) 客户端主库：v5 placeRatings CRUD 与 Outbox 同事务可见、旧 Visit.rating 本地迁移零丢失、export/import 携带评分、applyRemoteChanges 不反向入队。
+import { pickFieldsForLayout } from '../src/domain/place/place-schema.js';
 import assert from 'node:assert/strict';
 import { createApp } from '../server/app.js';
 import { openDb } from '../server/db/client.js';
@@ -267,7 +268,9 @@ import { buildPlaceCardViewModel, formatOpenCalendarBrief } from '../src/domain/
   const vmRich = buildPlaceCardViewModel({ point: { id: 'p_t', name: '测试点', city: '叶卡捷琳堡', type: '建筑', categoryId: 'sight.architecture', highlight: '长介绍正文示例', note: '交通备注示例', estimatedDuration: 45, openCalendar: { days: 'Mo-Su', open: '09:00', close: '18:00' } } });
   assert.equal(vmRich.highlight, '长介绍正文示例');
   assert.equal(vmRich.note, '交通备注示例');
-  assert.equal(vmRich.durationText, '建议停留约 45 分钟');
+  const richPoint = { id: 'p_t', name: '测试点', city: '叶卡捷琳堡', type: '建筑', categoryId: 'sight.architecture', estimatedDuration: 45, openCalendar: { days: 'Mo-Su', open: '09:00', close: '18:00' } };
+  assert.equal(pickFieldsForLayout('detail.meta', richPoint, {}).items.find((x) => x.key === 'estimatedDuration').text, '45 分钟', '档案槽位停留时长渲染正确');
+  assert.deepEqual(vmRich.dimsSpec, ['出片', '清净', '可达', '票价'], '建筑分类评分维度为景点维度');
   assert.ok(vmRich.calendarBrief.includes('09:00–18:00') && vmRich.categoryLabel.length > 0, 'PlaceCard 视图模型携带完整介绍与结构化开放信息');
 }
 

@@ -1,3 +1,4 @@
+import { CITY_REGISTRY, timeZoneForCity, currencyForCity } from '../place/city-registry.js';
 // 旧数据 → Trip v2 / Visit 迁移（纯函数）
 // 原则（ROADMAP §3.4）：名称→placeId；歧义进人工确认队列；绝不静默丢数据。
 // 解析不出的点位保留为 needs_confirm 的 visit item + 名字快照，等 UI 里人工确认。
@@ -10,26 +11,7 @@ import {
 const SLOT_ORDER = ['morning', 'afternoon', 'evening'];
 
 // 已知城市的 IANA 时区；未知城市留空，不猜（界面显示"时区未设置"）
-export const CITY_TIME_ZONES = {
-  '莫斯科': 'Europe/Moscow',
-  '莫斯科州/近郊': 'Europe/Moscow',
-  '圣彼得堡': 'Europe/Moscow',
-  '叶卡捷琳堡': 'Asia/Yekaterinburg',
-  '阿拉木图': 'Asia/Almaty',
-  '勒热夫': 'Europe/Moscow',
-  '大诺夫哥罗德': 'Europe/Moscow',
-  '摩尔曼斯克': 'Europe/Moscow',
-  '雅罗斯拉夫尔': 'Europe/Moscow',
-  '第比利斯': 'Asia/Tbilisi',
-  '哈尔滨': 'Asia/Shanghai',
-  '伊宁': 'Asia/Shanghai',
-  '三亚': 'Asia/Shanghai',
-  '赛里木湖': 'Asia/Shanghai',
-  '博乐': 'Asia/Shanghai',
-  '阿拉山口': 'Asia/Shanghai',
-  '霍尔果斯': 'Asia/Shanghai',
-  '乌鲁木齐': 'Asia/Shanghai',
-};
+export const CITY_TIME_ZONES = Object.fromEntries(Object.entries(CITY_REGISTRY).map(([c, info]) => [c, info.timeZone]));
 
 export function indexPlaces(points) {
   const byId = new Map();
@@ -83,8 +65,8 @@ export function migratePlansV1({ plans, points, idFn, now = Date.now() } = {}) {
       status: 'draft',
       dateMode: fixed ? 'fixed' : 'relative',
       startDate: fixed ? plan.date : '',
-      homeTimeZone: CITY_TIME_ZONES[city] || '',
-      currency: 'RUB',
+      homeTimeZone: timeZoneForCity(city),
+      currency: currencyForCity(city, 'RUB'),
       cities: city ? [city] : [],
       notes: typeof plan.note === 'string' ? plan.note : '',
       origin: {

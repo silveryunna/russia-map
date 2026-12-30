@@ -6,8 +6,9 @@
 // - verified 只能来自 official 来源；unknown 是合法终态
 
 import { dateInZone } from '../local-date.js';
+import { LEDGER_FACT_FIELDS } from '../place/place-schema.js';
 
-export const FACT_FIELDS = ['openCalendar', 'ticket', 'duration', 'name_local'];
+export const FACT_FIELDS = [...LEDGER_FACT_FIELDS];
 export const FACT_STATUS = ['pending', 'verified', 'estimated', 'conflict', 'unknown'];
 export const SOURCE_TYPES = ['official', 'curated', 'social', 'estimate'];
 

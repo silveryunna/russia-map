@@ -32,6 +32,7 @@
   "devDependencies": {
     "@capacitor/android": "7.6.11",
     "@capacitor/cli": "7.6.11",
+    "@mapbox/togeojson": "^0.16.2",
     "vite": "^8.2.2"
   }
 }

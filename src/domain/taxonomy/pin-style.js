@@ -15,7 +15,7 @@ export function buildPinStyle({
   const useCity = coatingMode === 'city' && Boolean(cityColor);
   const coatKey = useCity
     ? 'city'
-    : (coatingMode === 'titanium' || coatingMode === 'ice' ? coatingMode : node.coatKey);
+    : (coatingMode === 'titanium' || coatingMode === 'ice' ? coatingMode : (node.paletteKey || node.coatKey));
   return {
     categoryId: node.id,
     label: node.label,

@@ -40,15 +40,16 @@ function pickNearest(items, mLat, mLon) {
 }
 
 export function createClusterEngine() {
-  // 投影缓存：点位业务对象 p 引用稳定 → datum 不变时不重复做 WGS→GCJ 计算
+  // 投影缓存：对象引用 + datum + 原始 lat/lon 三者一致才命中，坐标原地编辑也能自动重投影
   const projCache = new WeakMap();
   const indexCache = new Map(); // key -> { index, byId, entries }
 
   function projectOf(p, lat, lon, project, datum) {
     const hit = projCache.get(p);
-    if (hit && hit.datum === datum) return hit;
+    // 除对象引用与 datum 外同时核对原始 lat/lon：原地编辑点位坐标时缓存立即失效重算
+    if (hit && hit.datum === datum && hit.lat === lat && hit.lon === lon) return hit;
     const [mLat, mLon] = project(lat, lon);
-    const val = { datum, mLat, mLon };
+    const val = { datum, lat, lon, mLat, mLon };
     projCache.set(p, val);
     return val;
   }

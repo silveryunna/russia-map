@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TYPE_VOCAB as TYPE_VOCAB_LIST } from './type-vocab.mjs';
-import { CATEGORY_NODES } from '../src/domain/taxonomy/registry.js';
+import { CATEGORY_NODES, findCategoryNode, isTransportCategoryId, categoryIdForPoint } from '../src/domain/taxonomy/registry.js';
+import { countryOfPoint } from '../src/domain/map/lens-filter.js';
 import { checkChinaBoundary } from './check-china-boundary.mjs';
 
 const dir = resolve(process.argv[2] || './public/data');
@@ -143,11 +144,10 @@ function validateCalendar(calendar, where) {
 const ids = new Map(), names = new Map();
 for (const [i, p] of points.entries()) {
   const where = `points[${i}]（${p?.name ?? '?'}）`;
-  if (!p.id || !/^p\d{3}$/.test(p.id)) err(`${where} 缺少 id 或格式不对（应为 pNNN）`);
+  if (!p.id || !/^p\d{3,4}$/.test(p.id)) err(`${where} 缺少 id 或格式不对（应为 pNNN 或 pNNNN）`);
   if (ids.has(p.id)) err(`${where} id 重复：${p.id}（与 ${ids.get(p.id)}）`);
   ids.set(p.id, p.name);
   if (!p.name) err(`${where} 缺少 name`);
-  if (names.has(p.name)) err(`${where} name 重复：${p.name}`);
   names.set(p.name, i);
   if (!p.city) err(`${where} 缺少 city`);
   if (!p.cluster) err(`${where} 缺少 cluster`);
@@ -177,6 +177,12 @@ for (const [i, p] of points.entries()) {
   }
   // url 白名单：只允许 http/https（弹窗直接拼进 href，防 javascript: 注入）
   if (p.url && !/^https?:\/\//i.test(p.url)) err(`${where} url 必须是 http(s) 链接：${p.url}`);
+  if (p.aliases !== undefined && (!Array.isArray(p.aliases) || p.aliases.some((a) => typeof a !== 'string' || !a.trim()))) err(`${where} aliases 必须是非空字符串数组`);
+  for (const f of ['shortLabel', 'shortNote']) if (p[f] !== undefined && typeof p[f] !== 'string') err(`${where} ${f} 必须是字符串`);
+  if (p.externalRefs !== undefined) {
+    if (!p.externalRefs || typeof p.externalRefs !== 'object' || Array.isArray(p.externalRefs)) err(`${where} externalRefs 必须是对象`);
+    else for (const [k, v] of Object.entries(p.externalRefs)) if (!['amap', 'osm', 'wikidata'].includes(k) || typeof v !== 'string' || !v.trim()) err(`${where} externalRefs.${k} 非法`);
+  }
   // 排程字段（可选；样板城市的完整性由 tools/check-sample-data.mjs 强制）
   if (p.name_local !== undefined && (typeof p.name_local !== 'string' || !p.name_local.trim())) {
     err(`${where} name_local 必须是非空字符串`);
@@ -196,7 +202,7 @@ for (const [i, p] of points.entries()) {
   }
 }
 const pend = points.filter(p => p.pending).length;
-ok(`点位 ${points.length} 个（待核 ${pend}），id/name 无重复`);
+ok(`点位 ${points.length} 个（待核 ${pend}），id 无重复（允许同名异地/分店，动线按 pointId 核对）`);
 
 // name_en 完整性（三语搜索不遗漏）
 {
@@ -269,8 +275,8 @@ if (!badRefs) ok(`动线 ${routes.length} 条，步骤引用与 pointId 全部�
 
 // --- 中国点位来源门（防 GCJ 手工坐标再次入库：datum 级偏移离群校验拦不住，必须走校准来源）---
 {
-  const CN = new Set(['哈尔滨', '伊宁', '三亚']);
-  const bad = points.filter(p => CN.has(p.city) && typeof p.lat === 'number'
+  // 中国坐标来源校准门按 country==='中国' 全域生效（不再硬编码 3 个城市）
+  const bad = points.filter(p => countryOfPoint(p) === '中国' && typeof p.lat === 'number'
     && p.confidence !== 75 && p.confidence !== 100);
   for (const p of bad) err(`中国点位 ${p.id}（${p.name}）缺 confidence（75/100）：疑似未经校准的手工坐标，GCJ/84 混淆风险`);
   if (!bad.length) ok('中国点位来源门通过（均有校准置信度）');
@@ -310,11 +316,7 @@ if (existsSync(resolve(dir, 'ratings.json'))) {
   const ids = new Set(points.map(p => p.id));
   const SRC = { '携程': /(^|\.)(ctrip\.com|trip\.com|trip\.cn)$/i, '大众点评': /(^|\.)dianping\.com$/i, '小红书': /(^|\.)xiaohongshu\.com$/i };
   const XHS_VERDICTS = new Set(['好', '一般', '避雷']);
-  // 第一方评分（私人米其林）：维度集按点位类型路由，与 tools/fetch-ctrip-ratings.mjs 保持一致
-  const DIMS = { food: ['口味', '性价比', '等位', '环境'], hotel: ['位置', '景观', '服务', '性价比'], sight: ['出片', '清净', '可达', '票价'] };
-  const ptsById = new Map(points.map(p => [p.id, p]));
-  const HOTEL_TYPE = /酒店|民宿|宾馆|住宿/;
-  const catOf = p => (p.tags || []).includes('餐厅/咖啡') ? 'food' : (p.tags || []).includes('酒店/旅馆') || HOTEL_TYPE.test(p.type || '') ? 'hotel' : 'sight';
+  // ratings.json 自 P2.1 起只存第三方平台分（第一方评分在 place_ratings 表，站长/朋友旧分支已删除）
   let nRatings = 0, low = [];
   for (const [id, v] of Object.entries(r.items || {})) {
     const where = `ratings[${id}]`;
@@ -329,23 +331,6 @@ if (existsSync(resolve(dir, 'ratings.json'))) {
       // 既定策略（2026-10）：未核实条目禁入库 —— 宁空置勿错配
       // 典型形态：url 是 searchsite 搜索页、poiId/matched 为空，评分可能来自错误的搜索命中
       if (rr.unverified === true) { err(`${w} unverified 条目不得入库（宁空置勿错配；核实后再入库）`); continue; }
-      // 第一方条目：站长 / 朋友:xxx —— 无 score/count/url，走维度校验
-      if (/^站长$/.test(rr.src || '') || /^朋友:.{1,12}$/.test(rr.src || '')) {
-        if (!(Number.isInteger(rr.overall) && rr.overall >= 1 && rr.overall <= 5)) err(`${w} overall 非法：${rr.overall}（须整数 1-5）`);
-        const p = ptsById.get(id);
-        const allow = p ? DIMS[catOf(p)] : [];
-        if (rr.dims != null) {
-          if (typeof rr.dims !== 'object' || Array.isArray(rr.dims)) err(`${w} dims 必须是对象`);
-          else for (const [d, val] of Object.entries(rr.dims)) {
-            if (!allow.includes(d)) err(`${w} 维度「${d}」不属于该点位类型（可用：${allow.join('/')}）`);
-            if (!(Number.isInteger(val) && val >= 1 && val <= 5)) err(`${w} 维度「${d}」分值非法：${val}`);
-          }
-        }
-        if (rr.visited != null && rr.visited !== '' && !/^\d{4}-\d{2}$/.test(rr.visited)) err(`${w} visited 格式非法：${rr.visited}（须 YYYY-MM）`);
-        if (rr.note != null && (typeof rr.note !== 'string' || rr.note.length > 80 || /[<>]/.test(rr.note))) err(`${w} note 非法（≤80 字，不含尖括号）`);
-        nRatings++;
-        continue;
-      }
       if (!SRC[rr.src]) { err(`${w} src 非法：${rr.src}`); continue; }
       if (rr.src === '小红书') {                       // 定性口碑：无 score/count，verdict 必填
         if (!XHS_VERDICTS.has(rr.verdict)) err(`${w} verdict 非法：${rr.verdict}（须为 好/一般/避雷）`);
@@ -364,11 +349,13 @@ if (existsSync(resolve(dir, 'ratings.json'))) {
   }
   if (low.length) console.warn(`⚠️ ${low.length} 条点评数过少（疑似匹配到同名小店，前端不展示，建议人工复核）：` + low.slice(0, 10).join('、'));
   // 交通类点位不应该有评分（用户要求），留个哨兵
-  const TRANS = new Set(['机场', '火车站', '地铁站', '交通枢纽', '水上巴士']);
+  const TRANS_TAGS = new Set(['机场', '火车站', '地铁站', '交通枢纽', '水上巴士']);
   const byId = new Map(points.map(p => [p.id, p]));
   const transBad = Object.keys(r.items || {}).filter(id => {
     const pt = byId.get(id);
-    return pt && (TRANS.has(pt.type) || (pt.tags || []).some(t => TRANS.has(t)));
+    if (!pt) return false;
+    const cid = pt.categoryId || categoryIdForPoint(pt);
+    return isTransportCategoryId(cid) || TRANS_TAGS.has(pt.type) || (pt.tags || []).some(t => TRANS_TAGS.has(t));
   });
   if (transBad.length) err(`交通类点位不应带评分：${transBad.join('、')}`);
   ok(`评分快照 ${Object.keys(r.items || {}).length} 个点位 / ${nRatings} 条评分（仅链接 ${Object.keys(r.resolved || {}).length}，未找到 ${(r.nodata || []).length}），采集于 ${r.updated}`);

@@ -2,7 +2,7 @@
 // 职责仅限：组装 Section 实例、组装 buildPointProfileVM、把 vm 分发到各 Section、暴露兼容控制接口（update/setRatingData/setLocalMine/dispose）。
 import './place-card.css';
 import { buildPointProfileVM } from '../../domain/place/profile-vm.js';
-import { SECTION_REGISTRY, CARD_PRESETS } from './place-sections/registry.js';
+import { SECTION_REGISTRY, CARD_PRESETS, orderSectionsForCreate } from './place-sections/registry.js';
 
 export function createPlaceCard(opts = {}) {
   const presetName = opts.preset || 'detail';
@@ -19,7 +19,6 @@ export function createPlaceCard(opts = {}) {
   root.setAttribute('data-place-card', String(statePoint.id || '')); // 保留点位 id 供深链/测试定位
 
   const instances = new Map();
-  let ratingsInst = null, taxInst = null, headerInst = null;
 
   const sctx = {
     getActions: () => ({
@@ -37,16 +36,19 @@ export function createPlaceCard(opts = {}) {
     refresh: () => renderAll(),
     taxonomyContext: opts.getTaxonomy || null,
     hasTaxonomy: typeof opts.getTaxonomy === 'function',
+    // 通用 Section 查找（任何新 Section 通过 sctx.section('id') 获取实例，壳不再持有具体模块实例变量）
+    section: (id) => instances.get(id) || null,
     taxonomy: {
       toggle() {
-        if (!taxInst) return;
-        taxInst.toggle();
-        if (headerInst && headerInst.syncToggleState) headerInst.syncToggleState();
+        const tax = instances.get('taxonomy');
+        if (tax && tax.toggle) tax.toggle();
+        const head = instances.get('header');
+        if (head && head.syncToggleState) head.syncToggleState();
       },
-      isOpen() { return !!(taxInst && taxInst.isOpen && taxInst.isOpen()); },
+      isOpen() { const tax = instances.get('taxonomy'); return !!(tax && tax.isOpen && tax.isOpen()); },
     },
     ratings: {
-      open(scroll) { if (ratingsInst) ratingsInst.open(scroll); },
+      open(scroll) { const r = instances.get('ratings'); if (r && r.open) r.open(scroll); },
     },
     getPoint: () => statePoint,
     getPointVm: () => viewModel(),
@@ -54,24 +56,17 @@ export function createPlaceCard(opts = {}) {
     getPoints: opts.getPoints,
   };
 
-  // 先创建 ratings 与 taxonomy 再创建依赖它们的 quick/header（保证事件点击时已就绪）
-  const order = [...preset].sort((a, b) => {
-    const rank = (k) => (k === 'ratings' ? -2 : k === 'taxonomy' ? -1 : 0);
-    return rank(a) - rank(b);
-  });
+  // 按 SECTION_NEEDS 声明拓扑创建实例（保证被依赖模块先就绪），DOM 仍严格按 Preset 声明顺序挂载
+  const order = orderSectionsForCreate(preset);
   for (const id of order) {
     const factory = SECTION_REGISTRY.get(id);
     if (!factory) continue;
     instances.set(id, factory(sctx));
   }
-  // 按 Preset 声明顺序挂载 DOM（与创建顺序解耦）
   for (const id of preset) {
     const inst = instances.get(id);
     if (inst && inst.el) root.appendChild(inst.el);
   }
-  ratingsInst = instances.get('ratings') || null;
-  taxInst = instances.get('taxonomy') || null;
-  headerInst = instances.get('header') || null;
 
   function viewModel() {
     return buildPointProfileVM({
@@ -95,7 +90,8 @@ export function createPlaceCard(opts = {}) {
     setRatingData(data) { rData = data; renderAll(); },
     setLocalMine(m, { forceForm = false } = {}) {
       mine = m || null;
-      if (ratingsInst) ratingsInst.setLocalMine(mine, { forceForm });
+      const rInst = instances.get('ratings');
+      if (rInst && rInst.setLocalMine) rInst.setLocalMine(mine, { forceForm });
       renderAll();
     },
     refresh: () => renderAll(),

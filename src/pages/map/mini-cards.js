@@ -3,6 +3,7 @@
 // 如显式开启簇摘要文字卡，则直接取引擎 type==='cluster' 节点（与地图簇圆盘同位置、同数量、同子项）。
 import { categoryBadgeHtml } from '../../shared/category-badge.js';
 import { categoryIdForPoint, getCategoryNode } from '../../domain/taxonomy/registry.js';
+import { fieldTextForSlot } from '../../domain/place/place-schema.js';
 import { resolveSubline, scoreFromRatings } from '../../domain/map/callout.js';
 import { buildCalloutScene } from '../../domain/map/scene-engine.js';
 import { loadTheme, getMiniCardsEnabled, setMiniCardsEnabled, subscribeMiniCards, subscribePrefs, getClusterSummary as defaultGetClusterSummary } from '../../shared/theme/runtime.js';
@@ -15,7 +16,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 export function installMiniCards({
   map, getSceneNodes, getSelectedId, getDistanceMeters, onOpenPoint, onSummaryActivate,
-  openSettings, getClusterSummary: getClusterSummaryOpt, getClusterRects,
+  openSettings, getClusterSummary: getClusterSummaryOpt, getClusterRects, getEffectiveCategoryId,
 }) {
   const getClusterSummaryFn = typeof getClusterSummaryOpt === 'function' ? getClusterSummaryOpt : defaultGetClusterSummary;
   const mapWrap = map.getContainer().parentElement || map.getContainer();
@@ -111,13 +112,15 @@ export function installMiniCards({
     for (const n of singleItems) {
       const p = n.point;
       const pt = map.latLngToContainerPoint([n.lat, n.lon]);
-      const catId = categoryIdForPoint(p);
+      const catId = typeof getEffectiveCategoryId === 'function' ? getEffectiveCategoryId(p) : (p.categoryId || categoryIdForPoint(p));
       const nodeInfo = getCategoryNode(catId);
       const sub = resolveSubline(p, subMode, { rating: scoreFromRatings(ratings[p.id]), distanceMeters: getDistanceMeters ? getDistanceMeters(p) : null, categoryLabel: nodeInfo ? nodeInfo.label : p.type });
+      const titleText = fieldTextForSlot('mini.title', p, { effectiveCategoryId: catId }) || p.name;
+      const shortNoteText = fieldTextForSlot('mini.shortNote', p, { effectiveCategoryId: catId });
       candidates.push({
         id: p.id, kind: 'point', pointId: p.id, pointRef: p, anchor: { x: pt.x, y: pt.y },
-        title: p.shortLabel || p.name, subline: sub, categoryId: catId,
-        priority: (p.shortNote ? 4 : 0) + (p.highlight ? 1 : 0),
+        title: titleText, subline: sub, categoryId: catId,
+        priority: (shortNoteText ? 4 : 0) + (p.highlight ? 1 : 0),
       });
     }
 
