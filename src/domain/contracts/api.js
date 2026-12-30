@@ -5,8 +5,8 @@ import { z } from 'zod';
 export const RoleSchema = z.enum(['admin', 'member']);
 // 内容可见性三态：private（仅本人，admin 也不读正文）/ team（登录团队成员）/ public（所有人，须显式勾选）
 export const VisibilitySchema = z.enum(['private', 'team', 'public']);
-// 相册与照片仍只收 private/public（表 SQL CHECK 只放行这两态，防 team 穿透触发 500）
-export const AlbumVisibilitySchema = z.enum(['public', 'private']);
+// 相册与照片同收三态（014 迁移起表 SQL CHECK 放行三态；组合权限取相册与照片更严格一级）
+export const AlbumVisibilitySchema = VisibilitySchema;
 export const PostKindSchema = z.enum(['note', 'moment']);
 
 export const USERNAME_RULE_MSG = '账号名需 2-20 位（中英文、数字、下划线或连字符）';

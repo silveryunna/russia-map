@@ -18,6 +18,7 @@ export const MANIFEST = [
   { cmd: ["tools/test-build-sources.mjs"] },
   { cmd: ["tools/test-exif-gps.mjs"] },
   { cmd: ["tools/test-server-albums.mjs"] },
+  { cmd: ["tools/test-album-team-place.mjs"] },
   { cmd: ["tools/test-p2b-contracts.mjs"] },
   { cmd: ["tools/test-server-sync.mjs"] },
   { cmd: ["tools/test-server-sync-v2.mjs"] },

@@ -1,5 +1,6 @@
 // 相册与媒体路由：
-// - 可见性硬规则：相册 public 且 照片 visibility='public' 才对外公开；私人相册/照片游客/他人/admin 均 404（本人 200）。
+// - 可见性三态（014 起）：private（仅本人）/ team（登录团员可读）/ public（所有人，须显式指定）；默认 private。
+//   组合规则取相册与照片更严格一级：非本人访问需相册可读且照片自身级别满足（游客仅 public 照片；团员可读 public/team 照片）。
 // - PATCH/DELETE 相册与照片仅限本人（admin 不读他人 private 相册正文）。
 // - 公开响应 GPS 剥离：仅本人或照片显式 show_gps_public=1 才下发 lat/lon；公开默认不带精确坐标。
 // - 图片读取走 /api/v1/media/:id/raw?kind=&exp=&sig= HMAC 限时签名（签名先于查库校验；响应 Cache-Control 防缓存泄露）。
@@ -22,17 +23,47 @@ const AlbumPatchSchema = z.object({
   coverMediaId: z.string().max(80).nullable().optional(),
 });
 
+const PLACE_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+function parsePlaceIdInput(raw) {
+  if (raw === undefined || raw === null || raw === '') return '';
+  const v = String(raw).trim();
+  return PLACE_ID_RE.test(v) ? v : null;
+}
+// 相册对 viewer 是否可读（private 仅本人；team 需登录成员；public 所有人）
+function albumReadableBy(row, viewer) {
+  if (viewer && viewer.id === row.owner_id) return true;
+  if (row.visibility === 'public') return true;
+  return !!(viewer && row.visibility === 'team');
+}
+// 非本人对某相册内照片可见性的 SQL 条件（调用前已确保相册对 viewer 可读）
+function photoWhereForViewer(viewer, albumVis) {
+  if (viewer) return "visibility IN ('public', 'team')";
+  return albumVis === 'public' ? "visibility = 'public'" : '1 = 0';
+}
+function photoReadableBy(photoVis, albumVis, viewer) {
+  if (albumVis === 'private') return false;
+  if (viewer) return photoVis === 'public' || photoVis === 'team';
+  return albumVis === 'public' && photoVis === 'public';
+}
+// 非公开资源签名 TTL 缩短为 10 分钟（公开 30 分钟），收敛改权限后的旧链接可用窗口
+function signThumb(signer, id, isPub) { return signer.url(id, 'thumb', isPub ? 1800 : 600); }
+function signFull(signer, id, isPub) { return signer.url(id, 'full', isPub ? 1800 : 600); }
+
 function albumSummary(row, viewer, db, signer) {
   const isMine = !!(viewer && viewer.id === row.owner_id);
-  const cnt = Number(db.prepare('SELECT COUNT(*) AS c FROM media WHERE album_id = ?' + (isMine ? '' : " AND visibility = 'public'")).get(row.id).c || 0);
-  let coverId = null;
+  const pWhere = isMine ? '' : ' AND ' + photoWhereForViewer(viewer, row.visibility);
+  const cnt = Number(db.prepare('SELECT COUNT(*) AS c FROM media WHERE album_id = ?' + pWhere).get(row.id).c || 0);
+  let coverId = null, coverPub = false;
   if (row.cover_media_id) {
-    const cov = db.prepare('SELECT id, visibility FROM media WHERE id = ?').get(row.cover_media_id);
-    if (cov && (isMine || cov.visibility === 'public')) coverId = cov.id;
+    const cov = db.prepare('SELECT id, visibility FROM media WHERE id = ? AND album_id = ?').get(row.cover_media_id, row.id);
+    if (cov && (isMine || photoReadableBy(cov.visibility, row.visibility, viewer))) {
+      coverId = cov.id;
+      coverPub = row.visibility === 'public' && cov.visibility === 'public';
+    }
   }
   if (!coverId && cnt > 0) {
-    const first = db.prepare('SELECT id FROM media WHERE album_id = ?' + (isMine ? '' : " AND visibility = 'public'") + ' ORDER BY COALESCE(taken_at_ms, created_at_ms) ASC LIMIT 1').get(row.id);
-    coverId = first ? first.id : null;
+    const first = db.prepare('SELECT id, visibility FROM media WHERE album_id = ?' + pWhere + ' ORDER BY COALESCE(taken_at_ms, created_at_ms) ASC LIMIT 1').get(row.id);
+    if (first) { coverId = first.id; coverPub = row.visibility === 'public' && first.visibility === 'public'; }
   }
   return {
     id: row.id,
@@ -41,7 +72,7 @@ function albumSummary(row, viewer, db, signer) {
     mine: isMine,
     author: row.author_display || row.author_username || '',
     count: cnt,
-    coverThumbUrl: coverId ? signer.url(coverId, 'thumb') : null,
+    coverThumbUrl: coverId ? signThumb(signer, coverId, coverPub) : null,
     createdAtMs: row.created_at_ms,
     updatedAtMs: row.updated_at_ms,
   };
@@ -57,10 +88,11 @@ export function mediaDto(m, viewer, signer) {
     width: m.width,
     height: m.height,
     origin: m.origin,
+    placeId: m.place_id || '',
     lat: isMine || m.show_gps_public ? m.lat : null,
     lon: isMine || m.show_gps_public ? m.lon : null,
-    thumbUrl: signer.url(m.id, 'thumb'),
-    fullUrl: signer.url(m.id, 'full'),
+    thumbUrl: signThumb(signer, m.id, m.visibility === 'public'),
+    fullUrl: signFull(signer, m.id, m.visibility === 'public'),
     ...(isMine ? { visibility: m.visibility, showGpsPublic: !!m.show_gps_public } : {}),
   };
 }
@@ -72,10 +104,17 @@ export function registerAlbumRoutes(app, { db, tx, mediaDir, signer, immichCtx, 
   `).get(id);
   const touchAlbum = (id) => db.prepare('UPDATE albums SET updated_at_ms = ? WHERE id = ?').run(Date.now(), id);
 
-  app.get('/api/v1/albums', async (req) => {
+  app.get('/api/v1/albums', async (req, reply) => {
     const scope = String(req.query?.scope || '');
     let rows;
-    if (scope === 'public') {
+    if (scope === 'mine') {
+      if (!requireUser(req, reply)) return;
+      rows = db.prepare(`
+        SELECT a.*, u.display AS author_display, u.username AS author_username
+        FROM albums a JOIN users u ON u.id = a.owner_id
+        WHERE a.owner_id = ? ORDER BY a.updated_at_ms DESC LIMIT 200
+      `).all(req.user.id);
+    } else if (scope === 'public') {
       rows = db.prepare(`
         SELECT a.*, u.display AS author_display, u.username AS author_username
         FROM albums a JOIN users u ON u.id = a.owner_id
@@ -85,7 +124,7 @@ export function registerAlbumRoutes(app, { db, tx, mediaDir, signer, immichCtx, 
       rows = db.prepare(`
         SELECT a.*, u.display AS author_display, u.username AS author_username
         FROM albums a JOIN users u ON u.id = a.owner_id
-        WHERE a.owner_id = ? OR a.visibility = 'public'
+        WHERE a.owner_id = ? OR a.visibility IN ('public', 'team')
         ORDER BY CASE WHEN a.owner_id = ? THEN 0 ELSE 1 END, a.updated_at_ms DESC LIMIT 200
       `).all(req.user.id, req.user.id);
     } else {
@@ -118,10 +157,9 @@ export function registerAlbumRoutes(app, { db, tx, mediaDir, signer, immichCtx, 
     const a = getAlbumRow(req.params.id);
     if (!a) return reply.code(404).send({ error: '相册不存在' });
     const isMine = !!(req.user && req.user.id === a.owner_id);
-    if (!isMine && a.visibility !== 'public') return reply.code(404).send({ error: '相册不存在' });
-    const photos = isMine
-      ? db.prepare('SELECT * FROM media WHERE album_id = ? ORDER BY COALESCE(taken_at_ms, created_at_ms) DESC, created_at_ms DESC').all(a.id)
-      : db.prepare("SELECT * FROM media WHERE album_id = ? AND visibility = 'public' ORDER BY COALESCE(taken_at_ms, created_at_ms) DESC, created_at_ms DESC").all(a.id);
+    if (!albumReadableBy(a, req.user)) return reply.code(404).send({ error: '相册不存在' });
+    const pWhere = isMine ? '' : ' AND ' + photoWhereForViewer(req.user, a.visibility);
+    const photos = db.prepare('SELECT * FROM media WHERE album_id = ?' + pWhere + ' ORDER BY COALESCE(taken_at_ms, created_at_ms) DESC, created_at_ms DESC').all(a.id);
     return {
       album: { ...albumSummary(a, req.user, db, signer), coverMediaId: a.cover_media_id || null },
       photos: photos.map((m) => mediaDto(m, req.user, signer)),
@@ -218,7 +256,11 @@ export function registerAlbumRoutes(app, { db, tx, mediaDir, signer, immichCtx, 
     const width = fields.width && /^\d{1,6}$/.test(fields.width) ? Number(fields.width) : 0;
     const height = fields.height && /^\d{1,6}$/.test(fields.height) ? Number(fields.height) : 0;
     const note = String(fields.note || '').slice(0, 300);
-    const vis = fields.visibility === 'private' ? 'private' : 'public';
+    const visRaw = fields.visibility === undefined || fields.visibility === '' ? 'private' : fields.visibility;
+    if (!['private', 'team', 'public'].includes(visRaw)) return reply.code(400).send({ error: 'visibility 需为 private / team / public' });
+    const vis = visRaw;
+    const placeId = parsePlaceIdInput(fields.placeId);
+    if (placeId === null) return reply.code(400).send({ error: 'placeId 格式非法' });
     const showGps = fields.showGpsPublic === '1' || fields.showGpsPublic === 'true' ? 1 : 0;
 
     let tFile, fFile;
@@ -232,11 +274,11 @@ export function registerAlbumRoutes(app, { db, tx, mediaDir, signer, immichCtx, 
     const id = clientId || randomUUID();
     const now = Date.now();
     db.prepare(`
-      INSERT INTO media(id, album_id, owner_id, origin, origin_ref, sha256, thumb_path, full_path, byte_size, width, height, taken_at_ms, lat, lon, show_gps_public, visibility, note, created_at_ms)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      INSERT INTO media(id, album_id, owner_id, origin, origin_ref, sha256, thumb_path, full_path, byte_size, width, height, taken_at_ms, lat, lon, show_gps_public, visibility, place_id, note, created_at_ms)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     `).run(
       id, album.id, req.user.id, 'upload', '', fFile.sha256, tFile.relPath, fFile.relPath,
-      fFile.size, width, height, takenAtMs, lat, lon, showGps, vis, note, now,
+      fFile.size, width, height, takenAtMs, lat, lon, showGps, vis, placeId, note, now,
     );
     if (blobStore) blobStore.retain([tFile.relPath, fFile.relPath]); // 新引用取消任何待回收标记
     db.prepare('UPDATE albums SET cover_media_id = COALESCE(cover_media_id, ?), updated_at_ms = ? WHERE id = ?').run(id, now, album.id);
@@ -245,15 +287,76 @@ export function registerAlbumRoutes(app, { db, tx, mediaDir, signer, immichCtx, 
     return reply.code(201).send({ media: mediaDto(row, req.user, signer), duplicate: false });
   });
 
+  // 批量挂点：仅本人照片可挂/解挂（placeId 为 '' 时清除挂点），任一无权限整批回滚零部分写入
+  app.post('/api/v1/media/place-link', async (req, reply) => {
+    if (!requireUser(req, reply)) return;
+    const b = req.body || {};
+    const rawIds = Array.isArray(b.mediaIds) ? b.mediaIds : [];
+    const ids = [...new Set(rawIds.map((x) => String(x || '')).filter(Boolean))];
+    if (!ids.length || ids.length > 200) return reply.code(400).send({ error: 'mediaIds 需为 1~200 个照片 id' });
+    const placeId = parsePlaceIdInput(b.placeId);
+    if (placeId === null) return reply.code(400).send({ error: 'placeId 格式非法' });
+    try {
+      tx(() => {
+        for (const mid of ids) {
+          const m = db.prepare('SELECT id, owner_id FROM media WHERE id = ?').get(mid);
+          if (!m || m.owner_id !== req.user.id) throw Object.assign(new Error('照片不存在或无权限'), { statusCode: 404 });
+        }
+        const stmt = db.prepare('UPDATE media SET place_id = ? WHERE id = ?');
+        for (const mid of ids) stmt.run(placeId, mid);
+        db.prepare('UPDATE albums SET updated_at_ms = ? WHERE id IN (SELECT DISTINCT album_id FROM media WHERE place_id = ? AND owner_id = ?)')
+          .run(Date.now(), placeId, req.user.id);
+      });
+    } catch (e) {
+      return reply.code(e.statusCode || 500).send({ error: e.message || '批量挂点失败' });
+    }
+    return { ok: true, updated: ids.length, placeId };
+  });
+
+  // 批量点位封面：本人上传且挂到该点的照片优先（本人私有照片也只发给本人）；否则取双重 public 照片；均无则不返回该项
+  app.get('/api/v1/media/place-covers', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    const rawIds = Array.isArray(req.query?.ids) ? req.query.ids.join(',') : String(req.query?.ids || '');
+    const ids = [...new Set(rawIds.split(',').map((x) => x.trim()).filter((x) => PLACE_ID_RE.test(x)))].slice(0, 50);
+    const covers = {};
+    const uid = req.user ? req.user.id : null;
+    for (const pid of ids) {
+      let row = null;
+      if (uid) {
+        row = db.prepare(`
+          SELECT m.id, m.visibility AS mvis, a.visibility AS avis, 1 AS mine
+          FROM media m JOIN albums a ON a.id = m.album_id
+          WHERE m.place_id = ? AND m.owner_id = ?
+          ORDER BY COALESCE(m.taken_at_ms, m.created_at_ms) DESC, m.created_at_ms DESC LIMIT 1
+        `).get(pid, uid);
+      }
+      if (!row) {
+        row = db.prepare(`
+          SELECT m.id, m.visibility AS mvis, a.visibility AS avis, 0 AS mine
+          FROM media m JOIN albums a ON a.id = m.album_id
+          WHERE m.place_id = ? AND m.visibility = 'public' AND a.visibility = 'public'
+          ORDER BY COALESCE(m.taken_at_ms, m.created_at_ms) DESC, m.created_at_ms DESC LIMIT 1
+        `).get(pid);
+      }
+      if (row) covers[pid] = { thumbUrl: signThumb(signer, row.id, row.mvis === 'public' && row.avis === 'public'), photoId: row.id, mine: !!row.mine };
+    }
+    return { covers };
+  });
+
   app.patch('/api/v1/media/:id', async (req, reply) => {
     if (!requireUser(req, reply)) return;
     const m = db.prepare('SELECT * FROM media WHERE id = ?').get(req.params.id);
     if (!m || m.owner_id !== req.user.id) return reply.code(404).send({ error: '照片不存在或无权限' });
     const b = req.body || {};
-    let { lat, lon, taken_at_ms, note, visibility, show_gps_public, album_id } = {
+    let { lat, lon, taken_at_ms, note, visibility, show_gps_public, album_id, place_id } = {
       lat: m.lat, lon: m.lon, taken_at_ms: m.taken_at_ms, note: m.note,
-      visibility: m.visibility, show_gps_public: m.show_gps_public, album_id: m.album_id,
+      visibility: m.visibility, show_gps_public: m.show_gps_public, album_id: m.album_id, place_id: m.place_id || '',
     };
+    if (b.placeId !== undefined) {
+      const np = parsePlaceIdInput(b.placeId);
+      if (np === null) return reply.code(400).send({ error: 'placeId 格式非法' });
+      place_id = np;
+    }
     if (b.lat !== undefined || b.lon !== undefined) {
       if (b.lat === null || b.lon === null || b.lat === '' || b.lon === '') { lat = null; lon = null; }
       else {
@@ -264,7 +367,7 @@ export function registerAlbumRoutes(app, { db, tx, mediaDir, signer, immichCtx, 
     }
     if (b.note !== undefined) note = String(b.note).slice(0, 300);
     if (b.visibility !== undefined) {
-      if (!['public', 'private'].includes(b.visibility)) return reply.code(400).send({ error: 'visibility 非法' });
+      if (!['public', 'team', 'private'].includes(b.visibility)) return reply.code(400).send({ error: 'visibility 非法' });
       visibility = b.visibility;
     }
     if (b.showGpsPublic !== undefined) show_gps_public = b.showGpsPublic ? 1 : 0;
@@ -274,8 +377,8 @@ export function registerAlbumRoutes(app, { db, tx, mediaDir, signer, immichCtx, 
       if (!target) return reply.code(404).send({ error: '目标相册不存在或无权限' });
       album_id = target.id;
     }
-    db.prepare(`UPDATE media SET lat=?, lon=?, note=?, visibility=?, show_gps_public=?, taken_at_ms=?, album_id=? WHERE id=?`)
-      .run(lat, lon, note, visibility, show_gps_public, taken_at_ms, album_id, m.id);
+    db.prepare(`UPDATE media SET lat=?, lon=?, note=?, visibility=?, show_gps_public=?, taken_at_ms=?, album_id=?, place_id=? WHERE id=?`)
+      .run(lat, lon, note, visibility, show_gps_public, taken_at_ms, album_id, place_id, m.id);
     touchAlbum(album_id);
     const updated = db.prepare('SELECT * FROM media WHERE id = ?').get(m.id);
     return { media: mediaDto(updated, req.user, signer) };

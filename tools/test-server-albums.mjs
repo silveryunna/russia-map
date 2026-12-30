@@ -174,7 +174,7 @@ try {
   const thumb1 = jpegVariant('photo-thumb-1');
   const up1 = await call('POST', `/api/v1/albums/${pubAlb.id}/photos`, {
     token: tokA,
-    ...(() => { const m = buildMultipart({ lat: '55.75359', lon: '37.62150', showGpsPublic: '0', takenAtMs: String(Date.parse('2026-11-01T10:00:00Z')), width: '1920', height: '1080', note: '红场冬景' }, { thumb: { filename: 't.jpg', buf: thumb1 }, full: { filename: 'f.jpg', buf: full1 } }); return { body: m.body, headers: { 'content-type': m.contentType } }; })(),
+    ...(() => { const m = buildMultipart({ visibility: 'public', lat: '55.75359', lon: '37.62150', showGpsPublic: '0', takenAtMs: String(Date.parse('2026-11-01T10:00:00Z')), width: '1920', height: '1080', note: '红场冬景' }, { thumb: { filename: 't.jpg', buf: thumb1 }, full: { filename: 'f.jpg', buf: full1 } }); return { body: m.body, headers: { 'content-type': m.contentType } }; })(),
   });
   assert.equal(up1.statusCode, 201, JSON.stringify(up1.json()));
   const m1 = up1.json().media;
