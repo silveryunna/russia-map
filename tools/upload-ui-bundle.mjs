@@ -45,7 +45,8 @@ export function uploadUiBundle({ outDir = resolve(ROOT, 'build-android/ui-bundle
 
   remoteRun(`set -e
 mkdir -p /srv/niuma/ui-bundles/.incoming
-chmod 700 /srv/niuma/ui-bundles /srv/niuma/ui-bundles/.incoming
+chmod 755 /srv/niuma/ui-bundles
+chmod 700 /srv/niuma/ui-bundles/.incoming
 `);
   console.log('[ui-bundle] 上传 zip 到临时目录…');
   remoteScp(zipPath, `/srv/niuma/ui-bundles/.incoming/${ver}.zip.part`);

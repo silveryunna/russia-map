@@ -16,7 +16,8 @@
 
 ## 0.9 最新交接 · 2026-12-30（里程碑二：本地包 APK 架构、原生离线瓦片库、原生选图后台上传、手动界面更新包）
 
-- **里程碑二全部代码已落地（本文件首次交接时若 APK 尚未构建上传，按「构建与发布」小节命令执行；已完成则以线上实测记录为准）**。技术契约已同步进 `AGENTS.md`「安卓本地包架构」「原生拦截与本地包网络规则」「APK 构建、测试与签名」「APK 分发与手动界面更新包」四个专条，接手前务必先读那四条。
+- **里程碑二代码已全部落地并发布到分发页（APK v2.0.0 build 6 已上线可下载）**：网页与后端基线 sha **`42590a2ac45a683ca215c24aa852b8fec7dc99ec`**；APK SHA-256 **`7369ad9477ee4d13da437297032a2d5a077bb6c44b10adaab310a2e2a1ae40f8`**（大小 4.35 MB，签名证书 SHA-256 `5929e55e1c90802f0b4b38d4b70b1123397352ceb84438dba2dbe67d4206cceb` 与 v1.0.4 相同，可覆盖安装）；同版内置界面更新包 version **`42590a2ac4`**（zip sha256 `152f8d596f9b0841…`）已发布到 `https://julyyunna.art/ui-bundles/index.json`。旧 APK v1.0.4 已自动备份在 VPS `/srv/niuma/app-backups/v1.0.4-20261230-213100/`。
+- **验证记录（如实标注未在实体安卓手机测试）**：本机无模拟器与连接安卓设备，未在实体手机跑过 v2.0.0 APK。已完成验证：① JVM 单测 `testReleaseUnitTest` 4 项全绿（同时完整编译所有 Android Java 源码）；② `npm test` **95 项全绿**、设计门/CI 一致性/文档事实门绿；③ 生产产物浏览器行为门 **C0–C22 全绿**（含注入模拟原生桥实测离线表盘建包/暂停与界面更新包安装/回退）；④ APK 内嵌 assets 经 Python 解包检查 119 个前端文件齐全、`webDir=site-out`、`allowNavigation=[]`、零旧远程壳残留、HTML 引用零缺失；⑤ 真实界面更新包 zip 同时通过 Python `zipfile` 与**生产 Java 类 `ZipBundleVerifier`（JVM 实跑 `unzipSafely` + `verifyDirectory`）**双重解压与逐文件 SHA-256 校验（116 文件全对）；⑥ 公网实测下载页显示 v2.0.0 按钮可用、裸 URL 下载 `index.json` 与 `bundle.zip` 正常、APK 公网完整下载 sha256 一致、网页版设置恢复按钮与地图正常且 0 pageerror。
 
 - **架构骨架速览**：
   - `capacitor.config.json`：`webDir: "site-out"`，`allowNavigation: []`，无 `server.url`。已物理删除 `NiumaBridgeInjector.java` 与整个 `android-shell/`（远程直载壳退役）。本地 HTML 桥脚本由官方 `WebViewLocalServer` 自动注入。
