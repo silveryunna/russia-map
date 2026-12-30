@@ -242,6 +242,7 @@ public final class UiBundleManager {
                 zipTmp.delete();
 
                 ownPrefs(appCtx).edit()
+                    .putLong("last_rb_ts", 0L)
                     .putBoolean("pending_confirm", true)
                     .putLong("applied_at", System.currentTimeMillis())
                     .putString("active_version", version)
@@ -265,7 +266,8 @@ public final class UiBundleManager {
                         try {
                             boolean pendingNow = ownPrefs(appCtx).getBoolean("pending_confirm", false);
                             long curApplied = ownPrefs(appCtx).getLong("applied_at", 0);
-                            if (pendingNow && curApplied == expectedAppliedAt) {
+                            String curCap = getCapServerPath(appCtx);
+                            if (pendingNow && curCap != null && !curCap.isEmpty() && curApplied == expectedAppliedAt) {
                                 ownPrefs(appCtx).edit().putString("last_rollback_from", version).apply();
                                 rollbackToBundled(appCtx, bridge);
                             }
@@ -288,9 +290,25 @@ public final class UiBundleManager {
         ownPrefs(ctx).edit().putBoolean("pending_confirm", false).apply();
     }
 
+    /** 回滚重载判定纯函数（终极防闪烁保险丝，纯 JVM 可测）：已是内置（capPath 空）绝不重载；60 秒内重复回滚不重载防死循环。 */
+    public static boolean shouldReloadOnRollback(String capServerPath, long lastRollbackMs, long nowMs) {
+        if (capServerPath == null || capServerPath.trim().isEmpty()) return false;
+        if (lastRollbackMs > 0 && (nowMs - lastRollbackMs) < 60000L) return false;
+        return true;
+    }
+
     public static void rollbackToBundled(Context ctx, Bridge bridge) {
+        String curCapPath = getCapServerPath(ctx);
+        android.content.SharedPreferences op = ownPrefs(ctx);
+        long lastRb = op.getLong("last_rb_ts", 0L);
+        long nowMs = System.currentTimeMillis();
+        if (!shouldReloadOnRollback(curCapPath, lastRb, nowMs)) {
+            // 已经在内置界面上：只清理标记，绝不 loadUrl 重载页面（防止误判触发无限刷新循环）
+            op.edit().putBoolean("pending_confirm", false).apply();
+            return;
+        }
         setCapServerPath(ctx, "");
-        ownPrefs(ctx).edit().putBoolean("pending_confirm", false).apply();
+        op.edit().putBoolean("pending_confirm", false).putLong("last_rb_ts", nowMs).apply();
         final Handler main = new Handler(Looper.getMainLooper());
         main.post(() -> {
             try {

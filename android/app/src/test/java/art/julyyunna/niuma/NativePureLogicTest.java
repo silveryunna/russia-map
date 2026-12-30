@@ -25,6 +25,17 @@ public class NativePureLogicTest {
     public TemporaryFolder temp = new TemporaryFolder();
 
     @Test
+    public void rollbackReloadGuardPreventsInfiniteFlicker() {
+        // 已经是内置模式（capPath 为空）：无论怎么调都绝不触发 loadUrl 重载
+        assertFalse(UiBundleManager.shouldReloadOnRollback("", 0L, 100000L));
+        assertFalse(UiBundleManager.shouldReloadOnRollback(null, 0L, 100000L));
+        // 外部目录模式：允许首次回滚重载；但 60 秒内重复回滚触发保险丝不再重载（防无限刷新闪烁）
+        assertTrue(UiBundleManager.shouldReloadOnRollback("/data/data/x/files/ui-bundles/v1", 0L, 100000L));
+        assertFalse(UiBundleManager.shouldReloadOnRollback("/data/data/x/files/ui-bundles/v1", 90000L, 120000L));
+        assertTrue(UiBundleManager.shouldReloadOnRollback("/data/data/x/files/ui-bundles/v1", 10000L, 100000L));
+    }
+
+    @Test
     public void tileUrlMatcherStrictStyleBuckets() {
         assertArrayEquals(new String[]{ "amap:s7", "3", "6", "2" },
             TileUrlMatcher.match("https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x=6&y=2&z=3"));

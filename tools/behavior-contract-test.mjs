@@ -2192,6 +2192,120 @@ try {
     await ictx.close();
   }
 
+  // ===== C26 真机本地包精确 https://localhost origin 防闪烁回归（复现线上「内置模式被误判不健康→回滚 loadUrl→无限刷新」环境） =====
+  {
+    const { createServer: createHttpsServer } = await import('node:https');
+    const depsDir = (process.env.SMOKE_DEPS || 'D:/KIMI/MAP/.smoke-deps').replace(/\/$/, '');
+    const keyPem = readFileSync(join(depsDir, 'localhost-key.pem'));
+    const certPem = readFileSync(join(depsDir, 'localhost-cert.pem'));
+    const httpsSrv = createHttpsServer({ key: keyPem, cert: certPem }, (rq, rs) => {
+      try {
+        const u = decodeURIComponent(new URL(rq.url, 'https://localhost').pathname);
+        const rel = (u === '/' || u === '') ? '/map.html' : u;
+        const file = resolve(SERVE_ROOT, '.' + rel);
+        if (!file.startsWith(SERVE_ROOT) || !existsSync(file) || statSync(file).isDirectory()) { rs.writeHead(404); rs.end(); return; }
+        rs.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+        rs.end(readFileSync(file));
+      } catch { rs.writeHead(500); rs.end(); }
+    });
+    let listening443 = true;
+    await new Promise((res, rej) => { httpsSrv.once('error', rej); httpsSrv.listen(443, '127.0.0.1', () => res()); }).catch((e) => { listening443 = false; console.log('C26 443 端口占用跳过真实 origin 监听:', String(e && e.message)); });
+
+    if (listening443) {
+      // 场景 A：内置模式（用户刚装新 APK 的真实状态 mode=bundled, pendingConfirm=false）——7 秒内绝不可回滚或重载页面
+      const bctxA = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', ignoreHTTPSErrors: true });
+      await bctxA.addInitScript(() => {
+        try {
+          sessionStorage.setItem('__c26Loads', String(Number(sessionStorage.getItem('__c26Loads') || '0') + 1));
+          if (!sessionStorage.getItem('__c26Rb')) sessionStorage.setItem('__c26Rb', '0');
+          if (!sessionStorage.getItem('__c26Cf')) sessionStorage.setItem('__c26Cf', '0');
+        } catch {}
+        const bump = (k) => { try { const v = Number(sessionStorage.getItem(k) || '0') + 1; sessionStorage.setItem(k, String(v)); return v; } catch { return 0; } };
+        const NS = {
+          getWindowInsets: async () => ({ topCssPx: 24, bottomCssPx: 16 }),
+          getUiBundleStatus: async () => ({ ok: true, mode: 'bundled', pendingConfirm: false, activeVersion: 'v1', bundledVersion: 'v1', nativeApi: 2 }),
+          confirmUiBundle: async () => { bump('__c26Cf'); return { ok: true }; },
+          rollbackUiBundle: async () => { bump('__c26Rb'); return { ok: true }; },
+          setAuthSession: async () => ({}),
+          setServerUrl: async () => ({ ok: true }),
+        };
+        window.Capacitor = {
+          isNativePlatform: () => true,
+          Plugins: { NativeShell: NS },
+          nativePromise: async (plugin, method, opts) => (plugin === 'NativeShell' && NS[method] ? NS[method](opts || {}) : {}),
+        };
+      });
+      const pa = await bctxA.newPage();
+      const aErrs = [];
+      pa.on('pageerror', (e) => aErrs.push(String((e && e.message) || e)));
+      try {
+        await pa.goto('https://localhost/map.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+        await pa.waitForSelector('[data-testid="map-mobile-top"] .mc-hu-input', { timeout: 45000 });
+        await pa.waitForTimeout(7000); // 原 bug 每 ~2s 重载一次，7s 足以暴露多次重载
+        const stA = await pa.evaluate(() => ({
+          origin: location.origin,
+          loads: Number(sessionStorage.getItem('__c26Loads') || '0'),
+          rbCalls: Number(sessionStorage.getItem('__c26Rb') || '0'),
+          cfCalls: Number(sessionStorage.getItem('__c26Cf') || '0'),
+          mobileOn: document.documentElement.classList.contains('mc-mobile-on'),
+          shellAlive: !!document.querySelector('.mc-top-root'),
+        }));
+        ok('C26a 真机本地包精确 origin https://localhost 下内置模式地图加载后 7 秒内零回滚、零重载（v2.0.2 闪烁根因防回归）',
+          stA.origin === 'https://localhost' && stA.loads === 1 && stA.rbCalls === 0 && stA.cfCalls === 0 && stA.mobileOn && stA.shellAlive && aErrs.length === 0,
+          JSON.stringify({ stA, aErrs }));
+      } catch (e) {
+        ok('C26a 内置模式防闪烁流程完整执行', false, String((e && e.message) || e) + ' | ' + aErrs.join('|'));
+      }
+      await bctxA.close();
+
+      // 场景 B：真正的外部界面更新包待确认（mode=external, pendingConfirm=true）且地图健康 → 正常 confirm，绝不误回滚
+      const bctxB = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', ignoreHTTPSErrors: true });
+      await bctxB.addInitScript(() => {
+        try {
+          sessionStorage.setItem('__c26Loads', String(Number(sessionStorage.getItem('__c26Loads') || '0') + 1));
+          sessionStorage.setItem('__c26Rb', '0');
+          sessionStorage.setItem('__c26Cf', '0');
+        } catch {}
+        const bump = (k) => { try { const v = Number(sessionStorage.getItem(k) || '0') + 1; sessionStorage.setItem(k, String(v)); return v; } catch { return 0; } };
+        const NS = {
+          getWindowInsets: async () => ({ topCssPx: 24, bottomCssPx: 16 }),
+          getUiBundleStatus: async () => ({ ok: true, mode: 'external', pendingConfirm: true, activeVersion: 'vExt', bundledVersion: 'v1', nativeApi: 2 }),
+          confirmUiBundle: async () => { bump('__c26Cf'); return { ok: true }; },
+          rollbackUiBundle: async () => { bump('__c26Rb'); return { ok: true }; },
+          setAuthSession: async () => ({}),
+          setServerUrl: async () => ({ ok: true }),
+        };
+        window.Capacitor = {
+          isNativePlatform: () => true,
+          Plugins: { NativeShell: NS },
+          nativePromise: async (plugin, method, opts) => (plugin === 'NativeShell' && NS[method] ? NS[method](opts || {}) : {}),
+        };
+      });
+      const pb = await bctxB.newPage();
+      const bErrs = [];
+      pb.on('pageerror', (e) => bErrs.push(String((e && e.message) || e)));
+      try {
+        await pb.goto('https://localhost/map.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+        await pb.waitForSelector('[data-testid="map-mobile-top"] .mc-hu-input', { timeout: 45000 });
+        await pollUntilPage(pb, () => Number(sessionStorage.getItem('__c26Cf') || '0') >= 1 || Number(sessionStorage.getItem('__c26Rb') || '0') >= 1, 12000);
+        await pb.waitForTimeout(800);
+        const stB = await pb.evaluate(() => ({
+          loads: Number(sessionStorage.getItem('__c26Loads') || '0'),
+          rbCalls: Number(sessionStorage.getItem('__c26Rb') || '0'),
+          cfCalls: Number(sessionStorage.getItem('__c26Cf') || '0'),
+          mapLayers: document.querySelectorAll('.leaflet-tile-pane img.leaflet-tile, .leaflet-marker-pane .leaflet-marker-icon, .marker-cluster').length,
+        }));
+        ok('C26b 外部界面更新包待确认且地图真实渲染（瓦片/图针 DOM 存在）时正常 confirm 且绝不误回滚',
+          stB.loads === 1 && stB.cfCalls >= 1 && stB.rbCalls === 0 && stB.mapLayers > 0 && bErrs.length === 0,
+          JSON.stringify({ stB, bErrs }));
+      } catch (e) {
+        ok('C26b 外部包健康确认流程完整执行', false, String((e && e.message) || e) + ' | ' + bErrs.join('|'));
+      }
+      await bctxB.close();
+    }
+    await new Promise((res) => httpsSrv.close(() => res()));
+  }
+
   // ===== C20 真实启用 Service Worker（不 block）：安装必须 activated 不能 redundant，离线深链命中对应壳 =====
   {
     const swctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'allow' });

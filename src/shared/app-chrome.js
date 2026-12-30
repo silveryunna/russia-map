@@ -20,7 +20,7 @@ export function makeContainerHealthy(containerSelector, minNodes = 1) {
     for (let i = 0; i < Math.min(2, topCards.length); i += 1) {
       if ((topCards[i].textContent || '').trim().startsWith('⚠️ 加载失败')) return false;
     }
-    const nodes = root.querySelectorAll('button, article, input, select, a, .card, .td-card, .place-tile, .pc-card, .lm-root, .ef-dossier, .am-tabs, .text-tab');
+    const nodes = root.querySelectorAll('button, article, input, select, a, img, .leaflet-tile, .marker-cluster, .leaflet-marker-icon, .card, .td-card, .place-tile, .pc-card, .lm-root, .ef-dossier, .am-tabs, .text-tab');
     return nodes.length >= minNodes;
   };
 }
@@ -28,6 +28,7 @@ export function makeContainerHealthy(containerSelector, minNodes = 1) {
 export function installCommonChrome({
   nav = true, icp = true, ready = null,
   containerSelector = 'body', minNodes = 1,
+  healthyFn = null,
   doc = globalThis.document,
 } = {}) {
   if (nav) {
@@ -39,6 +40,6 @@ export function installCommonChrome({
   return installUiBundleHealth({
     ready,
     doc,
-    isHealthy: makeContainerHealthy(containerSelector, minNodes),
+    isHealthy: healthyFn || makeContainerHealthy(containerSelector, minNodes),
   });
 }

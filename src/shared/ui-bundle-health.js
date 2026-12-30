@@ -1,18 +1,10 @@
-// 界面更新包启动健康证明（取代旧版「1.5s 后 body 字数 > 10 就确认」的假阳性逻辑——错误兜底文案也超过 10 字）：
-// - 只有页面挂载器 ready 真正完成、且页面自定义健康函数通过（核心锚点在、无致命错误横幅），才调 confirmUiBundle；
-// - ready reject、超时未 ready、或健康检查不通过：前端立即主动调原生 rollbackUiBundle 回退内置界面（不必等杀 App 冷启动）；
-// - 原生侧另有独立 10s 看门狗兜底（即使 JS 死循环/崩溃未执行任何回调，原生到点也自动回退内置界面）。
+// 界面更新包启动健康证明（严格限定只服务于「手动安装的外部界面更新包 + 待确认 pendingConfirm」场景）：
+// - 铁律前置闸：先读原生 getUiBundleStatus，只有 mode === 'external' && pendingConfirm === true 才启动健康监控；
+//   内置界面（bundled）或已确认过的外部界面一律直接返回 active=false，绝不挂计时器、绝不 confirm、绝不 rollback（根绝内置页无限重载闪烁）；
+// - 监控期间：ready 完成且 isHealthy 通过才 confirmUiBundle；ready reject、报错页或前端超时主动回滚一次；
+// - 原生侧另有 10s 看门狗与 rollbackToBundled 自身「内置模式绝不重载 + 60s 重载保险丝」多重兜底。
 import { isLocalBundleOrigin } from './native-env.js';
 
-/**
- * @param {object} opts
- * @param {Promise|any} opts.ready 页面挂载器返回的 ready Promise
- * @param {() => boolean} opts.isHealthy 返回 true 表示核心业务内容已正常渲染
- * @param {object} [opts.win] 注入窗口（测试用）
- * @param {() => Promise<any>} [opts.confirmFn] 注入确认函数（测试用）
- * @param {() => Promise<any>} [opts.rollbackFn] 注入回滚函数（测试用）
- * @param {number} [opts.timeoutMs] 前端主动判定超时（默认 8000ms，早于原生 10s 看门狗）
- */
 export function installUiBundleHealth(opts = {}) {
   const win = opts.win || globalThis.window;
   const doc = opts.doc || (win && win.document) || globalThis.document;
@@ -27,57 +19,75 @@ export function installUiBundleHealth(opts = {}) {
     if (ns && typeof ns.rollbackUiBundle === 'function') return Promise.resolve(ns.rollbackUiBundle({}));
     return Promise.resolve();
   });
+  const getStatusFn = opts.getStatus || (() => {
+    if (ns && typeof ns.getUiBundleStatus === 'function') return Promise.resolve(ns.getUiBundleStatus({}));
+    return Promise.resolve(null);
+  });
 
-  // 非本地包环境或未装界面更新管理器的旧壳直接不工作
+  const handle = { active: false, ready: Promise.resolve(), dispose() {} };
+
   if (!isBundle || (!opts.confirmFn && (!ns || typeof ns.confirmUiBundle !== 'function'))) {
-    return { dispose() {}, active: false };
+    return handle;
   }
 
-  const timeoutMs = Number.isFinite(opts.timeoutMs) ? opts.timeoutMs : 8000;
+  let disposed = false;
   let done = false;
   let timer = null;
+  const timeoutMs = Number.isFinite(opts.timeoutMs) ? opts.timeoutMs : 8000;
+  const settleDelayMs = Number.isFinite(opts.settleDelayMs) ? opts.settleDelayMs : 600;
+  const scheduleTimer = (fn, ms) => (opts.setTimeoutImpl ? opts.setTimeoutImpl(fn, ms) : setTimeout(fn, ms));
+  const clearTimer = (id) => (opts.clearTimeoutImpl ? opts.clearTimeoutImpl(id) : clearTimeout(id));
 
   const finishOk = () => {
-    if (done) return false;
+    if (done || disposed) return false;
     done = true;
-    if (timer) clearTimeout(timer);
+    if (timer) { clearTimer(timer); timer = null; }
     Promise.resolve(confirmFn()).catch(() => {});
     return true;
   };
   const finishRollback = () => {
-    if (done) return false;
+    if (done || disposed) return false;
     done = true;
-    if (timer) clearTimeout(timer);
+    if (timer) { clearTimer(timer); timer = null; }
     Promise.resolve(rollbackFn()).catch(() => {});
     return true;
   };
 
-  const checkHealthy = () => {
-    if (done) return;
-    let ok = false;
-    try { ok = typeof opts.isHealthy === 'function' ? !!opts.isHealthy(doc) : true; } catch { ok = false; }
-    if (ok) finishOk();
-    else finishRollback();
-  };
+  function startMonitoring() {
+    if (disposed) return;
+    handle.active = true;
+    const checkHealthy = () => {
+      if (done || disposed) return;
+      let ok = false;
+      try { ok = typeof opts.isHealthy === 'function' ? !!opts.isHealthy(doc) : false; } catch { ok = false; }
+      if (ok) finishOk();
+      else finishRollback();
+    };
 
-  if (opts.ready && typeof opts.ready.then === 'function') {
-    Promise.resolve(opts.ready).then(() => {
-      if (done) return;
-      // 给 DOM 一帧落位时间再做锚点与错误文本检查
-      const schedule = (win && typeof win.requestAnimationFrame === 'function') ? win.requestAnimationFrame : ((fn) => setTimeout(fn, 60));
-      schedule(() => checkHealthy());
-    }).catch(() => finishRollback());
-  } else {
-    setTimeout(() => checkHealthy(), 120);
+    if (opts.ready && typeof opts.ready.then === 'function') {
+      Promise.resolve(opts.ready).then(() => {
+        if (done || disposed) return;
+        scheduleTimer(checkHealthy, settleDelayMs); // 给瓦片/首屏落位充足时间再判健康
+      }).catch(() => finishRollback());
+    } else {
+      scheduleTimer(checkHealthy, settleDelayMs);
+    }
+
+    timer = scheduleTimer(() => {
+      finishRollback();
+    }, timeoutMs);
   }
 
-  timer = setTimeout(() => {
-    // 超时仍未确认（JS 卡住或挂载迟迟未完成）→ 前端主动回滚（原生 10s 看门狗再兜最后一道）
-    finishRollback();
-  }, timeoutMs);
+  handle.dispose = () => { disposed = true; if (timer) { clearTimer(timer); timer = null; } };
 
-  return {
-    active: true,
-    dispose() { done = true; if (timer) clearTimeout(timer); },
-  };
+  handle.ready = (async () => {
+    let st = null;
+    try { st = await getStatusFn(); } catch { st = null; }
+    if (disposed) return;
+    const needConfirm = !!(st && st.mode === 'external' && st.pendingConfirm === true);
+    if (opts.skipStatusGate === true || needConfirm) startMonitoring();
+    // 非外部待确认状态：直接结束，不做任何监控动作（内置界面绝不能 rollback）
+  })().catch(() => {});
+
+  return handle;
 }
