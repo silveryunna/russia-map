@@ -43,6 +43,17 @@ function makeChunkPayload({ pointCount = 30, baseOffsetSec = 0, tag = 1 } = {}) 
 
 const countDiskBlobs = () => readdirSync(trackDir, { recursive: true }).map(String).filter((f) => f.endsWith('.gz')).length;
 const fpHex = (ch = 'a') => ch.repeat(64);
+// 统一经 /api/v1/sync/v2/push 写 track_meta（替代已下线的 PUT/DELETE 旧壳）
+let midSeq = 0;
+async function pushTrackMeta(token, id, op, data, baseRevision = 0) {
+  const r = await call('POST', '/api/v1/sync/v2/push', {
+    token,
+    body: { clientSchemaVersion: 1, mutations: [{ mutationId: `srv-trk-m-${++midSeq}`, entity: 'track_meta', id, op, baseRevision, ...(op === 'upsert' ? { data: { ...data, id } } : {}) }] },
+  });
+  assert.equal(r.statusCode, 200, 'sync push HTTP 200');
+  return r.json().results[0];
+}
+const srvRev = (id, ownerUsername) => app.niuma.db.prepare('SELECT revision FROM track_sessions WHERE id = ? AND owner_id = (SELECT id FROM users WHERE username = ?)').get(id, ownerUsername)?.revision ?? 0;
 
 try {
   const adminTok = (await call('POST', '/api/v1/auth/login', { body: { username: 'admin', password: 'AdminSecret!2026' } })).json().token;
@@ -59,26 +70,28 @@ try {
   const tables = app.niuma.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('track_sessions','track_chunks','track_import_keys')").all().map((r) => r.name);
   assert.equal(tables.length, 3, '006 迁移三张轨迹表全部就位');
   assert.equal((await call('GET', '/api/v1/me/tracks')).statusCode, 401);
-  assert.equal((await call('PUT', '/api/v1/me/tracks/s1', { body: {} })).statusCode, 401);
   assert.equal((await call('POST', '/api/v1/me/tracks/s1/chunks', { body: { chunks: [] } })).statusCode, 401);
   assert.equal((await call('GET', '/api/v1/me/tracks/s1/chunks')).statusCode, 401);
   assert.equal((await call('POST', '/api/v1/me/tracks/s1/chunks/download', { body: { seqs: [0] } })).statusCode, 401);
   assert.equal((await call('POST', '/api/v1/me/tracks/claim-fingerprint', { body: {} })).statusCode, 401);
-  assert.equal((await call('DELETE', '/api/v1/me/tracks/s1')).statusCode, 401);
+  assert.equal((await call('POST', '/api/v1/me/tracks/s1/restore', { body: {} })).statusCode, 401);
   assert.equal((await call('DELETE', '/api/v1/me/tracks/s1/permanent', { body: { confirm: true } })).statusCode, 401);
+  assert.equal((await call('PUT', '/api/v1/me/tracks/s1', { body: {} })).statusCode, 404, '旧 PUT 写壳已下线 404');
+  assert.equal((await call('DELETE', '/api/v1/me/tracks/s1')).statusCode, 404, '旧 DELETE 软删壳已下线 404');
 
   // 2) 元数据校验、强制 private 与乐观锁
   const metaA = { title: '莫斯科晨跑', activity: 'run', source: 'gpx', timeZone: 'Europe/Moscow', visibility: 'private', distanceM: 5200.5, movingMs: 1700000, elevationGainM: 64 };
-  const c1 = await call('PUT', '/api/v1/me/tracks/s_A1', { token: tokA, body: metaA });
-  assert.equal(c1.statusCode, 201);
-  assert.equal(c1.json().track.revision, 1);
-  assert.equal(c1.json().track.visibility, 'private');
-  assert.equal((await call('PUT', '/api/v1/me/tracks/s_pub', { token: tokA, body: { ...metaA, visibility: 'public' } })).statusCode, 400, '轨迹库拒绝直接写 public');
-  assert.equal((await call('PUT', '/api/v1/me/tracks/s_tz', { token: tokA, body: { ...metaA, timeZone: 'Mars/Olympus' } })).statusCode, 400, '非法 IANA 时区被拒');
-  const staleUpd = await call('PUT', '/api/v1/me/tracks/s_A1', { token: tokA, body: { ...metaA, title: '改名', baseRevision: 0 } });
-  assert.equal(staleUpd.statusCode, 409);
-  assert.equal(staleUpd.json().code, 'revision-conflict');
+  const c1 = await pushTrackMeta(tokA, 's_A1', 'upsert', metaA, 0);
+  assert.equal(c1.status, 'applied');
+  assert.equal(c1.revision, 1);
+  assert.equal((await call('GET', '/api/v1/me/tracks', { token: tokA })).json().tracks[0].visibility, 'private');
+  assert.equal((await pushTrackMeta(tokA, 's_pub', 'upsert', { ...metaA, visibility: 'public' }, 0)).status, 'rejected', '轨迹库拒绝直接写 public');
+  assert.equal((await pushTrackMeta(tokA, 's_tz', 'upsert', { ...metaA, timeZone: 'Mars/Olympus' }, 0)).status, 'rejected', '非法 IANA 时区被拒');
+  const staleUpd = await pushTrackMeta(tokA, 's_A1', 'upsert', { ...metaA, title: '改名' }, 0);
+  assert.equal(staleUpd.status, 'conflict', 'baseRevision 过期返回 conflict');
   assert.equal((await call('GET', '/api/v1/me/tracks', { token: tokA })).json().tracks[0].title, '莫斯科晨跑', '冲突更新零写入');
+  assert.equal((await call('PUT', '/api/v1/me/tracks/s_A1', { token: tokA, body: metaA })).statusCode, 404, '旧 PUT 带 token 同样 404');
+  assert.equal((await call('DELETE', '/api/v1/me/tracks/s_A1', { token: tokA })).statusCode, 404, '旧 DELETE 带 token 同样 404');
 
   // 3) 指纹原子认领 UNIQUE：同账号重复导入拦截；不同账号各自独立；同 sessionId 跨用户不撞
   const fp = fpHex('a');
@@ -86,12 +99,11 @@ try {
   const claimAgain = await call('POST', '/api/v1/me/tracks/claim-fingerprint', { token: tokA, body: { fingerprintSha256: fp, sessionId: 's_A2' } });
   assert.equal(claimAgain.json().claimed, false);
   assert.equal(claimAgain.json().existingSessionId, 's_A1');
-  assert.equal((await call('PUT', '/api/v1/me/tracks/s_A2', { token: tokA, body: { ...metaA, fingerprintSha256: fp } })).statusCode, 409, '元数据接口携带已被占用的指纹同样 409');
-  assert.equal((await call('PUT', '/api/v1/me/tracks/s_A2', { token: tokA, body: { ...metaA, fingerprintSha256: fp } })).statusCode, 409);
+  assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM track_sessions WHERE id = ?').get('s_A2').c, 0, '重复认领不在服务端建会话行');
 
   // B 与 A 使用完全相同的 sessionId='s_A1' 和相同文件指纹（各自 owner_id 不同，应各自独立成功）
   assert.equal((await call('POST', '/api/v1/me/tracks/claim-fingerprint', { token: tokB, body: { fingerprintSha256: fp, sessionId: 's_A1' } })).json().claimed, true);
-  assert.equal((await call('PUT', '/api/v1/me/tracks/s_A1', { token: tokB, body: { ...metaA, title: 'B的同名会话' } })).statusCode, 201);
+  assert.equal((await pushTrackMeta(tokB, 's_A1', 'upsert', { ...metaA, title: 'B的同名会话', fingerprintSha256: fp }, 0)).status, 'applied');
   assert.equal((await call('GET', '/api/v1/me/tracks/s_A1/chunks', { token: tokA })).json().chunks.length, 0, '同 id 不同 owner 的块清单互不混串');
 
   // 非本人（含 admin）访问他人私人轨迹一律 404
@@ -173,23 +185,32 @@ try {
   assert.equal((await call('POST', '/api/v1/me/tracks/s_A1/chunks/download', { token: tokA, body: { seqs: [0] } })).json().chunks.length, 1, 'A 的轨迹完全不受 B 删库影响');
   assert.ok(pathBeforeShared >= 0);
 
-  // 6) 软删墓碑抹精确信息 → 撤销恢复 → 再次软删并模拟到期 → 物理清除与磁盘文件回收
-  const delSoft = await call('DELETE', '/api/v1/me/tracks/s_A1', { token: tokA });
-  assert.equal(delSoft.statusCode, 200);
+  // 6) 软删墓碑抹精确信息 + 同事务释放指纹键 → 撤销恢复（含 sync_ops 流水） → 再次软删模拟到期 → 物理清除与磁盘文件回收
+  const delSoftR = await pushTrackMeta(tokA, 's_A1', 'delete', null, srvRev('s_A1', 'trkusera'));
+  assert.equal(delSoftR.status, 'applied', '经 SyncCore 软删成功');
   const tombRow = app.niuma.db.prepare('SELECT deleted_at, bbox_json, start_ms, end_ms FROM track_sessions WHERE id = ?').get('s_A1');
   assert.ok(tombRow.deleted_at !== null && tombRow.bbox_json === null && tombRow.start_ms === null && tombRow.end_ms === null, '软删时立即从会话行抹掉 bbox 与精确起止时间');
   assert.equal((await call('GET', '/api/v1/me/tracks', { token: tokA })).json().tracks.some((t) => t.id === 's_A1'), false);
   assert.equal((await call('GET', '/api/v1/me/tracks?includeDeleted=1', { token: tokA })).json().tracks.some((t) => t.id === 's_A1'), true);
   assert.equal((await call('POST', '/api/v1/me/tracks/s_A1/chunks', { token: tokA, body: { chunks: [{ seq: 5, dataBase64: c0.dataBase64 }] } })).statusCode, 404);
 
+  const keysAfterSoftDel = app.niuma.db.prepare('SELECT COUNT(*) AS c FROM track_import_keys WHERE session_id = ? AND owner_id = (SELECT id FROM users WHERE username = ?)').get('s_A1', 'trkusera').c;
+  assert.equal(keysAfterSoftDel, 0, '软删同事务释放 track_import_keys 指纹键（N1）');
+
   const restore = await call('POST', '/api/v1/me/tracks/s_A1/restore', { token: tokA });
   assert.equal(restore.statusCode, 200);
   assert.equal(restore.json().track.deletedAt, null);
   assert.equal(restore.json().track.startMs, c0.baseMs, '恢复时从保留的块元数据找回起止时间');
+  const restoreRev = restore.json().track.revision;
+  const lastRestoreOp = app.niuma.db.prepare("SELECT op, revision FROM sync_ops WHERE entity_type = 'track_meta' AND entity_id = 's_A1' ORDER BY seq DESC LIMIT 1").get();
+  assert.ok(lastRestoreOp && lastRestoreOp.op === 'upsert' && lastRestoreOp.revision === restoreRev, 'restore 同事务写入 sync_ops 恢复流水');
+  const prevSeqRow = app.niuma.db.prepare("SELECT seq FROM sync_ops WHERE entity_type = 'track_meta' AND entity_id = 's_A1' ORDER BY seq DESC LIMIT 1 OFFSET 1").get();
+  const pullAfterRestore = await call('GET', `/api/v1/sync/v2/pull?cursor=${prevSeqRow ? prevSeqRow.seq : 0}&limit=200`, { token: tokA });
+  assert.ok(pullAfterRestore.json().changes.some((c) => c.entity === 'track_meta' && c.id === 's_A1' && !c.deletedAt), '增量 pull 拉到恢复后的轨迹快照');
   assert.equal((await call('POST', '/api/v1/me/tracks/s_A1/chunks/download', { token: tokA, body: { seqs: [0, 1] } })).json().chunks.length, 2, '撤销期内块数据完整可下载');
 
   // 再次软删并把时间拨到 15 天前 → 触发 purge → 行与物理文件全清
-  await call('DELETE', '/api/v1/me/tracks/s_A1', { token: tokA });
+  assert.equal((await pushTrackMeta(tokA, 's_A1', 'delete', null, restoreRev)).status, 'applied');
   const pastMs = Date.now() - 15 * 86400000;
   app.niuma.db.prepare('UPDATE track_sessions SET deleted_at = ? WHERE id = ?').run(pastMs, 's_A1');
   const purged = purgeExpiredTrackTombstones({ db: app.niuma.db, tx: app.niuma.tx, trackDir, blobStore: app.niuma.blobStore, nowMs: Date.now(), retentionMs: 14 * 86400000 });
@@ -204,8 +225,8 @@ try {
 
   // 7) 删号级联清 DB 轨迹行与无引用磁盘块
   assert.equal(countDiskBlobs(), 0, '所有已删轨迹的磁盘压缩块已回收干净（当前目录 0 个 .gz）');
-  const cMeta = await call('PUT', '/api/v1/me/tracks/s_C1', { token: tokC, body: { ...metaA, title: 'C的轨迹' } });
-  assert.equal(cMeta.statusCode, 201);
+  const cMeta = await pushTrackMeta(tokC, 's_C1', 'upsert', { ...metaA, title: 'C的轨迹' }, 0);
+  assert.equal(cMeta.status, 'applied');
   await call('POST', '/api/v1/me/tracks/s_C1/chunks', { token: tokC, body: { chunks: [{ seq: 0, dataBase64: makeChunkPayload({ tag: 77 }).dataBase64 }] } });
   assert.equal(countDiskBlobs(), 1, 'C 上传 1 个块后磁盘有 1 个压缩块');
   const userCId = userCInfo.id || app.niuma.db.prepare('SELECT id FROM users WHERE username = ?').get('trkuserc').id;

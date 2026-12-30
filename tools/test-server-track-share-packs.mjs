@@ -18,7 +18,23 @@ const app = createApp({
   env: { NODE_ENV: 'test' },
   configOverrides: { adminInitialPassword: 'AdminSecret!2026', trackDir: tmp },
 });
-const call = (method, rawUrl, { token, body: rawBody } = {}) => {
+let trkMutSeq = 0;
+const call = async (method, rawUrl, { token, body: rawBody } = {}) => {
+  // 旧轨迹元数据写壳 PUT/DELETE /me/tracks/:id 已下线，造来源数据统一改走 /sync/v2/push（track_meta）
+  const tm = rawUrl.match(/^\/api\/v1\/me\/tracks\/([^/]+)$/);
+  if (tm && (method === 'PUT' || method === 'DELETE')) {
+    const id = tm[1];
+    const isUp = method === 'PUT';
+    const r = await app.inject({
+      method: 'POST', url: '/api/v1/sync/v2/push',
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json' },
+      payload: { clientSchemaVersion: 1, mutations: [{ mutationId: `mk-src-trk-${++trkMutSeq}`, entity: 'track_meta', id, op: isUp ? 'upsert' : 'delete', baseRevision: isUp ? 0 : 1, ...(isUp ? { data: { ...(rawBody || {}), id } } : {}) }] },
+    });
+    if (r.statusCode !== 200) return { statusCode: r.statusCode, json: () => r.json() };
+    const res = r.json().results[0];
+    const st = res.status === 'applied' ? (isUp && res.revision === 1 ? 201 : 200) : 409;
+    return { statusCode: st, json: () => ({ track: { id, revision: res.revision } }) };
+  }
   const url = rawUrl.replaceAll('/api/v1/me/track-shares', '/api/v1/me/share-packs').replaceAll('/api/v1/public/track-shares/', '/api/v1/public/share-packs/');
   const body = (method === 'POST' && url === '/api/v1/me/share-packs') ? { kind: 'track', ...(rawBody || {}) } : rawBody;
   return app.inject({

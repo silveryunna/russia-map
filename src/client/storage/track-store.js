@@ -54,13 +54,8 @@ export async function openLocalTrackStore({ userId = null, idb = globalThis.inde
   return {
     mode: 'indexeddb', degraded: !!store.degraded, userId, dbName, mainStore: store,
     async put(session, fingerprint) {
-      const prev = await store.getTrackRecord(session.id);
-      // 本地覆盖保存轨迹内容时必须保留云端乐观锁版本 serverRevision，避免后续推送退化成 baseRevision=0 假冲突；
-      // 指纹已变说明内容已修改，清除旧的云端去重关联标记。
-      const rec = { id: session.id, fingerprint, session };
-      if (prev && Number.isInteger(prev.serverRevision)) rec.serverRevision = prev.serverRevision;
-      if (prev && prev.cloudDedupOf && prev.fingerprint === fingerprint) rec.cloudDedupOf = prev.cloudDedupOf;
-      await store.putTrackRecord(rec);
+      // 统一走主库 saveTrackSession：保留 serverRevision，成员库同事务入 Outbox，游客库零队列
+      await store.saveTrackSession(session, fingerprint);
       return { ok: true };
     },
     async getSession(id) {
@@ -76,7 +71,8 @@ export async function openLocalTrackStore({ userId = null, idb = globalThis.inde
       return hit ? hit.session : null;
     },
     async deleteSession(id) {
-      await store.deleteTrackRecord(id);
+      // 统一走主库 deleteTrackSession：成员库同事务「删本地行 + Outbox op:delete」，游客库同事务本地删除
+      await store.deleteTrackSession(id);
       return { ok: true };
     },
   };

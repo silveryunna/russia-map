@@ -108,7 +108,11 @@ export function createTrackMetaAdapter(db) {
             .run(ownerId, fp, id, nowMs);
         }
       },
-      softDelete: ({ ownerId, id, rev, nowMs }) => delSql.run(nowMs, rev, nowMs, ownerId, id), // 与 tracks.js 软删一致：抹精确 bbox/起止防泄露
+      softDelete: ({ ownerId, id, rev, nowMs }) => {
+        delSql.run(nowMs, rev, nowMs, ownerId, id); // 与 tracks.js 软删一致：抹精确 bbox/起止防泄露
+        // 同事务释放指纹键：软删后重导同一 GPX 可正常新建上传，不被已删墓碑卡死 14 天
+        db.prepare('DELETE FROM track_import_keys WHERE owner_id = ? AND session_id = ?').run(ownerId, id);
+      },
       rowClean: (row) => (row.revision === 0 || row.updated_at_ms === 0 ? { __internalPlaceholder: true } : JSON.parse(row.data_json)), // revision=0 / updated_at_ms=0 占位哨兵永不等于正式 clean
     },
     validate(data, id) {

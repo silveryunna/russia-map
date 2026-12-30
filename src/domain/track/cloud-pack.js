@@ -3,10 +3,12 @@
 // 相邻块由 packTrackIntoChunks 做位置性 carryOver（seq>0 块首点恒等于上一块末点）；
 // 还原时按位置丢弃 seq>0 块首点（不靠时间/经纬度值猜测，避免“新段起点恰好等于上段末点”被误删），再按 SEGMENT_START 切回段。
 import { POINT_FLAGS, packTrackIntoChunks } from './chunk-codec.js';
+import { sessionToCloudMeta } from './meta-mapper.js';
 import { createTrackSession } from './model.js';
 
 export const CLOUD_CHUNK_MAX_POINTS = 400;
 export const CLOUD_CHUNK_MAX_SPAN_MS = 20 * 60 * 1000;
+export { sessionToCloudMeta } from './meta-mapper.js';
 export const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
 /** 把多段 TrackSession 展开为带边界 flags 的扁平点序列（不修改原对象） */
@@ -43,25 +45,6 @@ export function packSessionForCloud(session, { maxPoints = CLOUD_CHUNK_MAX_POINT
 }
 
 /** 会话元数据 → PUT /api/v1/me/tracks/:id 请求体（只含服务端接受的私有轨迹字段） */
-export function sessionToCloudMeta(session, { fingerprintSha256, baseRevision } = {}) {
-  const s = session.summary || {};
-  const body = {
-    title: session.title || '轨迹',
-    activity: session.activity || 'unknown',
-    source: session.source || 'gpx',
-    visibility: 'private',
-    timeZone: session.timeZone || 'UTC',
-    startMs: Number.isInteger(session.startMs) ? session.startMs : null,
-    endMs: Number.isInteger(session.endMs) ? session.endMs : null,
-    distanceM: Number.isFinite(s.distanceM) ? s.distanceM : 0,
-    movingMs: Number.isFinite(s.movingMs) ? Math.round(s.movingMs) : 0,
-    elevationGainM: Number.isFinite(s.elevationGainM) ? s.elevationGainM : 0,
-    bbox: session.bbox && Number.isFinite(session.bbox.minLat) ? session.bbox : null,
-  };
-  if (SHA256_HEX_RE.test(fingerprintSha256 || '')) body.fingerprintSha256 = fingerprintSha256;
-  if (Number.isInteger(baseRevision) && baseRevision >= 1) body.baseRevision = baseRevision;
-  return body;
-}
 
 /**
  * 按 seq 升序排列的解码块 [{ seq, pointCount, points }] 还原为 TrackSession。

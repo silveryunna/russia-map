@@ -47,7 +47,23 @@ export function createUnifiedTrackSyncFacade({ userId, localStore, engineProvide
 
   return {
     userId,
-    async ready() { await refreshCache(); return this; },
+    async ready() {
+      await refreshCache();
+      // 清理刀 2 前残留的本地 cloudDedupOf 副本行（有本地真身行则直接归一；无真身行留待下次认领 push 时在线归一，不阻塞打开）
+      try {
+        const rows = mainStore.listTrackRecords ? await mainStore.listTrackRecords() : [];
+        for (const r of rows || []) {
+          if (r && r.cloudDedupOf && r.id !== r.cloudDedupOf) {
+            const canon = mainStore.getTrackRecord ? await mainStore.getTrackRecord(r.cloudDedupOf) : null;
+            if (canon && canon.session && mainStore.reconcileCanonicalTrack) {
+              await mainStore.reconcileCanonicalTrack(r.id, canon);
+            }
+          }
+        }
+        await refreshCache();
+      } catch { /* 清理失败不影响正常同步 */ }
+      return this;
+    },
     getSyncMeta(sessionId) {
       // 工具箱徽标同步读取：有云端版本且 Outbox 无未决项才算已同步
       const m = metaCache.get(sessionId);
@@ -65,14 +81,9 @@ export function createUnifiedTrackSyncFacade({ userId, localStore, engineProvide
       if (before && before.cloudDedupOf && before.fingerprint === fp) {
         return { status: 'duplicate-fingerprint', existingSessionId: before.cloudDedupOf };
       }
-      await localStore.put(session, fp); // 确保最新标题/元数据落本机主库（内部保留 serverRevision）
-      const existing = mainStore.getTrackRecord ? await mainStore.getTrackRecord(session.id) : null;
-      const prevRev = existing?.serverRevision || 0;
-      const wire = { ...sessionToCloudMeta(session, { fingerprintSha256: fp }), id: session.id, visibility: 'private' };
-      await eng.enqueueEntityNow({
-        entity: 'track_meta', entityId: session.id, op: 'upsert',
-        data: wire, baseRevision: prevRev,
-      });
+      await localStore.put(session, fp); // 主库 saveTrackSession 同事务落行 + 入 Outbox（成员），无需再手动 enqueueEntityNow
+      const afterPutRec = mainStore.getTrackRecord ? await mainStore.getTrackRecord(session.id) : null;
+      const prevRev = afterPutRec?.serverRevision || 0;
       await wakeEntityQueue(eng, session.id);
       await eng.syncNow();
       await refreshCache();
@@ -134,16 +145,14 @@ export function createUnifiedTrackSyncFacade({ userId, localStore, engineProvide
     },
 
     async deleteSession(sessionId) {
+      // 主库 deleteTrackSession 同事务「删本地行 + 入 Outbox op:delete」：即便引擎尚未启动或离线，删除也已持久化必达
+      await localStore.deleteSession(sessionId);
       const eng = await engineProvider();
       if (!eng) return { status: 'queued', pendingUploadDelete: true };
-      const rec = mainStore.getTrackRecord ? await mainStore.getTrackRecord(sessionId) : null;
-      const baseRev = rec?.serverRevision || 0;
-      await localStore.deleteSession(sessionId); // 本机立即移除
-      await eng.enqueueEntityNow({ entity: 'track_meta', entityId: sessionId, op: 'delete', data: null, baseRevision: baseRev });
       await wakeEntityQueue(eng, sessionId);
       await eng.syncNow().catch(() => {});
       await refreshCache();
-      const still = (await eng.outbox.list()).some((i) => i.entity === 'track_meta' && i.entityId === sessionId);
+      const still = (await eng.outbox.list()).some((i) => i.entity === 'track_meta' && i.entityId === sessionId && i.op === 'delete');
       return still ? { status: 'queued', pendingUploadDelete: true } : { status: 'soft-deleted' };
     },
   };

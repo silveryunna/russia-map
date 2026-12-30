@@ -70,7 +70,7 @@ export function createSyncCore({ db, tx, adapters = null, now = () => Date.now()
     putProcessed: db.prepare('INSERT OR REPLACE INTO processed_mutations(owner_id, mutation_id, result_json, created_at_ms) VALUES (?, ?, ?, ?)'),
     insertOp: db.prepare('INSERT INTO sync_ops(user_id, entity_type, entity_id, op, revision, created_at_ms) VALUES (?, ?, ?, ?, ?, ?)'),
     maxSeq: db.prepare('SELECT COALESCE(MAX(seq), 0) AS m FROM sync_ops WHERE user_id = ?'),
-    pullPage: db.prepare('SELECT seq, entity_type, entity_id, op FROM sync_ops WHERE user_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?'),
+    pullPage: db.prepare('SELECT seq, entity_type, entity_id, op, revision FROM sync_ops WHERE user_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?'),
   };
 
   function maxCursorFor(userId) {
@@ -196,7 +196,7 @@ export function createSyncCore({ db, tx, adapters = null, now = () => Date.now()
         const c = compiled.get(adapter.entityType);
         const row = c.select(userId, it.entity_id);
         if (!row) {
-          changes.push({ seq: it.seq, entity: it.entity_type, id: it.entity_id, op: 'delete', revision: 0, deletedAt: now(), data: null });
+          changes.push({ seq: it.seq, entity: it.entity_type, id: it.entity_id, op: 'delete', revision: it.revision || 0, deletedAt: now(), data: null });
           continue;
         }
         changes.push({

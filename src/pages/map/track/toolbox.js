@@ -147,16 +147,17 @@ export function mountGpxToolboxPanel({ map, LRef, host, onClose }) {
           if (!r.ok) { setStatus(r.message || '本次记录未生成轨迹'); return; }
           const s = r.session;
           const fp = await computeTrackFingerprint(s);
-          if (!(await store.findByFingerprint(fp))) {
-            await store.put(s, fp);
+          const dupLocal = await store.findByFingerprint(fp);
+          if (!dupLocal) {
+            await store.put(s, fp); // 主库事务落行；成员自动同事务入 Outbox（不再因 sync 门面未就绪退化为纯本地）
             mapViewSessions.set(s.id, s);
             layer.upsertSession(viewOf(s));
             layer.focusSession(s.id);
           }
           let cloudMsg = '';
-          if (isMember && sync) {
-            try { await sync.pushSession(s, { fingerprint: fp }); cloudMsg = '，已同步到云端私有库'; }
-            catch { cloudMsg = '（云端暂不可达，之后会自动补传）'; }
+          if (isMember) {
+            cloudMsg = '，已加入云端同步队列';
+            if (sync) sync.syncNow().then(() => refreshSavedView()).catch(() => {});
           }
           await refreshSavedView();
           setStatus(`已保存原生跑步轨迹：${(s.summary.distanceM / 1000).toFixed(2)} km · ${s.segments.length} 段${cloudMsg}`);
@@ -401,17 +402,13 @@ export function mountGpxToolboxPanel({ map, LRef, host, onClose }) {
       mkBtn('回放', () => startReplay(s));
       mkBtn('导GPX', () => exportGpxFor(s));
       mkBtn('删除', async () => {
-        if (isMember && sync) {
-          const r = await sync.deleteSession(s.id);
-          await refreshSavedView();
-          setStatus(r.status === 'queued'
-            ? `已删除本机轨迹「${s.title}」；当前云端不可达，已记入待删除队列，联网后自动移入云端 14 天回收区`
-            : `已删除本机轨迹「${s.title}」，云端副本已软删（14 天内可由后台恢复）；隐私区不受影响`);
-          return;
-        }
+        // 统一主库事务删除：成员同事务写 Outbox 删除墓碑（重启/离线/门面未就绪均不丢、绝不退化成无删除同步），游客纯本机删除
         await store.deleteSession(s.id);
+        if (isMember && sync) sync.syncNow().then(() => refreshSavedView()).catch(() => {});
         await refreshSavedView();
-        setStatus(`已删除本机轨迹「${s.title}」（地图预览与回放如需隐藏可关闭重开工具箱）`);
+        setStatus(isMember
+          ? `已删除本机轨迹「${s.title}」；删除任务已入统一同步队列（在线即同步、离线联网后自动同步到云端回收区）`
+          : `已删除本机轨迹「${s.title}」（游客数据仅在本机）`);
       });
       if (isMember) {
         const shBtn = mkBtn('分享快照', async () => {
@@ -474,28 +471,33 @@ export function mountGpxToolboxPanel({ map, LRef, host, onClose }) {
         if (!store) return;
         const freshFp = await computeTrackFingerprint(s);
         const existedLocal = await store.findByFingerprint(freshFp);
-        if (!existedLocal) await store.put(s, freshFp);
+        if (!existedLocal) await store.put(s, freshFp); // 主库事务落行；成员同事务入 Outbox
         item.dup = true;
         mapViewSessions.set(s.id, s);
         layer.upsertSession(viewOf(s));
         layer.focusSession(s.id);
         renderPreviews();
-        if (!isMember || !sync) {
+        if (!isMember) {
           await refreshSavedView();
-          setStatus(existedLocal ? '检测到相同轨迹已在本机库，未重复写入' : `已保存到本机轨迹库：「${s.title}」（保存原始轨迹，隐私区仅在预览/导出时裁剪）`);
+          setStatus(existedLocal ? '检测到相同轨迹已在本机库，未重复写入' : `已保存到本机轨迹库：「${s.title}」（游客数据仅在本机）`);
           return;
         }
-        setStatus(`已保存本机：「${s.title}」，正在同步到云端私有库…`);
+        setStatus(`已保存本机：「${s.title}」，正在通过统一同步队列推送云端私有库…`);
         try {
-          const r = await sync.pushSession(s, { fingerprint: freshFp });
+          // sync 门面未就绪时主库 Outbox 已有队列项，后台拉门面立即触发一次同步即可；绝不因门面未加载而丢同步
+          const facade = sync || await getTrackSyncFacade();
+          if (!sync && facade) sync = facade;
+          const r = facade ? await facade.syncNow() : { offline: true };
           await refreshSavedView();
-          if (r.status === 'synced' || r.status === 'unchanged') setStatus(`已保存并同步到云端私有库：「${s.title}」（云端仅存私有块，隐私区导出规则不变）`);
-          else if (r.status === 'duplicate-fingerprint') setStatus(`云端已有相同轨迹（指纹已登记于会话 ${r.existingSessionId || ''}），本机保留一份，云端未重复建库`);
-          else if (r.status === 'remote-deleted') setStatus('云端同 ID 轨迹在 14 天回收区中：本机已保存，云端未自动复活');
-          else setStatus('本机已保存；云端部分块未确认，点下方「同步云端」可重试（不会重复写入已封口块）');
+          const mStore = store.mainStore || store;
+          const canonicalLocal = await store.findByFingerprint(freshFp).catch(() => null);
+          const recAfter = canonicalLocal && mStore.getTrackRecord ? await mStore.getTrackRecord(canonicalLocal.id).catch(() => null) : null;
+          const syncedNow = !!(recAfter && Number(recAfter.serverRevision) > 0);
+          if (syncedNow) setStatus(`已保存并同步到云端私有库：「${s.title}」（云端仅存私有块，隐私区导出规则不变）`);
+          else setStatus(`已保存本机并保留在统一同步队列（${r.offline ? '当前离线' : '部分数据待续传'}），联网后自动补传，也可点「同步云端」立即重试`);
         } catch (err) {
           await refreshSavedView();
-          setStatus(`已保存本机；云端暂不可达（${err && err.message || err}），稍后在工具箱点「同步云端」即可补传`);
+          setStatus(`已保存本机并加入同步队列；云端暂不可达（${err && err.message || err}），联网后自动补传`);
         }
       });
       saveBtn.setAttribute('data-gpx-save', key);

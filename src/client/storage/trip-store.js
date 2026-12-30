@@ -14,6 +14,7 @@ import { readUser } from '../../shared/auth-session.js';
 import { planOutboxEnqueue, entityKeyOf, newMutationId } from './outbox.js';
 import { buildPlaceRatingRecord, validatePlaceRatingData, placeRatingSyncData, legacyRatingToPlaceFields } from '../../domain/place-rating.js';
 import { personalTaxonomySyncData, validatePersonalTaxonomyData, validateTaxonomyDraft } from '../../domain/taxonomy/model.js';
+import { sessionToCloudMeta } from '../../domain/track/meta-mapper.js';
 
 export const TRIP_DB_NAME = 'travel-trips';
 export const TRIP_DB_VERSION = 6; // v6：新增 personalTaxonomy（个人分类行级实体入主库）；v5 placeRatings；v4 trackSessions；业务写与 outbox 同库同事务
@@ -569,20 +570,83 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
       && (filter.dayId === undefined || l.dayId === filter.dayId));
   }
 
-  // 单库轨迹表原语（openLocalTrackStore 适配层与迁移/备份共用；P1.2 轨迹云上传暂仍走原协调器，P1.3 收口进 SyncCore）
+  // ── 轨迹 trackSessions：主库行记录。putTrackRecord/deleteTrackRecord 为底层写入；业务保存/删除请用 saveTrackSession/deleteTrackSession（同事务 Outbox） ──
   async function putTrackRecord(rec) {
-    await enqueueWrite(() => transact(['trackSessions'], tx => tx.put('trackSessions', clone(rec))));
+    await enqueueWrite(() => driver.put('trackSessions', clone(rec)));
     return { ok: true };
   }
   async function getTrackRecord(id) {
-    return (await driver.get('trackSessions', id)) || null;
+    const r = await driver.get('trackSessions', id);
+    return r && !r.deletedAt ? r : null;
   }
-  async function listTrackRecords() {
-    return driver.getAll('trackSessions');
+  async function listTrackRecords({ includeDeleted = false } = {}) {
+    const rows = await driver.getAll('trackSessions');
+    return includeDeleted ? rows : rows.filter((r) => r && !r.deletedAt);
   }
   async function deleteTrackRecord(id) {
     await enqueueWrite(() => driver.delete('trackSessions', id));
     return { ok: true };
+  }
+  const trackSessionOutboxEntry = (r) => ({
+    entity: 'track_meta', entityId: r.id, op: 'upsert',
+    data: { ...sessionToCloudMeta(r.session, { fingerprintSha256: r.fingerprint }), id: r.id },
+    baseRevision: r.serverRevision || 0,
+  });
+  // 统一保存轨迹入口：成员库（syncOutbox=true）业务行与 Outbox 同一 IDB 事务提交；游客库零上传队列
+  async function saveTrackSession(session, fingerprint) {
+    if (!session || !session.id) return { ok: false, error: '缺少轨迹 id' };
+    return enqueueWrite(async () => {
+      const res = await transact(withOutboxStores(['trackSessions']), async (tx) => {
+        const prev = await tx.get('trackSessions', session.id);
+        const rec = { id: session.id, fingerprint: fingerprint || prev?.fingerprint || '', session: clone(session) };
+        if (prev && Number.isInteger(prev.serverRevision)) rec.serverRevision = prev.serverRevision;
+        await tx.put('trackSessions', rec);
+        if (outboxOn) await enqueueOutboxInTx(tx, [trackSessionOutboxEntry(rec)]);
+        return { ok: true, rec };
+      });
+      if (res.ok) notify('trackSessions', { id: session.id });
+      return res;
+    });
+  }
+  // 统一删除轨迹入口：同一 IDB 事务内「删本地行 + 入 Outbox op:delete」（成员），杜绝先删后入队崩溃窗口与直删无墓碑
+  async function deleteTrackSession(id) {
+    if (!id) return { ok: false, error: '缺少轨迹 id' };
+    return enqueueWrite(async () => {
+      const res = await transact(withOutboxStores(['trackSessions']), async (tx) => {
+        const existing = await tx.get('trackSessions', id);
+        await tx.delete('trackSessions', id);
+        if (outboxOn) {
+          await enqueueOutboxInTx(tx, [{ entity: 'track_meta', entityId: id, op: 'delete', data: null, baseRevision: existing?.serverRevision || 0 }]);
+        }
+        return { ok: true, deleted: true };
+      });
+      if (res.ok) notify('trackSessions', { id, deleted: true });
+      return res;
+    });
+  }
+  // 指纹认领命中云端已有真身时：原子把本地临时 id 行归并到云端真身行（合并本机 waypoints，删临时行），不触发本地 Outbox
+  async function reconcileCanonicalTrack(fromId, canonicalRecord) {
+    if (!canonicalRecord || !canonicalRecord.id || !canonicalRecord.session) return { ok: false, error: '缺少规范轨迹记录' };
+    return enqueueWrite(async () => {
+      const res = await transact(['trackSessions'], async (tx) => {
+        const prevCanon = await tx.get('trackSessions', canonicalRecord.id);
+        const fromRec = fromId && fromId !== canonicalRecord.id ? await tx.get('trackSessions', fromId) : null;
+        const mergedWaypoints = (fromRec?.session?.waypoints && fromRec.session.waypoints.length)
+          ? fromRec.session.waypoints
+          : (canonicalRecord.session.waypoints || prevCanon?.session?.waypoints || []);
+        const rec = {
+          id: canonicalRecord.id,
+          fingerprint: canonicalRecord.fingerprint,
+          session: { ...clone(canonicalRecord.session), waypoints: mergedWaypoints },
+          serverRevision: canonicalRecord.serverRevision ?? prevCanon?.serverRevision ?? 0,
+        };
+        await tx.put('trackSessions', rec);
+        if (fromId && fromId !== canonicalRecord.id) await tx.delete('trackSessions', fromId);
+        return { ok: true, rec };
+      });
+      if (res.ok) notify('trackSessions', { id: canonicalRecord.id, normalizedFrom: fromId });
+      return res;
+    });
   }
 
   // ── 第一方个人评分 placeRatings（P2.1 评分三分离）：主库原生表，业务写与 Outbox 同一 IDB 事务，走统一 SyncEngine ──
@@ -1151,9 +1215,9 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
   // 云端同步专用：批量写入远端实体状态（单事务，不触发 Outbox；force=true 忽略本地 serverRevision 防回退检查，供 Discard/保留服务端权威覆盖）
   async function applyRemoteChanges(changes = [], { force = false } = {}) {
     if (!Array.isArray(changes) || !changes.length) return { ok: true, applied: 0 };
-    const valid = changes.filter(ch => ch && (ch.entity === 'trip' || ch.entity === 'visit' || ch.entity === 'leg' || ch.entity === 'place_rating' || ch.entity === 'taxonomy_personal') && ch.id);
+    const valid = changes.filter(ch => ch && (ch.entity === 'trip' || ch.entity === 'visit' || ch.entity === 'leg' || ch.entity === 'place_rating' || ch.entity === 'taxonomy_personal' || ch.entity === 'track_meta') && ch.id);
     if (!valid.length) return { ok: true, applied: 0 };
-    const storeForEntity = (e) => (e === 'trip' ? 'trips' : (e === 'visit' ? 'visits' : (e === 'leg' ? 'legs' : (e === 'taxonomy_personal' ? 'personalTaxonomy' : 'placeRatings'))));
+    const storeForEntity = (e) => (e === 'trip' ? 'trips' : (e === 'visit' ? 'visits' : (e === 'leg' ? 'legs' : (e === 'taxonomy_personal' ? 'personalTaxonomy' : (e === 'track_meta' ? 'trackSessions' : 'placeRatings')))));
     const storeNames = [...new Set(valid.map(ch => storeForEntity(ch.entity)))];
     return enqueueWrite(async () => {
       const res = await transact(storeNames, async (tx) => {
@@ -1186,6 +1250,19 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
             if (delAt) rec.deletedAt = delAt; else delete rec.deletedAt;
             if (!validateVisit(rec).ok) continue;
             await tx.put('visits', rec);
+            applied += 1;
+          } else if (ch.entity === 'track_meta') {
+            const existing = await tx.get('trackSessions', ch.id);
+            if (!force && existing && Number(existing.serverRevision || 0) > srvRev) continue;
+            if (delAt) {
+              await tx.put('trackSessions', { id: ch.id, deletedAt: delAt, serverRevision: srvRev, updatedAt: now() });
+              applied += 1;
+              continue;
+            }
+            const incomingRec = ch.record && ch.record.session ? ch.record : (ch.data && ch.data.session ? ch.data : null);
+            if (!incomingRec || !incomingRec.session) throw new Error('远端轨迹缺少完整重建 session（拒绝写半成品）');
+            const rec = { id: ch.id, fingerprint: incomingRec.fingerprint || '', session: clone(incomingRec.session), serverRevision: srvRev };
+            await tx.put('trackSessions', rec);
             applied += 1;
           } else if (ch.entity === 'taxonomy_personal') {
             const existing = await tx.get('personalTaxonomy', ch.id);
@@ -1241,7 +1318,7 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
   // 本地成功 push 后仅更新 serverRevision（不动本地 revision、不触发 outbox）
   async function setServerRevision(entity, id, serverRevision) {
     if (!Number.isInteger(serverRevision) || serverRevision < 0) return;
-    const storeName = entity === 'trip' ? 'trips' : (entity === 'visit' ? 'visits' : (entity === 'leg' ? 'legs' : (entity === 'taxonomy_personal' ? 'personalTaxonomy' : (entity === 'place_rating' ? 'placeRatings' : null))));
+    const storeName = entity === 'trip' ? 'trips' : (entity === 'visit' ? 'visits' : (entity === 'leg' ? 'legs' : (entity === 'taxonomy_personal' ? 'personalTaxonomy' : (entity === 'track_meta' ? 'trackSessions' : (entity === 'place_rating' ? 'placeRatings' : null)))));
     if (!storeName) return;
     await enqueueWrite(() => transact([storeName], async (tx) => {
       const cur = await tx.get(storeName, id);
@@ -1291,6 +1368,9 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
     getTrackRecord,
     listTrackRecords,
     deleteTrackRecord,
+    saveTrackSession,
+    deleteTrackSession,
+    reconcileCanonicalTrack,
     listPlaceRatings,
     getPlaceRating,
     savePlaceRating,

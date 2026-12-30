@@ -308,5 +308,98 @@ else fail('sw.js 未绕过 /app/：下载 APK 可能被拦截或写入缓存');
   else fail('SW 处理了非预期 message 类型');
 }
 
+// 13) 离线导航回退按 pathname 归一壳 key（?pid / ?view 深链与未访问过的 /s/<token> 离线命中对应壳而非首页；在线写缓存不带 query）
+{
+  if (typeof policy.navCacheKeyForUrl !== 'function') {
+    fail('sw.js 未导出 navCacheKeyForUrl 纯函数');
+  } else {
+    ok('navCacheKeyForUrl 映射：' + JSON.stringify([
+      policy.navCacheKeyForUrl('https://julyyunna.art/map.html?pid=p999'),
+      policy.navCacheKeyForUrl('https://julyyunna.art/s/Tok123456789012345678'),
+      policy.navCacheKeyForUrl('https://julyyunna.art/account.html?view=settings'),
+      policy.navCacheKeyForUrl('https://julyyunna.art/unknown-path'),
+    ]));
+    if (policy.navCacheKeyForUrl('https://julyyunna.art/map.html?pid=p999') !== './map.html'
+      || policy.navCacheKeyForUrl('https://julyyunna.art/s/Tok123456789012345678') !== './s.html'
+      || policy.navCacheKeyForUrl('https://julyyunna.art/account.html?view=settings') !== './account.html'
+      || policy.navCacheKeyForUrl('https://julyyunna.art/unknown-path') !== null
+      || policy.navCacheKeyForUrl('https://evil.com/map.html') !== null) {
+      fail('navCacheKeyForUrl 映射结果不正确');
+    } else ok('navCacheKeyForUrl 纯函数映射全部正确（query 忽略、/s/ 前缀归 s.html、未知路径 null、外站 null）');
+
+    const listeners = {};
+    const stores = new Map();
+    const norm = (req) => (typeof req === 'string' ? new URL(req, 'https://julyyunna.art/').href : (req && req.url));
+    class Resp {
+      constructor(b = '', i = {}) { this.body = b; this.status = (i && i.status) || 200; this.ok = this.status >= 200 && this.status < 300; }
+      clone() { return this; }
+      async text() { return String(this.body); }
+      static error() { return new Resp('', { status: 0 }); }
+    }
+    const mkCache = (name) => {
+      if (!stores.has(name)) stores.set(name, new Map());
+      const map = stores.get(name);
+      return {
+        put: async (req, res) => { map.set(norm(req), res); },
+        match: async (req) => map.get(norm(req)),
+        keys: async () => [...map.keys()].map((url) => ({ url })),
+        delete: async (req) => map.delete(norm(req)),
+        add: async () => {}, addAll: async () => {},
+      };
+    };
+    const sandbox3 = {
+      self: {
+        location: { origin: 'https://julyyunna.art', href: 'https://julyyunna.art/sw.js' },
+        addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); },
+        skipWaiting() {}, clients: { matchAll: async () => [], claim: async () => {} },
+      },
+      caches: {
+        open: async (name) => mkCache(name),
+        keys: async () => [...stores.keys()],
+        delete: async (name) => stores.delete(name),
+        match: async (req) => { for (const m of stores.values()) { const hit = m.get(norm(req)); if (hit) return hit; } return undefined; },
+      },
+      fetch: async () => { throw new Error('offline'); },
+      Request: class { constructor(u) { this.url = u; } },
+      Response: Resp, URL, console, Promise, Array, Math, Number, String, JSON,
+    };
+    runInNewContext(SRC, sandbox3);
+    const sc = await sandbox3.caches.open(policy.SHELL_CACHE);
+    await sc.put('./index.html', new Resp('INDEX_HTML'));
+    await sc.put('./map.html', new Resp('MAP_HTML'));
+    await sc.put('./account.html', new Resp('ACCOUNT_HTML'));
+    await sc.put('./s.html', new Resp('SHARE_HTML'));
+
+    const runNav = async (targetUrl, onlineBody = null) => {
+      sandbox3.fetch = onlineBody !== null ? (async () => new Resp(onlineBody)) : (async () => { throw new Error('offline'); });
+      let responded = null;
+      const ev = {
+        request: { url: targetUrl, mode: 'navigate' },
+        respondWith: (p) => { responded = Promise.resolve(p); },
+      };
+      for (const fn of (listeners.fetch || [])) fn(ev);
+      return responded ? await responded : null;
+    };
+
+    const rMap = await runNav('https://julyyunna.art/map.html?pid=p_never_online');
+    const rAcc = await runNav('https://julyyunna.art/account.html?view=settings');
+    const rShare = await runNav('https://julyyunna.art/s/NeverOpenedToken999999');
+    const rUnknown = await runNav('https://julyyunna.art/some/unknown/deep?x=1');
+    if (rMap && rMap.body === 'MAP_HTML' && rAcc && rAcc.body === 'ACCOUNT_HTML' && rShare && rShare.body === 'SHARE_HTML' && rUnknown && rUnknown.body === 'INDEX_HTML') {
+      ok('离线未访问过的带 query 深链与 /s/<token> 分别命中 map/account/s.html 壳，未知路径回退首页（沙箱实测）');
+    } else {
+      fail(`离线导航回退错误：map=${rMap && rMap.body} acc=${rAcc && rAcc.body} share=${rShare && rShare.body} unknown=${rUnknown && rUnknown.body}`);
+    }
+
+    await runNav('https://julyyunna.art/map.html?pid=p_online_123', 'MAP_HTML_ONLINE_NEW');
+    const shellKeys = [...stores.get(policy.SHELL_CACHE).keys()];
+    if (shellKeys.includes('https://julyyunna.art/map.html') && !shellKeys.some((k) => k.includes('?pid='))) {
+      ok('在线带 query 导航只按无 query 壳 key 写 SHELL_CACHE，不产生 ?query 膨胀条目');
+    } else {
+      fail('在线导航缓存 key 仍带 query：' + JSON.stringify(shellKeys));
+    }
+  }
+}
+
 if (bad) { console.error(`\n${bad} 项 SW 策略测试失败`); process.exit(1); }
 console.log('\nService Worker 策略质量门通过');

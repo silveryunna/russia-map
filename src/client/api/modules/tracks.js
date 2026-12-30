@@ -21,6 +21,11 @@ export function createTrackApi({ fetchImpl, token } = {}) {
     async claimFingerprint(fingerprintSha256, sessionId) {
       return apiFetch('/api/v1/me/tracks/claim-fingerprint', { method: 'POST', body: { fingerprintSha256, sessionId }, timeoutMs: 15000, ...opt });
     },
+    // 读云端真身 track_meta 当前快照（指纹认领命中归一本地临时行时取权威 revision 与元数据用；404 抛 status=404）
+    async getMetaSnapshot(id) {
+      const qs = `entity=track_meta&id=${encodeURIComponent(String(id))}`;
+      return apiFetch(`/api/v1/sync/v2/entity?${qs}`, { timeoutMs: 20000, ...opt });
+    },
     // 轨迹软删/撤销/硬删统一经 SyncCore 的 track_meta 墓碑与生命周期策略处理；个人云接口不再暴露独立软删通道。
   };
 }

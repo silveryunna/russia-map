@@ -101,7 +101,7 @@ try {
     const localStore = await openLocalTrackStore({ userId, idb: null, mainStore: store });
     const trackApi = createTrackApi({ fetchImpl });
     const trackTransfer = createTrackBlobTransfer({ api: trackApi });
-    const ext = createEntityExtensions({ store, trackApi, trackTransfer, taxonomyRef: { current: null, applying: 0 } });
+    const ext = createEntityExtensions({ store, trackApi, trackTransfer });
     const engine = createSyncEngine({
       store, userId, api: createSyncApi({ fetchImpl }), extensions: ext.extensions,
       onlineFn: () => !net.offline, autoFlush: false, autoPullOnStart: false,
@@ -172,6 +172,10 @@ try {
   assert.equal(dupPush.existingSessionId, original.id);
   assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM track_sessions WHERE id = ?').get('sess_clone_dup_3').c, 0, '重复指纹不得留下占位会话行');
   assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM track_chunks WHERE session_id = ?').get('sess_clone_dup_3').c, 0);
+  // N2 刀 2 新行为：本地临时副本行归并到云端真身 id，不再留 cloudDedupOf 幽灵行（删除真身时删的就是云端真身）
+  assert.equal(await devA1.store.getTrackRecord('sess_clone_dup_3'), null, '本地重复指纹临时行已归一删除');
+  const canonRecA = await devA1.store.getTrackRecord(original.id);
+  assert.ok(canonRecA && canonRecA.serverRevision === revAfterFirst && !canonRecA.cloudDedupOf, '本地只保留带正确 serverRevision 的真身行，无持久化 cloudDedupOf 标记');
 
   // 6) 全新设备：不调用任何专门拉轨迹接口，只跑统一引擎 engine2.syncNow() 即自动 pull track_meta 并下载块重建
   const devA2 = await makeDevice(userAId, tokA);
@@ -231,7 +235,7 @@ try {
   net.offline = false;
   // 模拟重启：复用持久化主库 store，新建引擎与门面（内存缓存全清）
   const restartTrackTransfer = createTrackBlobTransfer({ api: devA2.trackApi });
-  const restartExt = createEntityExtensions({ store: devA2.store, trackApi: devA2.trackApi, trackTransfer: restartTrackTransfer, taxonomyRef: { current: null, applying: 0 } });
+  const restartExt = createEntityExtensions({ store: devA2.store, trackApi: devA2.trackApi, trackTransfer: restartTrackTransfer });
   const restartEngine = createSyncEngine({
     store: devA2.store, userId: userAId, api: createSyncApi({ fetchImpl: makeFetch(tokA) }),
     extensions: restartExt.extensions,
@@ -249,7 +253,39 @@ try {
   await devA1.engine.syncNow();
   assert.equal(await devA1.localStore.getSession(original.id), null, '设备 1 通过统一同步收到删除墓碑并移除本地轨迹');
 
-  console.log('成员云端轨迹统一 SyncCore 同步 + 块传输 + 门面全链路集成测试全部通过');
+  // 9) N3 删除 baseRevision 冲突自动 rebase 重推成功（他端先改标题推高 revision，本机删除不卡 conflict）
+  {
+    const sessDelC = makeRichSession('sess_del_conflict_9', 3 * 86400000);
+    await devA1.facade.pushSession(sessDelC);
+    // 他端直接经 SyncCore 改标题把 revision 推到 2
+    const pushOther = await call('POST', '/api/v1/sync/v2/push', { token: tokA, body: { clientSchemaVersion: 1, mutations: [{ mutationId: 'other-edit-del-9', entity: 'track_meta', id: sessDelC.id, op: 'upsert', baseRevision: 1, data: { id: sessDelC.id, title: '他端改过的标题', activity: 'run', source: 'gpx', timeZone: 'UTC', visibility: 'private' } }] } });
+    assert.equal(pushOther.statusCode, 200);
+    assert.equal(app.niuma.db.prepare('SELECT revision FROM track_sessions WHERE id = ?').get(sessDelC.id).revision, 2);
+    const delConflictRes = await devA1.facade.deleteSession(sessDelC.id);
+    assert.equal(delConflictRes.status, 'soft-deleted', '删除遇 baseRevision 冲突自动 rebase 并同步完成（不再假排队）');
+    assert.ok(app.niuma.db.prepare('SELECT deleted_at FROM track_sessions WHERE id = ?').get(sessDelC.id).deleted_at, '服务端轨迹已软删');
+    assert.equal((await devA1.store.listOutbox()).filter((o) => o.entityId === sessDelC.id).length, 0, '删除队列项正常出队无 conflict 残留');
+  }
+
+  // 10) P1-1 回归：服务端存在正式 track_meta 行但块清单为空 → prepareRemoteChange 抛错阻断 pull 游标与落库（绝不静默 continue）
+  {
+    const ghostId = 'ghost_no_chunks_10';
+    const { createSyncCore } = await import('../server/sync/core.js');
+    const core = createSyncCore({ db: app.niuma.db, tx: app.niuma.tx });
+    app.niuma.tx(() => core.applySingle(userAId, {
+      mutationId: 'ghost-meta-only-10', entity: 'track_meta', id: ghostId, op: 'upsert', baseRevision: 0,
+      data: { id: ghostId, title: '只有元数据无块', activity: 'run', source: 'gpx', timeZone: 'UTC', visibility: 'private' },
+    }));
+    const cursorBeforeGhost = Number(await devA2.store.getMeta('sync:v2:cursor') || 0);
+    await assert.rejects(() => devA2.engine.pull(), (e) => e && e.status === 503, '块清单为空时 pull 抛可重试错误');
+    assert.equal(Number(await devA2.store.getMeta('sync:v2:cursor') || 0), cursorBeforeGhost, '块未拉全时游标绝不推进');
+    assert.equal(await devA2.store.getTrackRecord(ghostId), null, '块未拉全时不写本地半成品');
+    // 清理幽灵测试数据，避免影响测试关闭
+    app.niuma.db.prepare('DELETE FROM track_sessions WHERE id = ?').run(ghostId);
+    app.niuma.db.prepare("DELETE FROM sync_ops WHERE entity_type = 'track_meta' AND entity_id = ?").run(ghostId);
+  }
+
+  console.log('成员云端轨迹统一 SyncCore 同步 + 主库同事务 Outbox + 指纹归一/软删释放 + 删除自动 rebase + P1-1 空清单阻断 全链路测试通过');
 } finally {
   await app.close();
   rmSync(trackDir, { recursive: true, force: true });

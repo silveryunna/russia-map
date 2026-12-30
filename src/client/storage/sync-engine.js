@@ -52,7 +52,7 @@ export function createSyncEngine({
   maxAttempts = MAX_OUTBOX_ATTEMPTS,
   chainConcurrency = 4,
   clientSchemaVersion = SYNC_SCHEMA_VERSION,
-  extensions = {}, // P1.3 扩展实体（prefs / taxonomy_personal / track_meta 等）由客户端 EntityHandler 处理本地落库/对账/预推送，共用同一 Outbox 与调度循环
+  extensions = {}, // 轻量扩展钩子：prefs（localStorage 对账/回写）与 track_meta（preparePush 传块 / prepareRemoteChange 下载块组装后交默认 applyRemoteChanges 落库）
   timerSet = (fn, ms) => setTimeout(fn, ms),
   timerClear = (id) => clearTimeout(id),
   eventTarget = typeof globalThis.window !== 'undefined' ? globalThis.window : null,
@@ -225,6 +225,14 @@ export function createSyncEngine({
       if (applicable.length) {
         // 先落库成功（可能抛错中止）：只有所有落库成功后才推进持久化游标，绝不允许游标超前导致永久丢拉
         const defaultGroup = applicable.filter((c) => !extensions[c.entity]);
+        for (const [et, ext] of Object.entries(extensions)) {
+          if (!ext || typeof ext.prepareRemoteChange !== 'function') continue;
+          const group = applicable.filter((c) => c.entity === et);
+          for (const ch of group) {
+            const mapped = await ext.prepareRemoteChange(ch, extCtx); // 抛错直接中止 pull，游标不动；返回 null 表示同 revision 已最新无需写库
+            if (mapped) defaultGroup.push(mapped);
+          }
+        }
         if (defaultGroup.length) {
           const r = await store.applyRemoteChanges(defaultGroup);
           totalApplied += r.applied || 0;
@@ -382,7 +390,8 @@ export function createSyncEngine({
             try {
               if (r.status === 'applied') {
                 const ext = extensions[it.entity];
-                if (ext) {
+                const hasLocalExtFinalizer = !!(ext && (typeof ext.applyRemote === 'function' || typeof ext.onPushApplied === 'function'));
+                if (hasLocalExtFinalizer) {
                   if (r.serverData !== undefined && typeof ext.applyRemote === 'function') {
                     // fieldMerge 实体回写服务端合并后的最新快照（如 prefs 合并了另一台设备的字段）
                     await ext.applyRemote([{ entity: it.entity, id: it.entityId, revision: r.revision, deletedAt: null, data: r.serverData }], extCtx);
@@ -404,6 +413,17 @@ export function createSyncEngine({
                 // 本地收尾（serverRevision/基线/扩展回写）全部成功后才出队；中途抛错保留队列项重放，靠服务端幂等与本地重入收敛
                 await outbox.remove(it.id);
               } else if (r.status === 'conflict') {
+                // 用户显式删除意图不被他端元数据版本差异卡住：自动用服务端最新 revision 更新 baseRevision 重推（上限 2 次防死循环）
+                const delRebases = Number(it.deleteRebaseCount || 0);
+                if (it.op === 'delete' && delRebases < 2) {
+                  await outbox.patch(it.id, {
+                    baseRevision: Number(r.revision) || 0,
+                    mutationId: newMutationId(),
+                    status: 'pending', attempts: 0, nextAttemptAt: 0,
+                    deleteRebaseCount: delRebases + 1, lastError: '',
+                  });
+                  continue;
+                }
                 await outbox.patch(it.id, {
                   status: 'conflict',
                   serverData: r.serverData || null,

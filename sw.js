@@ -71,6 +71,19 @@ function isTileUrl(url) {
   return false;
 }
 
+// 导航 URL → 预缓存 HTML 壳 key（纯函数）：/s/<token> 归一到 s.html，带 query 的页面归一到对应 <name>.html；非本站或未知路径返回 null
+function navCacheKeyForUrl(url) {
+  try {
+    const u = new URL(url, self.location.origin);
+    if (u.origin !== self.location.origin) return null;
+    const p = u.pathname.replace(/\/+$/, '') || '/';
+    if (p === '/' || p === '/index.html') return './index.html';
+    if (p === '/s' || p.startsWith('/s/')) return './s.html';
+    const rel = './' + p.replace(/^\/+/, '');
+    return rel.endsWith('.html') && SHELL_ASSETS.includes(rel) ? rel : null;
+  } catch { return null; }
+}
+
 async function postToClients(msg) {
   const clients = await self.clients.matchAll({ includeUncontrolled: true });
   for (const c of clients) c.postMessage(msg);
@@ -155,18 +168,23 @@ self.addEventListener('fetch', (event) => {
   // 安卓安装包与下载页元数据直走浏览器原生网络下载：不经 SW 拦截或写入缓存（避免 APK 占满壳缓存）
   try { if (new URL(url).pathname.startsWith('/app/')) return; } catch (e) {}
 
-  // 页面导航：网络优先，离线回退到对应页面缓存，最后回退首页
+  // 页面导航：网络优先，离线回退按 pathname 归一匹配对应预缓存 HTML 壳（含 ?query 深链与 /s/<token>），最后回退首页
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
+      const ck = navCacheKeyForUrl(url);
       try {
         const res = await fetch(req, { cache: 'no-cache' });
-        if (res.ok) {
+        if (res.ok && ck) {
           const cache = await caches.open(SHELL_CACHE);
-          await cachePut(cache, req.url, res.clone()); // 配额已满时不影响本次网络响应
+          const absKey = new URL(ck, self.location.origin).href;
+          await cachePut(cache, absKey, res.clone()); // 只按无 query 的壳 key 写缓存，防随机 query/token 膨胀污染
         }
         return res;
       } catch (e) {
-        return (await caches.match(req)) ||
+        const targetAbs = new URL(ck || './index.html', self.location.origin).href;
+        const shellCache = await caches.open(SHELL_CACHE);
+        return (await shellCache.match(targetAbs)) ||
+          (await caches.match(targetAbs)) ||
           (await caches.match('./index.html')) ||
           (await caches.match('./')) ||
           new Response('<h1>离线且无缓存</h1>', { headers: { 'Content-Type': 'text/html' } });
@@ -331,6 +349,6 @@ async function trimShellCache(max) {
 self.__SW_POLICY__ = {
   VERSION, SHELL_CACHE, RUNTIME_CACHE, PHOTO_CACHE, META_CACHE,
   SHELL_ASSETS, BUILD_ASSETS, SHELL_RUNTIME_MAX, PHOTO_CACHE_MAX,
-  TILE_HOSTS, TILE_CACHE_MAX, isTileUrl,
+  TILE_HOSTS, TILE_CACHE_MAX, isTileUrl, navCacheKeyForUrl,
   TRIP_TILE_CACHE, TRIP_TILE_CACHE_MAX, TRIP_TILE_PACK_MAX,
 };
