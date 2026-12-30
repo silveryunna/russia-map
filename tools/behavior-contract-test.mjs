@@ -1143,6 +1143,144 @@ try {
     await nctx.close();
   }
 
+  // ===== C19 刀 3 架构验证：GPX/日历纳入共享 OverlayStack LIFO；同页换号同步引擎启停与胶囊重绑；笔记内嵌登出停引擎 =====
+  {
+    const gctx2 = await browser.newContext({ viewport: { width: 1366, height: 820 }, serviceWorkers: 'block' });
+    const gp2 = await gctx2.newPage();
+    const gErrs2 = [];
+    gp2.on('pageerror', (e) => gErrs2.push(String((e && e.message) || e)));
+    try {
+      await gp2.goto(BASE + '/map.html?pid=p001', { waitUntil: 'domcontentloaded' });
+      await gp2.waitForSelector('[data-place-detail] .pc-card', { timeout: 20000 });
+      await gp2.waitForTimeout(300);
+      await gp2.evaluate(() => document.querySelector('[data-gpx-entry]')?.click());
+      await gp2.waitForSelector('[data-gpx-toolbox-host]', { timeout: 15000 });
+      await gp2.waitForTimeout(250);
+      const openState = await gp2.evaluate(() => {
+        const gpxLayer = document.querySelector('[data-overlay-id="gpx-toolbox-panel"]');
+        const det = document.querySelector('[data-place-detail]');
+        const detLayer = det && det.closest('.ov-layer');
+        return {
+          gpxInStack: !!gpxLayer,
+          detailAlive: !!det,
+          gpxAbove: !!(gpxLayer && detLayer && Number(gpxLayer.style.zIndex) > Number(detLayer.style.zIndex)),
+          btnText: document.querySelector('[data-gpx-entry]')?.textContent || '',
+        };
+      });
+      await gp2.keyboard.press('Escape');
+      await gp2.waitForTimeout(300);
+      const afterEsc1 = await gp2.evaluate(() => ({
+        gpxGone: !document.querySelector('[data-gpx-toolbox-host]'),
+        btnText: document.querySelector('[data-gpx-entry]')?.textContent || '',
+        detailAlive: !!document.querySelector('[data-place-detail]'),
+      }));
+
+      await gp2.evaluate(() => document.querySelector('[data-track-cal-entry]')?.click());
+      await gp2.waitForSelector('[data-track-cal-host]', { timeout: 15000 });
+      await gp2.keyboard.press('Escape');
+      await gp2.waitForTimeout(300);
+      const afterCalEsc = await gp2.evaluate(() => ({
+        calGone: !document.querySelector('[data-track-cal-host]'),
+        detailAlive: !!document.querySelector('[data-place-detail]'),
+      }));
+      await gp2.keyboard.press('Escape');
+      await gp2.waitForTimeout(300);
+      const afterAllEsc = await gp2.evaluate(() => ({
+        detailGone: !document.querySelector('[data-place-detail]'),
+        noHostLeft: !document.querySelector('[data-overlay-host]'),
+      }));
+      ok('C19a GPX 工具箱与跑步日历纳入共享 OverlayStack（入栈层级在上、Esc LIFO 先关 GPX/日历不误关详情、清空无残留）',
+        openState.gpxInStack && openState.detailAlive && openState.gpxAbove && openState.btnText.includes('收起')
+        && afterEsc1.gpxGone && afterEsc1.btnText === 'GPX 工具' && afterEsc1.detailAlive
+        && afterCalEsc.calGone && afterCalEsc.detailAlive && afterAllEsc.detailGone && afterAllEsc.noHostLeft && gErrs2.length === 0,
+        JSON.stringify({ openState, afterEsc1, afterCalEsc, afterAllEsc, gErrs2 }));
+    } catch (e) {
+      ok('C19a GPX/日历入栈 LIFO 流程完整执行', false, String((e && e.message) || e) + ' | ' + gErrs2.join('|'));
+    }
+    await gctx2.close();
+  }
+
+  {
+    const uctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const pullAuths = [];
+    await uctx.route('**/api/v1/**', async (route) => {
+      const req = route.request();
+      const u = new URL(req.url());
+      const p = u.pathname;
+      const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(obj) });
+      if (p === '/api/v1/auth/login' && req.method() === 'POST') {
+        const b = req.postDataJSON() || {};
+        const isA = b.username === 'alice';
+        return json({ token: isA ? 'tok-alice-1' : 'tok-bob-2', user: { id: isA ? 'u-alice' : 'u-bob', username: b.username, display: b.username, role: 'member' } });
+      }
+      const auth = req.headers()['authorization'] || '';
+      if (p === '/api/v1/auth/me') {
+        if (auth.includes('tok-bob-2')) return json({ user: { id: 'u-bob', username: 'bob', display: 'bob', role: 'member' } });
+        if (auth.includes('tok-alice-1')) return json({ user: { id: 'u-alice', username: 'alice', display: 'alice', role: 'member' } });
+        return json({ error: 'unauthorized' }, 401);
+      }
+      if (p === '/api/v1/auth/logout') return json({ ok: true });
+      if (p === '/api/v1/sync/v2/pull') { pullAuths.push(auth); return json({ changes: [], nextCursor: 0, hasMore: false, serverTimeMs: Date.now(), serverSchemaVersion: 1 }); }
+      if (p === '/api/v1/sync/v2/push') return json({ results: [], cursor: 0, serverTimeMs: Date.now(), serverSchemaVersion: 1 });
+      if (p === '/api/v1/posts') return json({ posts: [], total: 0 });
+      if (p === '/api/v1/albums') return json({ albums: [] });
+      return json({ ok: true });
+    });
+    const up = await uctx.newPage();
+    const uErrs = [];
+    up.on('pageerror', (e) => uErrs.push(String((e && e.message) || e)));
+    try {
+      await up.goto(BASE + '/account.html', { waitUntil: 'domcontentloaded' });
+      await up.waitForSelector('.ef-dossier', { timeout: 20000 });
+      // 登录 alice → 胶囊出现
+      await up.locator('[data-open-login]').first().click();
+      await up.waitForSelector('#ad-user', { state: 'visible' });
+      await up.locator('#ad-user').fill('alice');
+      await up.locator('#ad-pass').fill('password123');
+      await up.locator('#ad-login').click();
+      await up.waitForSelector('#niuma-sync-badge-root', { timeout: 15000 });
+      await up.waitForTimeout(400);
+      const alicePull = pullAuths.filter((a) => a.includes('tok-alice-1')).length;
+
+      // 退出 alice → 引擎停止且旧胶囊 DOM 移除
+      await up.locator('#ac-out').click();
+      await up.waitForSelector('#niuma-sync-badge-root', { state: 'detached', timeout: 10000 });
+      await up.waitForTimeout(300);
+
+      // 同页换号登录 bob → 新胶囊重新挂载且同步请求携带 bob token（不再绑定旧引擎）
+      pullAuths.length = 0;
+      await up.locator('[data-open-login]').first().click();
+      await up.waitForSelector('#ad-user', { state: 'visible' });
+      await up.locator('#ad-user').fill('bob');
+      await up.locator('#ad-pass').fill('password456');
+      await up.locator('#ad-login').click();
+      await up.waitForSelector('#niuma-sync-badge-root', { timeout: 15000 });
+      await up.waitForTimeout(600);
+      const bobPull = pullAuths.filter((a) => a.includes('tok-bob-2')).length;
+      const aliceAfterBob = pullAuths.filter((a) => a.includes('tok-alice-1')).length;
+
+      // 笔记页内嵌登出（#ps-out）→ 停引擎 + 清会话 + 页面切回游客态无胶囊
+      await up.goto(BASE + '/notes.html', { waitUntil: 'domcontentloaded' });
+      await up.waitForSelector('#ps-out', { timeout: 20000 });
+      await up.waitForSelector('#niuma-sync-badge-root', { timeout: 15000 });
+      await Promise.all([
+        up.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 15000 }),
+        up.locator('#ps-out').click(),
+      ]);
+      await up.waitForTimeout(500);
+      const afterNotesLogout = await up.evaluate(() => ({
+        tokenLeft: localStorage.getItem('niuma-token-v1') || '',
+        badgeLeft: !!document.getElementById('niuma-sync-badge-root'),
+      }));
+      ok('C19b 同页登出/换号统一会话事件驱动引擎启停与胶囊重绑（alice 退出胶囊销毁、bob 登录重挂且只拉 bob、笔记内嵌登出彻底清引擎）',
+        alicePull > 0 && bobPull > 0 && aliceAfterBob === 0 && afterNotesLogout.tokenLeft === '' && !afterNotesLogout.badgeLeft && uErrs.length === 0,
+        JSON.stringify({ alicePull, bobPull, aliceAfterBob, afterNotesLogout, uErrs }));
+    } catch (e) {
+      ok('C19b 同页换号与笔记内嵌登出流程完整执行', false, String((e && e.message) || e) + ' | ' + uErrs.join('|'));
+    }
+    await uctx.close();
+  }
+
 } finally {
   await browser.close();
   if (serverInfo.srv) serverInfo.srv.close();

@@ -1,6 +1,7 @@
 // 同步状态胶囊（纯文本 + 设计令牌色，无内联颜色字面量、无 emoji 图标）：
 // 右下角悬浮胶囊：「已同步 / 同步中… / 离线待传 N / 待传 N / 失败 N / 冲突 N / 需重新登录」
 // 点开面板：逐条 Retry / Discard、冲突「保留我的 / 保留服务端」、一键重试全部失败、立即同步。
+// 刀 3 起支持 rebind 换号热重绑与 destroy 彻底解绑（修复旧版「DOM 存在即返回空 refresh」假幂等死胶囊）。
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const ENTITY_LABELS = { trip: '行程', visit: '打卡', leg: '通行段', moment: '心得', place_rating: '私人米其林评分', prefs: '外观偏好', taxonomy_personal: '个人分类', track_meta: '轨迹信息' };
@@ -12,11 +13,16 @@ function describeItem(i) {
   return `${kind} · ${opLabel} · ${String(name || '').slice(0, 24)}`;
 }
 
+let activeBadgeHandle = null; // 全页唯一胶囊句柄（支持 rebind 换号重绑与 destroy 销毁）
+
 export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
   if (!doc || !doc.body || !engine) return null;
-  if (doc.getElementById('niuma-sync-badge-root')) {
-    return { refresh: () => {} }; // 同页幂等（多模块挂载不重复出胶囊）
+  if (activeBadgeHandle && doc.getElementById('niuma-sync-badge-root')) {
+    activeBadgeHandle.rebind(engine);
+    return activeBadgeHandle;
   }
+  const stale = doc.getElementById('niuma-sync-badge-root');
+  if (stale) stale.remove();
 
   const styleEl = doc.createElement('style');
   styleEl.textContent = `
@@ -45,6 +51,10 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
   doc.body.appendChild(root);
 
   let open = false;
+  let currentEngine = engine;
+  let unsub = null;
+  let latestStatus = engine.getStatus();
+  let latestItems = [];
   const pill = root.querySelector('#sb-pill');
   const panel = root.querySelector('#sb-panel');
 
@@ -98,17 +108,17 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
     }
     panel.innerHTML = html;
 
-    panel.querySelector('[data-act="close"]').onclick = () => { open = false; pill.setAttribute('aria-expanded', 'false'); renderPanel(engine.getStatus(), []); };
-    panel.querySelector('[data-act="sync"]').onclick = (e) => { e.currentTarget.disabled = true; engine.syncNow().catch(() => {}); };
+    panel.querySelector('[data-act="close"]').onclick = () => { open = false; pill.setAttribute('aria-expanded', 'false'); renderPanel(currentEngine.getStatus(), []); };
+    panel.querySelector('[data-act="sync"]').onclick = (e) => { e.currentTarget.disabled = true; currentEngine.syncNow().catch(() => {}); };
     const ra = panel.querySelector('[data-act="retry-all"]');
-    if (ra) ra.onclick = () => { ra.disabled = true; engine.retryAllFailed().catch(() => {}); };
+    if (ra) ra.onclick = () => { ra.disabled = true; currentEngine.retryAllFailed().catch(() => {}); };
 
-    panel.querySelectorAll('[data-retry]').forEach((b) => { b.onclick = () => { b.disabled = true; engine.retryItem(b.dataset.retry).catch(() => {}); }; });
+    panel.querySelectorAll('[data-retry]').forEach((b) => { b.onclick = () => { b.disabled = true; currentEngine.retryItem(b.dataset.retry).catch(() => {}); }; });
     panel.querySelectorAll('[data-discard]').forEach((b) => {
       b.onclick = async () => {
         if (!globalThis.confirm('放弃这条本机尚未上传的修改，并恢复为云端最新版本？（需要联网读取云端版本；离线时不会执行）')) return;
         b.disabled = true;
-        const r = await engine.discardItem(b.dataset.discard).catch((e) => ({ ok: false, error: e && e.message }));
+        const r = await currentEngine.discardItem(b.dataset.discard).catch((e) => ({ ok: false, error: e && e.message }));
         if (r && r.ok === false && r.error) globalThis.alert(r.error);
         renderFromLatest();
       };
@@ -116,15 +126,13 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
     panel.querySelectorAll('[data-conflict]').forEach((b) => {
       b.onclick = async () => {
         b.disabled = true;
-        const r = await engine.resolveConflict(b.dataset.id, b.dataset.conflict).catch((e) => ({ ok: false, error: e && e.message }));
+        const r = await currentEngine.resolveConflict(b.dataset.id, b.dataset.conflict).catch((e) => ({ ok: false, error: e && e.message }));
         if (r && r.ok === false && r.error) globalThis.alert(r.error);
         renderFromLatest();
       };
     });
   }
 
-  let latestStatus = engine.getStatus();
-  let latestItems = [];
   function renderFromLatest() {
     const { tone, text } = toneAndText(latestStatus);
     pill.dataset.tone = tone;
@@ -135,20 +143,40 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
 
   pill.onclick = async () => {
     open = !open;
-    if (open) latestItems = await engine.outbox.list();
+    if (open) latestItems = await currentEngine.outbox.list();
     renderFromLatest();
   };
 
-  const unsub = engine.subscribe((st) => {
-    latestStatus = st;
-    if (open) engine.outbox.list().then((items) => { latestItems = items; renderFromLatest(); }).catch(() => {});
-    else renderFromLatest();
-  });
+  function bindEngine(eng) {
+    if (unsub) { try { unsub(); } catch { /* ignore */ } unsub = null; }
+    currentEngine = eng;
+    latestStatus = eng.getStatus();
+    latestItems = [];
+    unsub = eng.subscribe((st) => {
+      if (currentEngine !== eng) return; // 旧引擎迟到回调绝不污染新引擎胶囊
+      latestStatus = st;
+      if (open) eng.outbox.list().then((items) => { if (currentEngine === eng) { latestItems = items; renderFromLatest(); } }).catch(() => {});
+      else renderFromLatest();
+    });
+  }
+  bindEngine(engine);
 
-  renderFromLatest();
-  return {
-    refresh: renderFromLatest,
+  const handle = {
+    refresh: () => renderFromLatest(),
+    rebind(newEngine) {
+      if (newEngine && newEngine !== currentEngine) { open = false; bindEngine(newEngine); }
+      renderFromLatest();
+      return handle;
+    },
     close() { open = false; renderFromLatest(); },
-    destroy() { unsub(); styleEl.remove(); root.remove(); },
+    destroy() {
+      if (unsub) { try { unsub(); } catch { /* ignore */ } unsub = null; }
+      styleEl.remove();
+      root.remove();
+      if (activeBadgeHandle === handle) activeBadgeHandle = null;
+    },
   };
+  activeBadgeHandle = handle;
+  renderFromLatest();
+  return handle;
 }

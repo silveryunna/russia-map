@@ -101,4 +101,26 @@ if (orphans.length) {
   console.error('处置：确认废弃则连同专属测试删除；若为懒加载请确认 import 使用字面量相对路径。');
   process.exit(1);
 }
-console.log(`✅ 孤儿模块检测通过：src 共 ${allAssets.length} 个 JS/CSS/webp 模块均有生产消费方（前端可达 ${frontReach.size} 个，另纯服务端共享消费 ${[...serverReachOnly].filter((x) => !frontReach.has(x)).length} 个）`);
+// server/ 内部生产孤儿门：从 server/index.js 与 server/app.js 沿相对 import（含动态字面量 import）可达的 server/ 内 .js 才算生产存活
+{
+  const serverFiles = walk(path.join(ROOT, 'server')).filter((f) => f.endsWith('.js')).map(rel);
+  const serverSet = new Set(serverFiles);
+  const sRoots = ['server/index.js', 'server/app.js'].filter((r) => serverSet.has(r));
+  const sReach = new Set(sRoots);
+  const sq = [...sRoots];
+  while (sq.length) {
+    const cur = sq.pop();
+    const abs = path.join(ROOT, cur);
+    for (const s of jsDeps(fs.readFileSync(abs, 'utf8'))) {
+      const r = resolveSpec(abs, s);
+      if (r && r.startsWith('server/') && !sReach.has(r)) { sReach.add(r); sq.push(r); }
+    }
+  }
+  const sOrphans = serverFiles.filter((f) => !sReach.has(f));
+  if (sOrphans.length) {
+    console.error('❌ 发现未被 server/index.js / server/app.js 生产引用链覆盖的 server/ 内部孤儿 JS：');
+    for (const o of sOrphans) console.error('  - ' + o);
+    process.exit(1);
+  }
+  console.log(`✅ 孤儿模块检测通过：src 共 ${allAssets.length} 个模块前端/共享可达；server 内部 ${serverFiles.length} 个 JS 生产全可达`);
+}

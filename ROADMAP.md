@@ -82,6 +82,9 @@
 - **第 4 批（本批提交）**：上帝文件拆分（`account.js` 986→181 行组装根 + `src/pages/account/{works-feed,settings-sheet,login-sheet,admin-panels}.js`；`mobile-shell.js` 655→368 行 + `lens/{drum-view,lens-sheets,lens-search}.js`）；模块归位（`src/pages/visits/repository.js` → `src/client/storage/visit-repository.js` 并删除空目录 `src/pages/visits/`；`place-detail-opener.js` → `src/client/ui/`；纯服务端 `share-clean.js` 与 `public-view.js` 迁入 `server/share/`，前端 `src/domain/` 不再残留纯后端专用模块）；CSS 化石归并（`friend.css`→`form-common.css`、`notes2.css`→`notes.css`，`.text-tabs` 抽成 `src/shared/ui/text-tabs.css`，`notes.js` 与 `posts-section.js` 最后两处 `.fr-tab` 胶囊全部退役）；测试去脆弱字符串锁（删 `check-sample-data` 对 `l-region-stats` 等 CSS 类名源码锁与详情组件内部字符串锁，改为行为门真实点击实证 C11d、C18a/b/c）。
 - **远期未做（站主本轮拍板不做）**：第 5 批发布链去产物回写（让 `site-out` 构建产物不提交回 Git 根目录，仅由 VPS 钩子构建发布）保留为远期可选项，实施前需同步调整 `post-receive` 本地构建与回滚策略。
 
+### 已拍板落地专项 · 架构级收口三刀（2026-12-30 站主授权整体重构，不贴旧链）
+- 核心成果：同步实体全部收敛主干模型「主库行级表 + 同事务 Outbox + 统一 `applyRemoteChanges` 落库」；`taxonomy_personal` 行级化（迁移 `015` + DB v6 `personalTaxonomy`），`track_meta` 去 localItems/baseline 对账改主库事务 Outbox + 纯块载荷准备钩子，`prefs` 保留 localStorage 对账；指纹去重与软删生命周期闭环（软删释放指纹键+活性认领、本地主键归一真身）；删除冲突自动 rebase；旧轨迹 PUT/DELETE 写壳下线 404、restore/permanent 补齐流水；SW 离线深链按壳归一；会话事件总线统一引擎启停与胶囊重绑；GPX/日历入共享 OverlayStack；孤儿门覆盖 server 内部。详见 `HANDOFF.md` 1.1b 与 `AGENTS.md`。
+
 ## 四、贯穿性欠账（不随重构延期遗忘）
 
 1. **真机验收**：安卓 v1.0.4（含 `TrackRecorder`）在实体手机的安装覆盖登录、飞行模式已缓存页与打包离线瓦片、杀后台重开无白屏、本地通知弹出、GPX 分享微信、原生轨迹锁屏/国产 ROM 保活与精度。

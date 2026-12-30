@@ -4,6 +4,7 @@
 
 export const TOKEN_KEY = 'niuma-token-v1';
 export const USER_KEY = 'niuma-user-v1';
+export const AUTH_CHANGED_EVENT = 'niuma:auth-changed';
 const LEGACY_TOKEN_KEYS = ['friend-token', 'admin-token'];
 
 let legacyCleaned = false;
@@ -39,6 +40,13 @@ export function saveSession(token, user, storage = defaultStorage()) {
     if (user) storage.setItem(USER_KEY, JSON.stringify(user));
     else storage.removeItem(USER_KEY);
   } catch { /* 存不下时本次会话内存态仍可用（由调用方维护） */ }
+  // 同页会话变更事件总线（仅真实浏览器默认 localStorage 写入时广播；昵称不变 userId 由订阅方幂等忽略）
+  if (storage === defaultStorage() && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    try {
+      const uid = user && user.id ? user.id : null;
+      window.dispatchEvent(new CustomEvent(AUTH_CHANGED_EVENT, { detail: { userId: uid } }));
+    } catch { /* 老环境无 CustomEvent 忽略 */ }
+  }
 }
 
 export function clearSession(storage = defaultStorage()) {

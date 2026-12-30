@@ -40,11 +40,16 @@ export function mountAccountPage(el = null, ctx = {}) {
   let token = readToken();
   let me = token ? readUser() : null;
   let visitRepo = null;
+  let visitRepoUserId = undefined; // 记录当前 visitRepo 所属身份，防换号后复用旧账号本机库
   let detailOpener = null;
   const initialParams = new URLSearchParams(window.location.search);
 
   async function ensureVisitRepo() {
-    if (!visitRepo) visitRepo = await openVisitRepository();
+    const curUid = (readUser() || {}).id || null;
+    if (!visitRepo || visitRepoUserId !== curUid) {
+      visitRepo = await openVisitRepository();
+      visitRepoUserId = curUid;
+    }
     return visitRepo;
   }
 
@@ -62,18 +67,16 @@ export function mountAccountPage(el = null, ctx = {}) {
     const j = await apiFetch('/api/v1/auth/login', { method: 'POST', body: { username, password }, token: '' });
     token = j.token;
     me = j.user;
-    saveSession(token, me);
+    saveSession(token, me); // 触发 AUTH_CHANGED_EVENT，统一会话协调器自动启停引擎
     initTheme();
-    import('../client/storage/runtime-sync.js').then((m) => m.getUserSyncEngine()).catch(() => {});
   }
 
   async function doLogout() {
     try { await apiFetch('/api/v1/auth/logout', { method: 'POST', body: {} }); } catch { /* 本地照常退出 */ }
     token = '';
     me = null;
-    clearSession();
+    clearSession(); // 触发 AUTH_CHANGED_EVENT，统一会话协调器自动停止引擎并移除旧胶囊
     initTheme();
-    import('../client/storage/runtime-sync.js').then((m) => m.stopUserSyncEngine()).catch(() => {});
     settingsSheet.close('logout');
     worksFeed.resetRemoteCaches();
     worksFeed.renderShell();

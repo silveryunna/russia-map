@@ -15,6 +15,7 @@ import { initDataSafety } from '../shared/data-safety.js';
 import { showUndoToast } from '../shared/undo-toast.js';
 import { loadRegions, visiblePoints } from '../shared/regions.js';
 import { getPlaceDirectory } from '../shared/place-directory.js';
+import { readUser } from '../shared/auth-session.js';
 
 export function mountNotesPage(el = null, ctx = {}) {
   let disposed = false;
@@ -370,8 +371,16 @@ export function mountNotesPage(el = null, ctx = {}) {
     }
     renderFootprint();
 
+    const initialAuthUid = (readUser() || {}).id || null;
     postsSection = createPostsSection(document.getElementById('notes-posts-pane'), {
       points, initialPointId: initialPointFilter, onToast: toast,
+      onAuthChange: (nextUser) => {
+        // 确保 runtime-sync 会话协调器模块已加载（模块顶层会自动对齐当前会话引擎与胶囊）
+        import('../client/storage/runtime-sync.js').then(() => {
+          const nextUid = (nextUser && nextUser.id) || ((readUser() || {}).id) || null;
+          if (nextUid !== initialAuthUid && !disposed) window.location.reload(); // 同页换号整页干净切换身份库与私有内存
+        }).catch(() => {});
+      },
     });
     try {
       await postsSection.mount();

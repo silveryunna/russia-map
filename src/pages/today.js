@@ -305,7 +305,7 @@ export function mountTodayPage(el = null, ctx = {}) {
 
   function renderOffline() {
     return `
-      <div class="td-card">
+      <div class="td-card" id="td-offline-pack">
         <h2>📦 离线包</h2>
         <div class="td-muted" style="margin-bottom:8px">全部在本机生成，飞行模式可用；数据不出这台设备。</div>
         <div class="td-actions">
@@ -611,6 +611,9 @@ export function mountTodayPage(el = null, ctx = {}) {
     });
     loadFactLedger().then(doc => { if (doc) { factIndex = indexFacts(doc); render(); } }).catch(() => {});
     await openDefault();
+    if (location.hash === '#offline-pack' || new URLSearchParams(location.search).get('focus') === 'offline') {
+      document.getElementById('td-offline-pack')?.scrollIntoView({ block: 'start' });
+    }
     clockTimer = _setInterval(() => { if (current) render(); }, 30000);
   })().catch(err => {
     $app.innerHTML = `<div class="td-card">⚠️ 加载失败：${esc(err.message)}</div>`;

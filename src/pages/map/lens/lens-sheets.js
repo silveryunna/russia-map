@@ -137,7 +137,7 @@ export function createLensSheets(deps) {
       'routes': () => { stack.close('mc-tools', 'pick'); openRoutesSheet(); },
       'gpx': () => { stack.close('mc-tools', 'pick'); openGpxActions(); },
       'calendar': () => { stack.close('mc-tools', 'pick'); onOpenCalendar(); },
-      'offline': () => { stack.close('mc-tools', 'pick'); win.location.href = './today.html'; },
+      'offline': () => { stack.close('mc-tools', 'pick'); win.location.href = './today.html#offline-pack'; },
       'theme': () => { stack.close('mc-tools', 'pick'); if (onOpenTheme) onOpenTheme(); },
       'data-settings': () => { stack.close('mc-tools', 'pick'); win.location.href = './account.html?view=settings'; },
     });

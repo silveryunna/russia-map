@@ -16,10 +16,7 @@ export function createDeskRail(ctx) {
   function setDirClosed(closed) {
     const sb = document.getElementById('sidebar');
     const btn = nav && nav.querySelector('[data-dr-dir]');
-    if (sb) {
-      sb.classList.toggle('closed', !!closed);
-      sb.querySelectorAll('.sb-inner').forEach(() => {});
-    }
+    if (sb) sb.classList.toggle('closed', !!closed);
     const legacyToggle = document.getElementById('sidebar-toggle');
     if (legacyToggle) legacyToggle.textContent = closed ? '▶ 展开' : '◀ 收起';
     if (btn) { btn.classList.toggle('is-on', !closed); btn.setAttribute('aria-expanded', String(!closed)); }
@@ -57,7 +54,7 @@ export function createDeskRail(ctx) {
     'routes': () => { ensureDirOpen(); const t = document.getElementById('tab-routes'); if (t) t.click(); },
     'gpx': () => openLegacyGpx(),
     'calendar': () => { const b = document.querySelector('[data-track-cal-entry]'); if (b && !b.textContent.startsWith('收起')) b.click(); },
-    'offline': () => { window.location.href = './today.html'; },
+    'offline': () => { window.location.href = './today.html#offline-pack'; },
     'theme': () => openTheme(),
     'data-settings': () => { window.location.href = './account.html?view=settings'; },
   });
@@ -93,7 +90,7 @@ export function createDeskRail(ctx) {
     nav.innerHTML = `
       <button type="button" class="dr-btn" data-dr-dir title="展开或收起左侧目录列" aria-label="展开或收起左侧目录列">${iconSvg('sidebar')}</button>
       <div class="dr-sep"></div>
-      ${MAP_TOOLS.map((t) => `<button type="button" class="dr-btn${t.id === 'mini-cards' && getMiniCardsEnabled() ? ' is-on' : ''}" data-desk-tool="${t.id}" title="${t.title}" aria-label="${t.title}">${iconSvg(t.icon)}</button>`).join('')}
+      ${MAP_TOOLS.map((t) => { const tip = t.id === 'lens' ? '分类筛选（展开左侧目录分类标签）' : t.title; return `<button type="button" class="dr-btn${t.id === 'mini-cards' && getMiniCardsEnabled() ? ' is-on' : ''}" data-desk-tool="${t.id}" title="${tip}" aria-label="${tip}">${iconSvg(t.icon)}</button>`; }).join('')}
       <div class="dr-spacer"></div>
       <button type="button" class="dr-btn is-plus" data-dr-fan title="展开工具栏" aria-label="展开工具栏">+</button>
       <button type="button" class="dr-btn" data-dr-me title="我的" aria-label="我的">${iconSvg('user')}</button>`;

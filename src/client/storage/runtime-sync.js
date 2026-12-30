@@ -4,7 +4,7 @@
 // - 登录成员：openLocalDatabase 主库单例；首次并入游客库数据（同事务入用户 Outbox）；
 // - Prefs 本地编辑通过订阅 PrefsService.onAccountPrefsChanged 防抖调 engine.reconcileExtensions（写统一 Outbox）；
 //   个人分类与评分直接走主库同事务 Outbox（零对账补推）；轨迹当前仍含 facade 入队与对账兜底（刀 2 收口）。
-import { readUser, USER_KEY, TOKEN_KEY } from '../../shared/auth-session.js';
+import { readUser, USER_KEY, TOKEN_KEY, AUTH_CHANGED_EVENT } from '../../shared/auth-session.js';
 import { onAccountPrefsChanged } from '../../shared/prefs/service.js';
 import { openLocalDatabase } from './local-db.js';
 import { openLocalTrackStore } from './track-store.js';
@@ -19,6 +19,10 @@ import { createUnifiedTrackSyncFacade } from './track-sync-facade.js';
 import { mountSyncBadge } from '../ui/sync-badge.js';
 
 const instances = new Map(); // userId -> Promise<bundle>
+let badgeRef = null; // 全页唯一同步胶囊句柄（换号 rebind / 退出 destroy）
+let lastKnownUid = (readUser() || {}).id || null;
+let authChain = Promise.resolve();
+let sessionCoordInstalled = false;
 
 export function getUserSyncEngine() {
   const user = readUser();
@@ -68,16 +72,8 @@ export function getUserSyncEngine() {
     });
 
     if (typeof document !== 'undefined' && document.body) {
-      mountSyncBadge(engine); // 全站唯一同步胶囊
-    }
-
-    if (typeof globalThis.addEventListener === 'function') {
-      globalThis.addEventListener('storage', (e) => {
-        if (e.key === USER_KEY || e.key === TOKEN_KEY) {
-          const nowUser = readUser();
-          if (!nowUser || nowUser.id !== user.id) globalThis.location?.reload?.();
-        }
-      });
+      if (badgeRef) badgeRef.rebind(engine);
+      else badgeRef = mountSyncBadge(engine); // 全站唯一同步胶囊（句柄复用，支持重绑）
     }
 
     await trackSync.ready();
@@ -115,4 +111,44 @@ export async function stopUserSyncEngine() {
       }
     } catch { /* 实例未就绪则忽略 */ }
   }
+  if (badgeRef) { try { badgeRef.destroy(); } catch { /* ignore */ } badgeRef = null; }
+  // 兜底移除残留胶囊 DOM（即使句柄因异常丢失也不留死胶囊）
+  try {
+    const leftover = document?.getElementById?.('niuma-sync-badge-root');
+    if (leftover) leftover.remove();
+  } catch { /* ignore */ }
 }
+
+// 会话协调器：订阅 auth-session 的同页统一事件 + 跨标签 storage 事件，串行对齐「旧引擎停、新引擎启、胶囊重绑」。
+// 任何页面（含 notes 内嵌 posts-section 登录/登出）只要调 saveSession/clearSession 即自动启停引擎，无需各页手动接线。
+function syncSessionEnginesNow() {
+  const u = readUser();
+  const nowUid = u && u.id ? u.id : null;
+  const run = async () => {
+    const targetUid = (readUser() || {}).id || null;
+    if (targetUid === lastKnownUid && ((targetUid && instances.has(targetUid)) || !targetUid)) return;
+    lastKnownUid = targetUid;
+    await stopUserSyncEngine(); // 无条件停掉旧身份引擎并销毁旧胶囊（即便 instances 因异常为空也确保胶囊被清理）
+    if (targetUid) await getUserSyncEngine().catch(() => {}); // 启动当前登录身份引擎并新建绑定它的胶囊
+  };
+  authChain = authChain.then(run, run).catch(() => {});
+  return authChain;
+}
+
+function installSessionCoordinator() {
+  if (sessionCoordInstalled || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+  sessionCoordInstalled = true;
+  window.addEventListener(AUTH_CHANGED_EVENT, () => { void syncSessionEnginesNow(); });
+  window.addEventListener('storage', (e) => {
+    if (!e || (e.key !== USER_KEY && e.key !== TOKEN_KEY)) return;
+    const nowUser = readUser();
+    const nowId = nowUser && nowUser.id ? nowUser.id : null;
+    if (nowId !== lastKnownUid) {
+      // 跨标签换号：各标签页当前 visitRepo/本机内存投影需按新身份重建，沿用安全整页刷新
+      window.location?.reload?.();
+    }
+  });
+  // 模块首次加载即对齐一次当前会话（覆盖内嵌登录首次触发 import 本模块的场景）
+  void syncSessionEnginesNow();
+}
+installSessionCoordinator();
