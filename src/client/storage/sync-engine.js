@@ -553,6 +553,11 @@ export function createSyncEngine({
     const ext = extensions[item.entity];
     if (ext && typeof ext.applyRemote === 'function') {
       await applyExtensionChanges(item.entity, ext, [change]); // 扩展实体强制应用服务端权威快照并同步更新基线
+    } else if (ext && typeof ext.prepareRemoteChange === 'function') {
+      // track_meta 等带下行载荷钩子的默认分支实体：Discard/保留服务端必须先下载块组装完整 session 再 force 落库（严禁裸传 DTO）
+      // force:true 让 prepareRemoteChange 跳过「本地 serverRevision >= 远端即返回 null」的增量早退，保证强制覆盖语义
+      const mapped = await ext.prepareRemoteChange(change, { force: true });
+      if (mapped) await store.applyRemoteChanges([mapped], { force: true });
     } else {
       await store.applyRemoteChanges([change], { force: true });
     }

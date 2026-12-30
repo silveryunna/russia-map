@@ -285,6 +285,51 @@ try {
     app.niuma.db.prepare("DELETE FROM sync_ops WHERE entity_type = 'track_meta' AND entity_id = ?").run(ghostId);
   }
 
+  // 11) 回归：track_meta 的 discardItem（放弃本地修改/放弃本地删除）与 resolveConflict('server')（保留服务端）必须下载块重建完整 session 后 force 覆盖本地
+  {
+    const sessRb = makeRichSession('sess_rb_discard_11', 5 * 86400000);
+    await devA1.facade.pushSession(sessRb);
+    const fpRb = await computeTrackFingerprint(sessRb);
+    const segCountsRb = sessRb.segments.map((s) => s.points.length);
+
+    // A) 本地未推送修改 + 本地 serverRevision 被人为置高（>= 远端）：discardItem 必须 force 跳过防回退早退、重建云端完整轨迹恢复
+    await devA1.store.saveTrackSession({ ...sessRb, title: '本机未推送的错误改名' }, fpRb);
+    const recDirty = await devA1.store.getTrackRecord(sessRb.id);
+    await devA1.store.putTrackRecord({ ...recDirty, serverRevision: 999 }); // 模拟本地版本号虚高，验证 force 不被 >= 早退拦截
+    const obA = (await devA1.store.listOutbox()).find((o) => o.entity === 'track_meta' && o.entityId === sessRb.id && o.op === 'upsert');
+    assert.ok(obA, '本地改名产生待同步 Outbox 项');
+    const dA = await devA1.engine.discardItem(obA.id);
+    assert.equal(dA.ok, true, 'track_meta discardItem 必须成功（不得因裸传 DTO 抛拒绝写半成品）: ' + JSON.stringify(dA));
+    const afterA = await devA1.localStore.getSession(sessRb.id);
+    assert.ok(afterA && afterA.title === sessRb.title, 'Discard 后本地标题恢复为服务端权威值');
+    assert.deepEqual(afterA.segments.map((s) => s.points.length), segCountsRb, 'Discard 后完整轨迹点集从云端块重建');
+    assert.equal(await computeTrackFingerprint(afterA), fpRb, 'Discard 后重建轨迹指纹与云端原轨迹一致');
+    assert.equal((await devA1.store.listOutbox()).filter((o) => o.entityId === sessRb.id).length, 0, 'Discard 成功后队列项出队');
+
+    // B) 冲突项 resolveConflict(id, 'server')（保留服务端）：本地改坏几何段数后从云端块完整重建
+    await devA1.store.saveTrackSession({ ...sessRb, title: '冲突的本机版本', segments: sessRb.segments.slice(0, 1) }, fpRb);
+    const obB = (await devA1.store.listOutbox()).find((o) => o.entity === 'track_meta' && o.entityId === sessRb.id && o.op === 'upsert');
+    assert.ok(obB, '冲突测试前存在 Outbox upsert 项');
+    await devA1.store.putOutboxRecord({ ...obB, status: 'conflict', serverData: { title: sessRb.title }, serverRevision: 1, lastError: '模拟冲突' });
+    const rB = await devA1.engine.resolveConflict(obB.id, 'server');
+    assert.equal(rB.ok, true, 'track_meta resolveConflict(server) 必须成功: ' + JSON.stringify(rB));
+    const afterB = await devA1.localStore.getSession(sessRb.id);
+    assert.ok(afterB && afterB.title === sessRb.title, '保留服务端后本地采用云端标题');
+    assert.deepEqual(afterB.segments.map((s) => s.points.length), segCountsRb, '保留服务端后本地被改短的段数恢复完整');
+    assert.equal(await computeTrackFingerprint(afterB), fpRb, '保留服务端后几何与云端块完全一致');
+
+    // C) 本地误删轨迹产生 op:'delete' 队列 → Discard 放弃删除意图 → 从服务端拉回完整轨迹恢复本机显示
+    await devA1.store.deleteTrackSession(sessRb.id);
+    assert.equal(await devA1.localStore.getSession(sessRb.id), null, '本地已删除本机行');
+    const obDel = (await devA1.store.listOutbox()).find((o) => o.entity === 'track_meta' && o.entityId === sessRb.id && o.op === 'delete');
+    assert.ok(obDel, '删除意图已进入 Outbox');
+    const dC = await devA1.engine.discardItem(obDel.id);
+    assert.equal(dC.ok, true, '放弃本地删除 Discard 必须成功');
+    const afterC = await devA1.localStore.getSession(sessRb.id);
+    assert.ok(afterC && (await computeTrackFingerprint(afterC)) === fpRb, '放弃删除后本机轨迹完整恢复');
+    assert.equal((await devA1.store.listOutbox()).filter((o) => o.entityId === sessRb.id).length, 0, '队列恢复干净');
+  }
+
   console.log('成员云端轨迹统一 SyncCore 同步 + 主库同事务 Outbox + 指纹归一/软删释放 + 删除自动 rebase + P1-1 空清单阻断 全链路测试通过');
 } finally {
   await app.close();

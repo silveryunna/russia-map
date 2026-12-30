@@ -307,6 +307,14 @@ try {
   assert.ok(!ee.includes('taxonomy_personal') && !ee.includes('sharedTaxonomyRef'), 'entity-extensions 不再含个人分类 Handler 或共享 index ref');
   const rt = stripC(readFileSync(resolve(repoRoot, 'src/shared/taxonomy/runtime.js'), 'utf8'));
   assert.ok(!rt.includes('setItem(') && !rt.includes('getItem('), 'runtime.js 纯内存视图不触碰 localStorage');
+  // 文档防旧口径回潮（防下一个 AI 按过期描述接回已删链路）
+  const agTxt = readFileSync(resolve(repoRoot, 'AGENTS.md'), 'utf8');
+  assert.ok(!agTxt.includes('travel-taxonomy-public-cache-v1` 供离线首屏'), 'AGENTS 不得再把已删公共缓存键写成供离线首屏');
+  assert.ok(!agTxt.includes('`src/client/storage/taxonomy-sync-controller.js` 的 `createTaxonomyPersonalSyncController`'), 'AGENTS 不得再保留已删 controller 接线描述');
+  assert.ok(!agTxt.includes('`account.js` 登录/退出负责启停'), 'AGENTS 不得再写 account.js 手动启停同步引擎');
+  assert.ok(!agTxt.includes('`prefs`/`taxonomy_personal`/`track_meta`**（全部走'), 'AGENTS 不得再把 taxonomy_personal 写成 extension 对账扩展');
+  const hTxt = readFileSync(resolve(repoRoot, 'HANDOFF.md'), 'utf8');
+  assert.ok(!hTxt.includes('`user_preferences`/`member_taxonomy_overrides`/`track_sessions`'), 'HANDOFF 不得再把 taxonomy_personal 归为 extra-adapters 自定义 storage 复用旧表');
 }
 
 console.log('PASS 个人分类行级实体化（迁移 015 + 主库同事务 Outbox + 零 Handler 默认同步 + P0 无 index 页回归 + 一次性本地迁移 + Git 单源）全部通过');

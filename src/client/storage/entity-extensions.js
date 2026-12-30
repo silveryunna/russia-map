@@ -9,8 +9,6 @@ import { getLocalDoc, applyMergedAccount } from '../../shared/prefs/service.js';
 import { computeTrackFingerprint } from './track-store.js';
 
 
-// 模块级共享引用：保证页面同步创建的分类控制器（personalSyncFactory）与异步启动的统一引擎引用同一个 taxonomy index
-
 const sharedDedupResults = new Map(); // sessionId -> existingSessionId（重复指纹去重命中记录，供 facade 返回）
 
 export function createEntityExtensions({ store, trackApi, trackTransfer, prefsStore = { getLocalDoc, applyMergedAccount } }) {
@@ -40,7 +38,7 @@ export function createEntityExtensions({ store, trackApi, trackTransfer, prefsSt
     track_meta: {
       // 下行载荷转换：把远端 track_meta DTO 转成主库标准 change（record=完整本地行，或 deletedAt 墓碑；返回 null 表示同 revision 已最新无需写库）
       // 任何网络错误、缺块、哈希不符、清单为空一律抛错（由引擎阻断本页游标推进，下轮重拉），绝不静默跳过
-      async prepareRemoteChange(ch) {
+      async prepareRemoteChange(ch, opts = {}) {
         const delAt = ch.deletedAt || (ch.data && ch.data.deletedAt) || null;
         if (delAt) {
           return { entity: 'track_meta', id: ch.id, revision: ch.revision, deletedAt: delAt, data: null };
@@ -49,7 +47,8 @@ export function createEntityExtensions({ store, trackApi, trackTransfer, prefsSt
           return { entity: 'track_meta', id: ch.id, revision: ch.revision, deletedAt: Date.now(), data: null };
         }
         const existing = await store.getTrackRecord(ch.id);
-        if (existing && existing.session && Number(existing.serverRevision || 0) >= Number(ch.revision || 0)) return null; // 本地已 >= 远端 revision，无需下载
+        // 增量 pull 快路径：本地已 >= 远端 revision 跳过下载；force（Discard/保留服务端权威覆盖）必须跳过此早退
+        if (!opts?.force && existing && existing.session && Number(existing.serverRevision || 0) >= Number(ch.revision || 0)) return null;
         const metaDto = ch.data;
         const rebuilt = await trackTransfer.downloadAndRebuildSession(metaDto, {
           localWaypoints: existing?.session?.waypoints || [],
