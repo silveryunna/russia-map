@@ -1,14 +1,11 @@
-// 统一 SyncCore 客户端实体扩展（prefs / taxonomy_personal / track_meta）：
+// 统一 SyncCore 客户端实体扩展（prefs / track_meta；个人分类 taxonomy_personal 已刀 1 迁入主库 personalTaxonomy 走默认分支，不再在此）：
 // - 只实现「本地与远端如何落库/取快照/合并语义/推送前准备」，**不含任何网络轮询、定时器调度或独立队列**；
 // - 所有实体共用统一引擎的同一个 Outbox 表、同一个调度循环、同一个同步胶囊与冲突面板（Discard/保留服务端同样走引擎统一入口）。
 import { accountCloudPayload } from '../../domain/prefs/model.js';
 import { getLocalDoc, applyMergedAccount } from '../../shared/prefs/service.js';
 import { sessionToCloudMeta } from '../../domain/track/cloud-pack.js';
 import { computeTrackFingerprint } from './track-store.js';
-import { sharedTaxonomyRef, createTaxonomyPersonalSyncController } from './taxonomy-sync-controller.js';
 
-export { createTaxonomyPersonalSyncController };
-// 共享分类索引引用由 ./taxonomy-sync-controller.js 统一导出
 
 const TRACK_CMP_KEYS = ['id', 'title', 'activity', 'source', 'startMs', 'endMs', 'timeZone', 'distanceM', 'movingMs', 'elevationGainM', 'bbox'];
 
@@ -34,8 +31,7 @@ function cmpOfDto(d) { return normMetaFields(d || {}, d?.id ?? null); }
 
 const sharedDedupResults = new Map(); // sessionId -> existingSessionId（重复指纹去重命中记录，供 facade 返回）
 
-export function createEntityExtensions({ store, trackApi, trackTransfer, prefsStore = { getLocalDoc, applyMergedAccount }, taxonomyRef: refOpt = null }) {
-  const taxonomyRef = refOpt || sharedTaxonomyRef;
+export function createEntityExtensions({ store, trackApi, trackTransfer, prefsStore = { getLocalDoc, applyMergedAccount } }) {
   const dedupResults = sharedDedupResults;
 
   const extensions = {
@@ -56,37 +52,6 @@ export function createEntityExtensions({ store, trackApi, trackTransfer, prefsSt
         // 纯默认且从未同步过偏好的用户不创建空行（沿用历史 hasCustom 语义）
         if (baselineCmp === undefined && !Object.values(cmpData.clocks || {}).some((c) => Number(c) > 0)) return null;
         return cmpData;
-      },
-    },
-
-    taxonomy_personal: {
-      async applyRemote(changes) {
-        const idx = taxonomyRef.current;
-        taxonomyRef.applying++;
-        try {
-          for (const ch of changes) {
-            if (!idx) continue;
-            const drafts = ch.deletedAt || !ch.data ? {} : (ch.data.drafts || {});
-            idx.replacePersonalDrafts(drafts); // 整表对齐服务端快照（Discard/保留服务端也精确等于服务端 drafts）
-          }
-        } finally {
-          taxonomyRef.applying--;
-        }
-      },
-      cmpFromRemote: (ch) => (ch.deletedAt || !ch.data ? {} : (ch.data.drafts || {})),
-      async localItems() {
-        const idx = taxonomyRef.current;
-        if (!idx) return [];
-        return [{ id: 'self', cmpData: idx.serializeDrafts() }];
-      },
-      buildReconcileData(drafts, baselineDrafts) {
-        if (baselineDrafts === undefined && Object.keys(drafts).length === 0) return null;
-        const out = { drafts };
-        if (baselineDrafts && typeof baselineDrafts === 'object') {
-          const del = Object.keys(baselineDrafts).filter((k) => !(k in drafts));
-          if (del.length) out.deletedKeys = del; // 显式传递「恢复默认删除」意图，服务端 merge 先删后并
-        }
-        return out;
       },
     },
 
@@ -171,10 +136,5 @@ export function createEntityExtensions({ store, trackApi, trackTransfer, prefsSt
     },
   };
 
-  return { extensions, makeTaxonomyPersonalController: createTaxonomyPersonalSyncController, dedupResults: sharedDedupResults, _taxonomyRef: taxonomyRef };
+  return { extensions, dedupResults: sharedDedupResults };
 }
-
-/**
- * 个人分类与统一引擎的桥接适配器（同步返回控制器对象；供 pages 层注入 bootstrapTaxonomySync 的 personalSyncFactory）。
- * engineProvider: () => Promise<engine|null>（动态解析统一引擎实例；内部不建任何网络请求/定时器调度轨）。
- */

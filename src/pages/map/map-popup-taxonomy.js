@@ -19,18 +19,17 @@ export function createPopupTaxonomy(ctx) {
         const pub = ctx.taxCloud && ctx.taxCloud.hasGitCategoryOverride ? ctx.taxCloud.hasGitCategoryOverride(pid) : false;
         return { text: per ? '个人已定制' : (pub ? '含公共修正' : '默认分类'), custom: per || pub };
       },
-      onApplyPersonal: (draft) => {
-        const r = ctx.taxRuntime.applyDraft(pid, draft);
-        if (!r.ok) return { ok: false, message: '保存失败：' + r.errors.join('；') };
-        if (!r.persisted) return { ok: true, message: '已临时生效（浏览器本地存储不可用）' };
-        return { ok: true, message: ctx.taxCloud.mode === 'member' ? '已保存个人偏好（后台自动同步云端）' : '已保存到本机浏览器（游客不上云）' };
+      onApplyPersonal: async (draft) => {
+        const r = await ctx.taxCloud.savePersonalDraft(pid, draft);
+        if (!r.ok) return { ok: false, message: '保存失败：' + (r.errors || ['本机数据库写入失败']).join('；') };
+        return { ok: true, message: ctx.taxCloud.mode === 'member' ? '已保存个人偏好（统一队列自动同步云端）' : '已保存到本机数据库（游客不上云）' };
       },
-      onResetPersonal: () => {
-        const r = ctx.taxRuntime.resetDraft(pid);
-        return { ok: r.ok, message: r.persisted ? '已恢复个人默认分类归属' : '已临时恢复默认' };
+      onResetPersonal: async () => {
+        const r = await ctx.taxCloud.deletePersonalDraft(pid);
+        return { ok: r.ok, message: r.ok ? '已恢复默认分类归属' : ('恢复默认失败：' + (r.message || '本机写入异常')) };
       },
-      onImportGuest: () => {
-        const r = ctx.taxCloud.importGuestDrafts();
+      onImportGuest: async () => {
+        const r = await ctx.taxCloud.importGuestDrafts();
         return { ok: r.ok, message: r.count ? ('已导入 ' + r.count + ' 条游客本机调整（仅当前账号可见）') : '本机暂无可导入的游客调整' };
       },
       onApplyPublic: async (draft) => {

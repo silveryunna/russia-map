@@ -10,7 +10,6 @@ import { loadLensFilter, reduceLensFilter } from '../../domain/map/lens-filter.j
 import { readToken } from '../../shared/auth-session.js';
 import { getAppOverlayStack, installAppBackHandlers } from '../../shared/ui/back-manager.js';
 import { bootstrapTaxonomySync } from '../../shared/taxonomy/cloud-bootstrap.js';
-import { createTaxonomyPersonalSyncController } from '../../client/storage/entity-extensions.js';
 import { installGpxToolboxEntry } from './track/entry-control.js';
 import { installTrackCalendarEntry } from './track/calendar-entry.js';
 import { installMiniCards } from './mini-cards.js';
@@ -70,13 +69,13 @@ export function createMapBoot(ctx) {
     window.__ratings__ = ratingsData;
     // 关闭板块（enabled=false）的点位不进地图、不计入统计；数据文件本身保留（当前全部板块含中国 cn 均已启用）
     ctx.points = filterVisiblePoints(ctx.points, ctx.regionIndex);
+    const taxMainStore = ctx.visitRepo && ctx.visitRepo.store ? ctx.visitRepo.store : null;
+    const personalDraftsInit = taxMainStore ? await taxMainStore.listPersonalTaxonomyDrafts().catch(() => ({})) : {};
     ctx.taxCloud = bootstrapTaxonomySync({
       points: ctx.points,
       gitCategoryOverrides: rGitCategoryOverrides || {},
-      personalSyncFactory: ({ index }) => createTaxonomyPersonalSyncController({
-        index,
-        engineProvider: () => import('../../client/storage/runtime-sync.js').then((m) => m.getUserSyncEngine()).then((r) => (r && r.engine) || null),
-      }),
+      personalDrafts: personalDraftsInit,
+      store: taxMainStore,
     }); ctx.taxRuntime = ctx.taxCloud.index;
     if (placeDir && placeDir.attachTaxonomy) placeDir.attachTaxonomy(ctx.taxCloud.index);
     if (ctx.meta && Array.isArray(ctx.meta.cities)) ctx.meta.cities = ctx.meta.cities.filter(c => ctx.points.some(p => p.city === c));

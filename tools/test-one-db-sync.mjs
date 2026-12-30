@@ -353,8 +353,8 @@ try {
   fakeLs.set('travel-privacy-zones-v1:u-uA', '[{"lat":55}]');
 
   const extrasA = collectSyncLocalExtras('uA', storage);
-  assert.equal(extrasA['travel-taxonomy-drafts-v1:u-uA'], '{"p1":{"categoryId":"c1"}}');
-  assert.ok(!('travel-taxonomy-drafts-v1:u-uB' in extrasA), '不收集其他身份的分类草稿');
+  assert.ok(!('travel-taxonomy-drafts-v1:u-uA' in extrasA), '刀 1 起个人分类入主库表不再收进 localExtras');
+  assert.ok(extrasA['travel-privacy-zones-v1:u-uA'] && !('travel-privacy-zones-v1:u-uB' in extrasA), '隐私区仍按身份隔离收集');
 
   const s1 = await openTripStore({
     driver: newDriver(), syncOutbox: true,
@@ -362,6 +362,7 @@ try {
     applyExtras: (ex) => applySyncLocalExtras(ex, 'uB_target', storage),
   });
   await s1.saveTrip(makeTrip('t_bak', '备份行程'));
+  await s1.savePersonalTaxonomy('p_real', { categoryId: 'food.dining', facets: [] });
   await s1.putTrackRecord({ id: 'trk_bak', fingerprint: 'fpb', session: { id: 'trk_bak', segments: [{ kind: 'track', points: [{ lat: 1, lon: 2 }] }] } });
   // 手工放一条未传 outbox 自定义队列项
   const q = createOutboxQueue(s1);
@@ -370,7 +371,7 @@ try {
   const backup = await s1.exportAll();
   assert.equal(backup.trackSessions.length, 1);
   assert.ok(backup.outbox.length >= 2, '导出包含未传 Outbox 队列');
-  assert.ok(backup.localExtras, '导出包含本地偏好/分类草稿');
+  assert.ok(backup.localExtras && Array.isArray(backup.personalTaxonomy) && backup.personalTaxonomy.some((r) => r.id === 'p_real'), '导出包含主库个人分类表与本地偏好');
 
   let appliedExtras = null;
   const s2 = await openTripStore({
@@ -384,7 +385,15 @@ try {
   assert.equal((await s2.listTrackRecords()).length, 1, '恢复备份含轨迹');
   assert.ok((await s2.listOutbox()).some((i) => i.entity === 'moment'), '恢复备份含未传 moment 队列');
   assert.ok(appliedExtras, 'applyExtras 回调被调用');
-  assert.equal(storage.getItem('travel-taxonomy-drafts-v1:u-uA'), '{"p1":{"categoryId":"c1"}}', 'localExtras 分类草稿写回原键');
+  assert.equal((await s2.listPersonalTaxonomyDrafts())['p_real']?.categoryId, 'food.dining', '恢复备份主库个人分类表数据到位');
+  assert.equal(storage.getItem('travel-taxonomy-drafts-v1:u-uA'), null, '个人分类不再写回 localStorage 旧草稿键');
+  // 兼容旧备份：localExtras 里残留的 travel-taxonomy-drafts-v1 键在 importAll 内直接抽入主库 personalTaxonomy 表
+  const s3 = await openTripStore({ driver: newDriver(), syncOutbox: true });
+  const legacyBackup = { ...backup, trips: [], visits: [], personalTaxonomy: [], localExtras: { 'travel-taxonomy-drafts-v1:u-uA': JSON.stringify({ drafts: { p_from_old_bak: { categoryId: 'food.dining', facets: [] } } }) } };
+  const impLegacy = await s3.importAll(legacyBackup, { mode: 'merge' });
+  assert.equal(impLegacy.ok, true);
+  assert.equal((await s3.listPersonalTaxonomyDrafts()).p_from_old_bak?.categoryId, 'food.dining', '旧备份 localExtras 草稿键直接迁入新表');
+  assert.equal(storage.getItem('travel-taxonomy-drafts-v1:u-uA'), null, '旧备份草稿恢复同样不回写 localStorage');
   // 恶意键白名单过滤
   applySyncLocalExtras({ 'evil-injected-key': 'x', [Symbol('k')]: 'y' }, 'uA', storage);
   assert.equal(storage.getItem('evil-injected-key'), null, '非白名单键名拒绝恢复');

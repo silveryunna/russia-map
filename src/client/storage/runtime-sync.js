@@ -1,9 +1,9 @@
 // 浏览器运行时统一同步装配（SyncCore：一个 Outbox、一个调度器、一个同步胶囊、一个冲突面板）
-// 覆盖实体：Trip / Visit / Leg / 离线 moment / Prefs / 个人分类（taxonomy_personal）/ 轨迹元数据（track_meta，块经 BlobStore 传输层）。
+// 覆盖实体：Trip / Visit / Leg / 个人分类（taxonomy_personal 主库行级表）/ 评分（place_rating）/ 离线 moment / Prefs / 轨迹元数据（track_meta，块经 BlobStore 传输层）。
 // - 游客不启动云端引擎、零上传请求（本地游客库也不入上云 Outbox）；
 // - 登录成员：openLocalDatabase 主库单例；首次并入游客库数据（同事务入用户 Outbox）；
-// - Prefs 本地编辑通过订阅 PrefsService.onAccountPrefsChanged 防抖调 engine.reconcileExtensions（写统一 Outbox），
-//   引擎内部没有 bridge；个人分类经 taxonomy controller 同样调 reconcileExtensions；轨迹经 facade 走 enqueueEntityNow。
+// - Prefs 本地编辑通过订阅 PrefsService.onAccountPrefsChanged 防抖调 engine.reconcileExtensions（写统一 Outbox）；
+//   个人分类与评分直接走主库同事务 Outbox（零对账补推）；轨迹当前仍含 facade 入队与对账兜底（刀 2 收口）。
 import { readUser, USER_KEY, TOKEN_KEY } from '../../shared/auth-session.js';
 import { onAccountPrefsChanged } from '../../shared/prefs/service.js';
 import { openLocalDatabase } from './local-db.js';
@@ -44,7 +44,7 @@ export function getUserSyncEngine() {
       extensions: extBundle.extensions,
     });
 
-    // Prefs（存 localStorage 的 PrefsService）本地编辑 → 防抖触发统一基线对账入队（无独立请求轨）
+    // Prefs（存 localStorage 的 PrefsService）本地编辑 → 防抖触发基线对账入队（唯一保留 reconcileExtensions 的 localStorage 实体）
     let prefsTimer = null;
     const prefsUnsub = onAccountPrefsChanged(() => {
       if (prefsTimer) clearTimeout(prefsTimer);

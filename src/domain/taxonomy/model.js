@@ -31,6 +31,24 @@ export function validateTaxonomyDraft(raw) {
   return { ok: true, errors: [], value: { categoryId: raw.categoryId, facets: cleanFacets } };
 }
 
+// 个人分类行级同步实体（taxonomy_personal，id = placeId）的标准传输/落库载荷（纯函数，前后端与本地 Outbox 共用）
+export function personalTaxonomySyncData(data = {}, id = null) {
+  const pid = String(id || data.id || '');
+  const v = validateTaxonomyDraft({ categoryId: data.categoryId, facets: Array.isArray(data.facets) ? data.facets : [] });
+  return { id: pid, categoryId: v.ok ? v.value.categoryId : data.categoryId, facets: v.ok ? v.value.facets : [...(data.facets || [])] };
+}
+
+// 个人分类行校验（供服务端 EntityAdapter validate 与本地主库业务写共用）：返回 '' 表示合法，否则中文错误原因
+export function validatePersonalTaxonomyData(data, id) {
+  const pid = String(id || '');
+  if (!pid || pid === 'self' || pid.length > 80) return '个人分类点位 id 非法';
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'data 必须是对象';
+  if (data.id !== pid) return 'data.id 必须与变更 id 一致';
+  const v = validateTaxonomyDraft({ categoryId: data.categoryId, facets: data.facets });
+  if (!v.ok) return '个人分类覆盖校验失败：' + v.errors.join('；');
+  return '';
+}
+
 // 草稿叠加：人工分类与可编辑 Facet 覆盖；由日历推导出的 calendar.monday-closed 作为客观事实自动保留
 export function applyDraftToBinding(base, draft) {
   if (!draft) return { categoryId: base.categoryId, facets: new Set(base.facets) };

@@ -352,9 +352,9 @@ try {
         const store = await m.openLocalDatabase({ userId: uidTest });
         check(store.degraded === false && store.syncOutboxEnabled === true, '成员主库模式或 degraded 异常');
 
-        // v3 → v5 升级不丢旧数据，且新增 placeRatings 表可用
+        // v3 → 当前主库版本升级不丢旧数据，且 placeRatings/personalTaxonomy 表可用
         const oldTrip = await store.getTrip('t_pre_v3');
-        check(!!oldTrip && oldTrip.title === 'v3老行程', 'v3→v5 升级后旧行程丢失');
+        check(!!oldTrip && oldTrip.title === 'v3老行程', 'v3→v6 升级后旧行程丢失');
         const prSave = await store.savePlaceRating({ placeId: 'p_c9_pr', overall: 4.5, visibility: 'private' });
         check(prSave.ok === true && !!(await store.getPlaceRating('p_c9_pr')), 'v5 placeRatings 表读写失败');
         const obAfterPr = await store.listOutbox();
@@ -408,7 +408,7 @@ try {
     });
     checkR: {
       const all = [...(r.failures || []), ...idbErrs];
-      ok('C9 真实 IndexedDB v3→v5 升级（含 placeRatings 同事务 Outbox）/跨库迁移零丢失/单库单例/abort 双表回滚', r.ok && all.length === 0, all.join(' | '));
+      ok('C9 真实 IndexedDB v3→v6 升级（含 placeRatings/personalTaxonomy 同事务 Outbox）/跨库迁移零丢失/单库单例/abort 双表回滚', r.ok && all.length === 0, all.join(' | '));
     }
     await ictx.close();
   }

@@ -57,7 +57,7 @@ function personalSuffix(userId) {
   return userId ? `:u-${encodeURIComponent(String(userId))}` : ':guest';
 }
 
-/** 备份时收集偏好/个人分类草稿/隐私区 localStorage 原文快照（只收当前身份键，不串其它账号） */
+/** 备份时收集偏好/隐私区 localStorage 原文快照（个人分类刀 1 起已入主库 personalTaxonomy 随 exportAll 走，不再收 localStorage 分类键） */
 export function collectSyncLocalExtras(userId = null, storage = null) {
   const st = storage !== undefined ? storage : (() => { try { return globalThis.localStorage; } catch { return null; } })();
   if (!st) return null;
@@ -70,7 +70,7 @@ export function collectSyncLocalExtras(userId = null, storage = null) {
     for (let i = 0; i < st.length; i++) {
       const k = st.key(i);
       if (!k) continue;
-      if ((k.startsWith('travel-taxonomy-drafts-v1:') || k.startsWith('travel-privacy-zones-v1:')) && k.endsWith(suffix)) {
+      if (k.startsWith('travel-privacy-zones-v1:') && k.endsWith(suffix)) {
         const v = st.getItem(k);
         if (typeof v === 'string') out[k] = v;
       }
@@ -86,8 +86,7 @@ export function applySyncLocalExtras(extras, userId = null, storage = null) {
   const suffix = personalSuffix(userId);
   let restored = 0;
   for (const [k, v] of Object.entries(extras)) {
-    const okKey = PREF_KEYS.includes(k)
-      || ((k.startsWith('travel-taxonomy-drafts-v1:') || k.startsWith('travel-privacy-zones-v1:')) && k.endsWith(suffix));
+    const okKey = PREF_KEYS.includes(k) || (k.startsWith('travel-privacy-zones-v1:') && k.endsWith(suffix));
     if (!okKey || typeof v !== 'string') continue;
     try { st.setItem(k, v); restored++; } catch { /* 配额满跳过单项 */ }
   }
@@ -141,6 +140,20 @@ async function buildAndOpen({ userId, idb, now, idFn, skipLegacyTracksMigration 
   // P2.1 评分三分离：把旧存在 Visit 上的 rating 一次性迁入 placeRatings（含同事务 Outbox），并从 visits 剥离
   if (typeof store.migrateVisitRatingsIntoPlaceRatings === 'function') {
     await store.migrateVisitRatingsIntoPlaceRatings();
+  }
+  // 刀 1：个人分类从 localStorage 草稿迁入主库 personalTaxonomy 表（一次性事务 + 清理旧单例 Outbox 队列 + 删旧 localStorage 键）
+  if (typeof store.migrateLegacyPersonalTaxonomy === 'function') {
+    const legacyKey = 'travel-taxonomy-drafts-v1' + personalSuffix(userId);
+    const st = (() => { try { return globalThis.localStorage; } catch { return null; } })();
+    let legacyDrafts = {};
+    if (st) {
+      try {
+        const raw = JSON.parse(st.getItem(legacyKey) || 'null');
+        if (raw && typeof raw === 'object') legacyDrafts = (raw.drafts && typeof raw.drafts === 'object') ? raw.drafts : raw;
+      } catch { legacyDrafts = {}; }
+    }
+    await store.migrateLegacyPersonalTaxonomy(legacyDrafts || {});
+    if (st) { try { st.removeItem(legacyKey); } catch { /* ignore */ } }
   }
   return store;
 }

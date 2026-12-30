@@ -1,72 +1,105 @@
-// 分类运行时浏览器装配器（P2.3 公共分类 Git 单源版）
-// - 公共主分类唯一来源：Git 账本 data/category-overrides.json → build-points 构建进 points.json 的 categoryId（base 层直接采信）；
-//   **不再拉取/直写在线公共覆盖接口，不再维护 travel-taxonomy-public-cache-v1 在线公共缓存**；
-// - 个人偏好层：本机按身份分区 localStorage 即时读写，登录成员由统一 SyncCore 引擎（taxonomy_personal 扩展）自动同步；
-// - 管理员「公共分类」页签改为生成 **Git 提案 JSON**（可下载、可复制），绝不直接写服务端公共表。
-import { readUser, readToken, USER_KEY, TOKEN_KEY } from '../auth-session.js';
+// 分类运行时浏览器装配器（刀 1 个人分类主库行级实体版 + P2.3 公共分类 Git 单源版）
+// - 公共主分类唯一来源：Git 账本 data/category-overrides.json → build-points 写入 points.json 的 categoryId（base 层直接采信），
+//   不拉取/直写在线公共覆盖接口；管理员公共页签只生成 Git 提案 JSON（下载/复制），绝不直写服务端公共表。
+// - 个人偏好层：唯一事实源为主库 personalTaxonomy 表（按身份分库）。本模块负责：
+//   ① 用启动时已加载的个人草稿水合内存 index（纯视图）；② 保存/删除先 await 主库事务成功（同事务 Outbox）再更新内存视图；
+//   ③ 订阅主库 personalTaxonomy / sync-remote 变更（含引擎 pull 落库、跨标签 BroadcastChannel 广播）自动刷新内存视图；
+//   ④ 跨标签换号/登出（localStorage storage 事件）触发整页刷新切身份库。
+import { readUser, USER_KEY, TOKEN_KEY } from '../auth-session.js';
 import { download } from '../download.js';
 import { buildCategoryOverrideProposal } from '../../domain/taxonomy/git-proposal.js';
-import { createTaxonomyRuntime, readPersonalDraftsFromKey } from './runtime.js';
-
-const STATUS_TEXT = {
-  idle: '云端同步准备中',
-  syncing: '正在同步到云端…',
-  synced: '个人偏好已同步到云端',
-  pending: '离线待同步（已保存在本机，联网后自动补推）',
-};
+import { createTaxonomyRuntime } from './runtime.js';
 
 function defaultStorage() {
   try { return globalThis.localStorage || null; } catch { return null; }
 }
 
-/**
- * @param {object} opts
- * @param {Array} opts.points Git 构建点位（categoryId 已含公共覆盖）
- * @param {object} [opts.gitCategoryOverrides] Git 账本 data/category-overrides.json 的 { pid: categoryId }（用于徽标与累积提案基底）
- * @param {Function} [opts.personalSyncFactory] 注入统一 SyncCore 个人分类 controller 工厂（成员用；未注入时仅本机存储）
- */
-export function bootstrapTaxonomySync({ points, storage = defaultStorage(), userId: optUserId, gitCategoryOverrides = {}, autoStart = true, personalSyncFactory = null } = {}) {
+export function bootstrapTaxonomySync({
+  points,
+  storage = defaultStorage(),
+  userId: optUserId,
+  gitCategoryOverrides = {},
+  personalDrafts = {},
+  store = null,
+} = {}) {
   const user = readUser();
-  const token = readToken();
-  const isLoggedIn = optUserId !== undefined && optUserId !== null ? true : !!(user && user.id && token);
-  const userId = isLoggedIn ? (optUserId !== undefined ? optUserId : user.id) : null;
+  const userId = optUserId !== undefined ? optUserId : (user && user.id ? user.id : null);
+  const isLoggedIn = !!userId;
   const isAdmin = isLoggedIn && user && user.role === 'admin';
 
-  // 清理 P2.3 之前残留的旧「在线公共覆盖 localStorage 缓存」键，防止旧缓存误以为仍生效
+  // 清理 P2.3 前残留的旧在线公共覆盖缓存键，防止误以为在线公共层仍生效
   try { if (storage) storage.removeItem('travel-taxonomy-public-cache-v1'); } catch { /* ignore */ }
 
-  // publicDrafts 恒空：公共覆盖已经在 points[i].categoryId（baseMap）里，避免把空 facets 草稿叠进 publicMap 清空 base facets
-  const index = createTaxonomyRuntime(points, { storage, userId, initialPublicDrafts: {} });
+  const index = createTaxonomyRuntime(points, { initialPersonalDrafts: personalDrafts, initialPublicDrafts: {} });
   let currentGitOverrides = { ...(gitCategoryOverrides || {}) };
-  // 若调用方没显式传 gitCategoryOverrides，也允许后续由 loadGitOverrides 异步补入
+  let guestCache = null;
+  let guestCount = 0;
+  let disposed = false;
+  let syncTimer = null;
+  let refreshChain = Promise.resolve();
+
+  const sameDraftMap = (a, b) => JSON.stringify(a || {}) === JSON.stringify(b || {});
+
+  // 从主库重读个人分类并刷新纯内存视图（串行链防并发乱序覆盖）
+  function refreshFromStore() {
+    if (!store || typeof store.listPersonalTaxonomyDrafts !== 'function') return Promise.resolve();
+    refreshChain = refreshChain.then(async () => {
+      if (disposed) return;
+      try {
+        const next = await store.listPersonalTaxonomyDrafts();
+        if (disposed || !next) return;
+        if (!sameDraftMap(index.serializeDrafts(), next)) index.replacePersonalDrafts(next);
+      } catch { /* 读库异常不阻断当前视图 */ }
+    });
+    return refreshChain;
+  }
+
+  let unsubStore = null;
+  if (store && typeof store.subscribe === 'function') {
+    unsubStore = store.subscribe((change) => {
+      if (!change || (change.area !== 'personalTaxonomy' && change.area !== 'sync-remote')) return;
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => { syncTimer = null; void refreshFromStore(); }, 30);
+    });
+  }
+
+  // 游客个人草稿缓存（用于「导入本机游客调整」按钮计数与导入源；异步预读，不阻塞首屏）
+  if (isLoggedIn) {
+    import('../../client/storage/local-db.js')
+      .then((m) => m.openLocalDatabase({ userId: null }))
+      .then((gs) => gs.listPersonalTaxonomyDrafts())
+      .then((g) => { if (!disposed) { guestCache = g || {}; guestCount = Object.keys(guestCache).length; } })
+      .catch(() => {});
+  }
+
+  const win = typeof window !== 'undefined' ? window : null;
+  const onStorageAuth = (e) => {
+    if (!e || (e.key !== USER_KEY && e.key !== TOKEN_KEY)) return;
+    const nowUser = readUser();
+    const nowId = nowUser && nowUser.id ? nowUser.id : null;
+    if (nowId !== userId && win && typeof win.location?.reload === 'function') win.location.reload();
+  };
+  if (win && typeof win.addEventListener === 'function') win.addEventListener('storage', onStorageAuth);
+
+  function wakeSync() {
+    if (!isLoggedIn) return; // 游客库 syncOutbox=false 零上传
+    import('../../client/storage/runtime-sync.js')
+      .then((m) => m.getUserSyncEngine())
+      .then((b) => (b && b.engine ? b.engine.syncNow().catch(() => {}) : null))
+      .catch(() => {});
+  }
+
   async function ensureGitOverridesLoaded(loader) {
     if (typeof loader !== 'function') return;
     try { currentGitOverrides = { ...(await loader()) || {} }; } catch { /* 保留已传值 */ }
   }
 
-  const personalSync = (isLoggedIn && personalSyncFactory)
-    ? personalSyncFactory({ index, storage, userId })
-    : null;
-
-  let guestDraftsCache = isLoggedIn ? readPersonalDraftsFromKey(storage, null) : {};
-
-  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && typeof document !== 'undefined') {
-    window.addEventListener('storage', (e) => {
-      if (e.key !== USER_KEY && e.key !== TOKEN_KEY) return;
-      const nowUser = readUser();
-      const nowId = nowUser && readToken() ? nowUser.id : null;
-      if (nowId !== userId) window.location.reload();
-    });
-  }
-
-  /** 生成 Git 分类提案（绝不写线上公共表）；可选自动下载提案 JSON 文件 */
   async function proposePublicChange({ placeId, draft = null, downloadFile = true } = {}) {
     const r = buildCategoryOverrideProposal({ currentOverrides: currentGitOverrides, placeId, draft });
     if (!r.ok) return { ok: false, message: r.error || '提案生成失败' };
-    // 累积本次提案进内存基底：管理员连续改多个点位时，后续下载的文件包含全部已提议改动（但仍需提交 Git 才生效）
     currentGitOverrides = { ...r.categoryOverrides };
     let downloaded = false, downloadError = '';
-    if (downloadFile && typeof document !== 'undefined') {
+    if (downloadFile) {
       try {
         const dlRes = await download(r.filename, r.text, 'application/json');
         downloaded = !!(dlRes && dlRes.ok !== false);
@@ -81,10 +114,33 @@ export function bootstrapTaxonomySync({ points, storage = defaultStorage(), user
     userId,
     isAdmin,
     index,
-    personalSync,
-    // 兼容旧字段名（不再发起在线公共拉取请求）
+    async savePersonalDraft(placeId, draft) {
+      if (store && typeof store.savePersonalTaxonomy === 'function') {
+        try {
+          const r = await store.savePersonalTaxonomy(placeId, draft);
+          if (!r || !r.ok) return { ok: false, persisted: false, errors: [r && r.error ? r.error : '本机数据库写入失败'] };
+        } catch (e) {
+          return { ok: false, persisted: false, errors: [(e && e.message) || '本机数据库写入失败'] };
+        }
+      }
+      const r = index.applyDraft(placeId, draft, { persist: false });
+      if (r.ok) wakeSync();
+      return r;
+    },
+    async deletePersonalDraft(placeId) {
+      if (store && typeof store.deletePersonalTaxonomy === 'function') {
+        try {
+          await store.deletePersonalTaxonomy(placeId);
+        } catch (e) {
+          return { ok: false, persisted: false, message: (e && e.message) || '本机数据库删除失败' };
+        }
+      }
+      const r = index.resetDraft(placeId, { persist: false });
+      if (r.ok) wakeSync();
+      return r;
+    },
     refreshPublic: () => Promise.resolve({ ok: true, source: 'git-single-source', count: Object.keys(currentGitOverrides).length }),
-    publishPublicChange: (args) => proposePublicChange(args), // 名称保留兼容，内部已是 Git 提案而非直写
+    publishPublicChange: (args) => proposePublicChange(args),
     proposePublicChange,
     ensureGitOverridesLoaded,
     hasGitCategoryOverride: (pid) => Object.prototype.hasOwnProperty.call(currentGitOverrides, pid),
@@ -95,21 +151,36 @@ export function bootstrapTaxonomySync({ points, storage = defaultStorage(), user
       if (cid) return { categoryId: cid, facets: [] };
       return fallbackDraft;
     },
-    importGuestDrafts: () => {
-      if (!personalSync) return { ok: false, count: 0 };
-      const g = readPersonalDraftsFromKey(storage, null);
-      const r = index.importPersonalDrafts(g);
-      return { ok: true, count: r.count };
+    async importGuestDrafts() {
+      if (!isLoggedIn || !store || typeof store.importPersonalTaxonomyBatch !== 'function') return { ok: false, count: 0 };
+      try {
+        let g = guestCache;
+        if (!g) {
+          const m = await import('../../client/storage/local-db.js');
+          const gs = await m.openLocalDatabase({ userId: null });
+          g = await gs.listPersonalTaxonomyDrafts();
+        }
+        if (!g || !Object.keys(g).length) return { ok: true, count: 0 };
+        const r = await store.importPersonalTaxonomyBatch(g);
+        if (!r || !r.ok) return { ok: false, count: 0 };
+        index.importPersonalDrafts(g, { persist: false });
+        wakeSync();
+        return { ok: true, count: r.count || Object.keys(g).length };
+      } catch {
+        return { ok: false, count: 0 };
+      }
     },
-    guestDraftCount: () => Object.keys(guestDraftsCache).length,
-    personalStatusText: () => {
-      if (!personalSync) return '仅保存在本机浏览器（游客不上云）';
-      return STATUS_TEXT[personalSync.status()] || '云端同步中';
+    guestDraftCount: () => (guestCache ? Object.keys(guestCache).length : guestCount),
+    personalStatusText: () => (isLoggedIn ? '本机主库已保存 · 统一同步队列自动同步云端' : '仅保存在本机浏览器（游客不上云）'),
+    onPersonalStatus: (fn) => { try { fn('saved'); } catch { /* ignore */ } return () => {}; },
+    refreshFromStore,
+    dispose: () => {
+      disposed = true;
+      if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+      if (unsubStore) { try { unsubStore(); } catch { /* ignore */ } unsubStore = null; }
+      if (win && typeof win.removeEventListener === 'function') win.removeEventListener('storage', onStorageAuth);
     },
-    onPersonalStatus: (fn) => (personalSync && typeof personalSync.onStatus === 'function' ? personalSync.onStatus(fn) : () => {}),
-    dispose: () => { if (personalSync) personalSync.dispose(); },
   };
 
-  if (autoStart && personalSync) void personalSync.start().catch(() => {});
   return controller;
 }

@@ -172,7 +172,7 @@ import {
 
 // ── 4) 客户端主库 DB v5 placeRatings：同事务 Outbox、本地旧 Visit.rating 迁移、备份与远端落库 ──
 {
-  assert.equal(TRIP_DB_VERSION, 5);
+  assert.ok(TRIP_DB_VERSION >= 5);
   assert.ok(TRIP_STORES.includes('placeRatings'));
 
   // 构造含旧 Visit.rating 的 memory 驱动模拟 v4 本地库升级

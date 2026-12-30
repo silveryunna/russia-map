@@ -1,9 +1,9 @@
-// P1.3 扩展 EntityAdapter：prefs（fieldMerge）、taxonomy_personal（drafts+deletedKeys fieldMerge）、track_meta（baseRevision + 自定义表存储）
-// 它们复用现有业务表（user_preferences / member_taxonomy_overrides / track_sessions），通过自定义 storage 钩子接入
+// 自定义 storage 的 EntityAdapter：prefs（fieldMerge）与 track_meta（baseRevision + 自定义表存储）
+// taxonomy_personal 已于 015 重构为标准行级实体（personal_taxonomy_rows），走 adapters.js 默认行配置，不再在此自定义。
+// 它们复用现有业务表（user_preferences / track_sessions），通过自定义 storage 钩子接入
 // 同一个 SyncCore 内核与唯一 sync_ops 流水（不写独立流水、不另开同步轨）。
 
 import { sanitizeCloudPayload, mergeAccountPayloads } from '../../src/domain/prefs/model.js';
-import { validateDraftsMap } from '../../src/domain/taxonomy/model.js';
 import { validateSessionMeta, rowToDto } from '../modules/tracks.js';
 
 function checkJsonBytes(obj, maxBytes, label) {
@@ -64,61 +64,6 @@ export function createPrefsAdapter(db) {
     toDto(row) {
       const v = sanitizeCloudPayload(row ? JSON.parse(row.data_json) : null, Date.now());
       return v.ok ? v.value : {};
-    },
-  };
-}
-
-export function createTaxonomyPersonalAdapter(db) {
-  const selectSql = db.prepare('SELECT data_json, revision, updated_at_ms FROM member_taxonomy_overrides WHERE owner_id = ?');
-  const upsertSql = db.prepare(`
-    INSERT INTO member_taxonomy_overrides(owner_id, data_json, revision, updated_at_ms) VALUES (?, ?, ?, ?)
-    ON CONFLICT(owner_id) DO UPDATE SET data_json = excluded.data_json, revision = excluded.revision, updated_at_ms = excluded.updated_at_ms
-  `);
-  const cleanDrafts = (raw) => {
-    const v = validateDraftsMap(raw || {});
-    return v.ok ? v.value : {};
-  };
-  return {
-    entityType: 'taxonomy_personal',
-    singleton: true,
-    singletonId: 'self',
-    maxBytes: 256 * 1024,
-    storage: {
-      select: (ownerId) => toStdRow(selectSql.get(ownerId), ownerId),
-      upsert: ({ ownerId, clean, rev, nowMs }) => upsertSql.run(ownerId, JSON.stringify(clean.drafts || {}), rev, nowMs),
-      softDelete: ({ ownerId, rev, nowMs }) => upsertSql.run(ownerId, '{}', rev, nowMs),
-      rowClean: (row) => ({ drafts: cleanDrafts(JSON.parse(row.data_json || '{}')) }),
-    },
-    validate(data, id) {
-      if (id !== 'self') return 'taxonomy_personal 的 id 必须为 self';
-      if (!data || typeof data !== 'object' || Array.isArray(data)) return 'data 必须是 { drafts, deletedKeys? } 对象';
-      const v = validateDraftsMap(data.drafts || {});
-      if (!v.ok) return '个人分类覆盖校验失败：' + v.errors.join('；');
-      const sizeErr = checkJsonBytes({ drafts: v.value }, 256 * 1024, '个人分类覆盖数据');
-      if (sizeErr) return sizeErr;
-      if (data.deletedKeys !== undefined) {
-        if (!Array.isArray(data.deletedKeys) || data.deletedKeys.length > 3000 || data.deletedKeys.some((k) => typeof k !== 'string' || !k || k.length > 80)) {
-          return 'deletedKeys 必须是不超过 3000 个合法点位 id 的字符串数组';
-        }
-      }
-      return '';
-    },
-    // 合并语义：以服务端现有 drafts 为底，先删除 incoming.deletedKeys（客户端本地「恢复默认」删除意图），再覆盖 incoming.drafts 同名项
-    mergeData(existingDto, incoming) {
-      const merged = { ...(existingDto?.drafts || {}) };
-      for (const k of (incoming.deletedKeys || [])) delete merged[k];
-      Object.assign(merged, cleanDrafts(incoming.drafts || {}));
-      return { drafts: merged };
-    },
-    cleanData(source) {
-      // 注意：source 在 mergeData 后是 { drafts: merged }；兼容直接传纯 drafts 的情况
-      if (source && source.drafts && typeof source.drafts === 'object') return { drafts: cleanDrafts(source.drafts) };
-      return { drafts: cleanDrafts(source || {}) };
-    },
-    toDto(row) {
-      let drafts = {};
-      try { drafts = JSON.parse(row.data_json || '{}') || {}; } catch { drafts = {}; }
-      return { drafts: cleanDrafts(drafts) };
     },
   };
 }

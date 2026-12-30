@@ -11,7 +11,6 @@ import { categoryBadgeHtml } from '../shared/category-badge.js';
 import { PUBLIC_FACET_DEFS } from '../domain/taxonomy/facets.js';
 import { getCategoryNode } from '../domain/taxonomy/registry.js';
 import { bootstrapTaxonomySync } from '../shared/taxonomy/cloud-bootstrap.js';
-import { createTaxonomyPersonalSyncController } from '../client/storage/taxonomy-sync-controller.js';
 import { getPlaceDirectory } from '../shared/place-directory.js';
 import { installShortcuts } from '../shared/shortcuts.js';
 import { mountShareButton } from '../shared/share.js';
@@ -84,6 +83,7 @@ export function mountListPage(el = null, ctx = {}) {
   let io = null;
 
   const geoPoints = () => points.filter((p) => !p.pending);
+  const mainDraftsSafe = (s) => s.listPersonalTaxonomyDrafts().catch(() => ({}));
   const categoryIdOf = (p) => (taxRuntime && typeof taxRuntime.categoryIdOfPoint === 'function' ? taxRuntime.categoryIdOfPoint(p) : (p.categoryId || ''));
   const isChecked = (p) => state.checked.has(p.id);
   const currentFiltered = () => filterListPoints(points, filterState, { isChecked, categoryIdOf, regionOf: (p) => regionOf(p, regionIndex) });
@@ -459,14 +459,16 @@ export function mountListPage(el = null, ctx = {}) {
     ]);
     if (disposed) return;
     points = visiblePoints(points, regionIndex);
-    taxRuntime = bootstrapTaxonomySync({
+    const taxMainStore = visitRepo && visitRepo.store ? visitRepo.store : null;
+    const personalDraftsInit = taxMainStore ? await mainDraftsSafe(taxMainStore) : {};
+    const taxCtl = bootstrapTaxonomySync({
       points,
       gitCategoryOverrides: await getPlaceDirectory().getCategoryOverrides().catch(() => ({})),
-      personalSyncFactory: ({ index }) => createTaxonomyPersonalSyncController({
-        index,
-        engineProvider: () => import('../client/storage/runtime-sync.js').then((m) => m.getUserSyncEngine()).then((r) => (r && r.engine) || null),
-      }),
-    }).index;
+      personalDrafts: personalDraftsInit,
+      store: taxMainStore,
+    });
+    taxRuntime = taxCtl.index;
+    _cleanups.push(() => { try { taxCtl.dispose(); } catch { /* ignore */ } });
     _trackSub(taxRuntime, 'onChange', () => { renderResults(); });
     state.checked = new Set(Object.keys(visitRepo.getCheckins()));
     if (visitRepo.degraded) showDegradedBanner('IndexedDB 不可用，打卡改动只会留在内存、刷新即丢；请关闭隐私模式或检查浏览器存储权限');

@@ -163,7 +163,13 @@ export function createSyncEngine({
 
   async function applyExtensionChanges(et, ext, list) {
     if (!list.length) return 0;
-    await ext.applyRemote(list, extCtx);
+    const r = await ext.applyRemote(list, extCtx);
+    // 若 handler 显式返回 appliedIds（或未全部确认），必须核对覆盖本批全部 id，否则抛错阻断 baseline 与游标（防静默漏拉）
+    if (r && Array.isArray(r.appliedIds)) {
+      const okSet = new Set(r.appliedIds);
+      const missing = list.filter((ch) => !okSet.has(ch.id));
+      if (missing.length) throw new Error(`扩展实体 ${et} 有 ${missing.length} 条远端变更未确认落库，阻断游标推进`);
+    }
     const baselines = await extCtx.readBaselines(et);
     for (const ch of list) {
       const cmp = cmpFromRemote(ext, ch);
@@ -375,7 +381,6 @@ export function createSyncEngine({
             if (!r) { missing.push(it); continue; }
             try {
               if (r.status === 'applied') {
-                await outbox.remove(it.id);
                 const ext = extensions[it.entity];
                 if (ext) {
                   if (r.serverData !== undefined && typeof ext.applyRemote === 'function') {
@@ -396,6 +401,8 @@ export function createSyncEngine({
                   for (const x of toRebase) x.baseRevision = r.revision;
                   if (toRebase.length) await outbox.patchMany(toRebase);
                 }
+                // 本地收尾（serverRevision/基线/扩展回写）全部成功后才出队；中途抛错保留队列项重放，靠服务端幂等与本地重入收敛
+                await outbox.remove(it.id);
               } else if (r.status === 'conflict') {
                 await outbox.patch(it.id, {
                   status: 'conflict',

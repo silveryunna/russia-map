@@ -114,28 +114,28 @@ export function createTaxonomyIndex({ points = [], drafts, personalDrafts, publi
     return formDraftFor(placeId, 'effective');
   }
 
-  function applyDraft(placeId, rawDraft) {
+  function applyDraft(placeId, rawDraft, opts = {}) {
     if (!baseMap.has(placeId)) return { ok: false, errors: ['未知点位 ' + placeId], persisted: false };
     const v = validateTaxonomyDraft(rawDraft);
     if (!v.ok) return { ok: false, errors: v.errors, persisted: false };
     personalMap.set(placeId, v.value);
     recomputeOne(placeId);
-    const persisted = persistPersonalNow();
+    const persisted = opts.persist === false ? true : persistPersonalNow();
     notify([placeId]);
     return { ok: true, errors: [], persisted };
   }
 
-  function resetDraft(placeId) {
+  function resetDraft(placeId, opts = {}) {
     if (!baseMap.has(placeId)) return { ok: false, persisted: false };
     personalMap.delete(placeId);
     recomputeOne(placeId);
-    const persisted = persistPersonalNow();
+    const persisted = opts.persist === false ? true : persistPersonalNow();
     notify([placeId]);
     return { ok: true, persisted };
   }
 
   // 显式导入（如“导入本机游客调整”）：合并进个人层、触发一次个人持久化与一次批量通知；由订阅方决定是否上云
-  function importPersonalDrafts(rawMap) {
+  function importPersonalDrafts(rawMap, opts = {}) {
     const ids = [];
     for (const [id, raw] of Object.entries(rawMap || {})) {
       if (!baseMap.has(id)) continue;
@@ -145,7 +145,7 @@ export function createTaxonomyIndex({ points = [], drafts, personalDrafts, publi
       recomputeOne(id);
       ids.push(id);
     }
-    const persisted = persistPersonalNow();
+    const persisted = opts.persist === false ? true : persistPersonalNow();
     notify(ids);
     return { ok: true, count: ids.length, ids, persisted };
   }

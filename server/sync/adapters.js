@@ -7,14 +7,14 @@
 
 import { validateTrip, validateVisit, validateTransitLeg, TRIP_VISIBILITIES } from '../../src/domain/trip/schema.js';
 import { placeRatingSyncData, validatePlaceRatingData } from '../../src/domain/place-rating.js';
-import { createPrefsAdapter, createTaxonomyPersonalAdapter, createTrackMetaAdapter } from './extra-adapters.js';
+import { personalTaxonomySyncData, validatePersonalTaxonomyData } from '../../src/domain/taxonomy/model.js';
+import { createPrefsAdapter, createTrackMetaAdapter } from './extra-adapters.js';
 
-/** SyncCore 默认完整实体注册表（共 7 类：trip/visit/leg + prefs/taxonomy_personal/track_meta + P2.1 place_rating；唯一注册表入口） */
+/** SyncCore 默认完整实体注册表（共 7 类：trip/visit/leg + place_rating/taxonomy_personal 标准行实体 + prefs/track_meta 自定义表实体；唯一注册表入口） */
 export function createDefaultSyncAdapters(db) {
   return [
     ...createBaseRevisionAdapters(),
     createPrefsAdapter(db),
-    createTaxonomyPersonalAdapter(db),
     createTrackMetaAdapter(db),
   ];
 }
@@ -118,6 +118,30 @@ export function createBaseRevisionAdapters() {
           String(clean.mode || 'other'),
           Number.isInteger(clean.actualMinutes) ? clean.actualMinutes : null,
         ];
+      },
+      resolveContext() {
+        return {};
+      },
+      toDto(row) {
+        return baseDto(row);
+      },
+    },
+    {
+      entityType: 'taxonomy_personal',
+      table: 'personal_taxonomy_rows',
+      maxBytes: 8_000,
+      columnNames: ['category_id'],
+      ignoreVisibilityInRow: true,
+      validate(data, id) {
+        const env = checkEnvelope(data, id, this.maxBytes);
+        if (env) return env;
+        return validatePersonalTaxonomyData(data, id);
+      },
+      cleanData(data) {
+        return personalTaxonomySyncData(data, data.id);
+      },
+      columnValues(clean) {
+        return [String(clean.categoryId || '')];
       },
       resolveContext() {
         return {};

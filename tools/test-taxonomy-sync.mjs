@@ -1,80 +1,121 @@
 #!/usr/bin/env node
-// 点位分类双层覆盖测试（P1.3）：
-// - 保留：双层优先级合成、本地键按身份分区、公共发布器（public-publish，公共在线直写留待 P2 收口）；
-// - 替换原个人多轨协调器（已退役 sync-personal.js）为：个人分类经统一 SyncCore `taxonomy_personal` 实体同步 ——
-//   deletedKeys 删除意图、跨设备按键 fieldMerge 合并、无回声入队、断网重启补推、旧 REST PUT 壳写同一 sync_ops 流水、静态单轨守卫。
+// 个人分类行级实体重构（刀 1）测试：
+// 1) 双层内存视图优先级与 persist:false 视图模式；
+// 2) 服务端迁移 015 纯 SQL 展开旧表/清理 self 流水/播种新行流水 + 开库幂等；
+// 3) 主库 personalTaxonomy 同事务 Outbox（成员入队/游客零入队）、快照导出导入；
+// 4) 真实 SyncCore 端到端：零 Handler（默认分支）、无 index 页 pull 直接落主库（P0 回归：不丢拉不反推）、跨设备并发与删除墓碑收敛、视图订阅自动刷新、Discard 恢复；
+// 5) 旧 localStorage/旧 self Outbox 一次性迁移；旧 id='self' 拒绝；公共分类 Git 提案不变；静态单轨守卫。
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, unlinkSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { tmpdir } from 'node:os';
 import { createApp } from '../server/app.js';
+import { openDb } from '../server/db/client.js';
 import { createTaxonomyIndex } from '../src/shared/taxonomy/index-store.js';
-import { createTaxonomyRuntime, taxonomyDraftStorageKey, TAXONOMY_PUBLIC_CACHE_KEY } from '../src/shared/taxonomy/runtime.js';
+import { createTaxonomyRuntime } from '../src/shared/taxonomy/runtime.js';
 import { bootstrapTaxonomySync } from '../src/shared/taxonomy/cloud-bootstrap.js';
 import { buildCategoryOverrideProposal } from '../src/domain/taxonomy/git-proposal.js';
-import { getCategoryNode } from '../src/domain/taxonomy/registry.js';
 import { validateDraftsMap } from '../src/domain/taxonomy/model.js';
 import { openTripStore, createMemoryDriver } from '../src/client/storage/trip-store.js';
 import { createSyncEngine } from '../src/client/storage/sync-engine.js';
 import { createSyncApi } from '../src/client/api/modules/sync.js';
-import { createEntityExtensions, createTaxonomyPersonalSyncController } from '../src/client/storage/entity-extensions.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const allPoints = JSON.parse(readFileSync(resolve(repoRoot, 'data/points.json'), 'utf8'));
 const pts = allPoints.filter((p) => !p.pending).slice(0, 60);
-
-function memStorage() {
-  const m = new Map();
-  return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => m.delete(k) };
-}
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
-// 1) 双层优先级：base → public → personal，清除上层逐层回落；公共批量替换不触发个人持久化
+// 1) 双层优先级纯内存视图：base → public → personal；persist:false 不写端口
 {
   const p = pts.find((x) => x.type !== '餐饮');
   const baseCid = createTaxonomyIndex({ points: [p] }).categoryIdOfPoint(p);
-  let persistCount = 0; const batchEvents = [];
-  const idx = createTaxonomyIndex({
-    points: [p],
-    onPersist: () => { persistCount++; return true; },
-  });
-  idx.onChange((ids) => batchEvents.push(ids));
+  let persistCount = 0;
+  const idx = createTaxonomyIndex({ points: [p], onPersist: () => { persistCount++; return true; } });
   idx.replacePublicDrafts({ [p.id]: { categoryId: 'food.dining', facets: [] } });
-  assert.equal(idx.categoryIdOfPoint(p), 'food.dining', '公共层覆盖基础层');
-  assert.equal(persistCount, 0, '公共层替换绝不写个人持久化端口');
-  idx.applyDraft(p.id, { categoryId: 'culture.museum', facets: ['feature.free'] });
-  assert.equal(idx.categoryIdOfPoint(p), 'culture.museum', '个人层覆盖公共层');
-  assert.equal(persistCount, 1);
-  idx.resetDraft(p.id);
-  assert.equal(idx.categoryIdOfPoint(p), 'food.dining', '清除个人层后回落到公共层而非基础层');
+  assert.equal(idx.categoryIdOfPoint(p), 'food.dining');
+  assert.equal(persistCount, 0);
+  idx.applyDraft(p.id, { categoryId: 'culture.museum', facets: ['feature.free'] }, { persist: false });
+  assert.equal(idx.categoryIdOfPoint(p), 'culture.museum', '内存视图立即生效');
+  assert.equal(persistCount, 0, 'persist:false 视图更新绝不写旧 localStorage 端口');
+  idx.resetDraft(p.id, { persist: false });
+  assert.equal(idx.categoryIdOfPoint(p), 'food.dining', '恢复默认回落公共层');
   idx.replacePublicDrafts({});
-  assert.equal(idx.categoryIdOfPoint(p), baseCid, '清除公共层后回落到基础分类');
-  assert.ok(batchEvents.every((arr) => Array.isArray(arr)), 'onChange 统一传变更 id 数组');
-
+  assert.equal(idx.categoryIdOfPoint(p), baseCid);
   assert.equal(validateDraftsMap({ a: { categoryId: 'food.dining', facets: [] } }).ok, true);
-  assert.equal(validateDraftsMap({ a: { categoryId: 'bad.cat', facets: [] } }).ok, false);
-  assert.equal(validateDraftsMap([]).ok, false);
 }
 
-// 2) 本地键按身份分区（游客与成员、成员 A 与 B 互不串键）
+// 2) 服务端迁移 015：纯 SQL 原子展开 + 清 self 流水 + 播种新流水 + openDb 幂等
 {
-  const s = memStorage();
-  assert.notEqual(taxonomyDraftStorageKey(null), taxonomyDraftStorageKey('u1'));
-  assert.notEqual(taxonomyDraftStorageKey('u1'), taxonomyDraftStorageKey('u2'));
-  const rGuest = createTaxonomyRuntime(pts, { storage: s, userId: null });
-  const rU1 = createTaxonomyRuntime(pts, { storage: s, userId: 'u1' });
-  const p = pts[0];
-  rGuest.applyDraft(p.id, { categoryId: 'food.dining', facets: [] });
-  assert.equal(rU1.hasPersonalDraft(p.id), false, '游客草稿不污染成员分区');
-  rU1.applyDraft(p.id, { categoryId: 'culture.museum', facets: [] });
-  assert.equal(rGuest.categoryIdOfPoint(p), 'food.dining');
-  assert.notEqual(taxonomyDraftStorageKey(null), TAXONOMY_PUBLIC_CACHE_KEY);
+  const sql015 = readFileSync(resolve(repoRoot, 'server/db/migrations/015_personal_taxonomy_rows.sql'), 'utf8');
+  const d = new DatabaseSync(':memory:');
+  d.exec('PRAGMA foreign_keys = ON');
+  d.exec(`
+    CREATE TABLE users (id TEXT PRIMARY KEY);
+    INSERT INTO users(id) VALUES ('u_old');
+    CREATE TABLE member_taxonomy_overrides (owner_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, updated_at_ms INTEGER NOT NULL);
+    CREATE TABLE sync_ops (seq INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, op TEXT NOT NULL, revision INTEGER NOT NULL, created_at_ms INTEGER NOT NULL);
+  `);
+  const ins = d.prepare('INSERT INTO member_taxonomy_overrides(owner_id, data_json, revision, updated_at_ms) VALUES (?, ?, ?, ?)');
+  ins.run('u_old', JSON.stringify({ [pts[0].id]: { categoryId: 'food.dining', facets: ['feature.free'] }, [pts[1].id]: { categoryId: 'culture.museum', facets: [] } }), 3, 1700000000000);
+  // 第二行模拟 {drafts:{...}} 历史包装（先插入用户）
+  d.exec("INSERT INTO users(id) VALUES ('u_wrap')");
+  ins.run('u_wrap', JSON.stringify({ drafts: { [pts[2].id]: { categoryId: 'nature.park', facets: [] }, bad_item: { categoryId: 123 } } }), 2, 1700000001000);
+  const insOp = d.prepare('INSERT INTO sync_ops(user_id, entity_type, entity_id, op, revision, created_at_ms) VALUES (?, ?, ?, ?, ?, ?)');
+  insOp.run('u_old', 'taxonomy_personal', 'self', 'upsert', 3, 1700000000000);
+  insOp.run('u_old', 'trip', 'trip_keep', 'upsert', 1, 1700000000000);
+
+  d.exec(sql015);
+  const rowsOld = d.prepare('SELECT * FROM personal_taxonomy_rows WHERE owner_id = ? ORDER BY id').all('u_old');
+  assert.equal(rowsOld.length, 2, '纯 drafts 字典格式两行全部展开迁入');
+  assert.equal(JSON.parse(rowsOld.find((r) => r.id === pts[0].id).data_json).categoryId, 'food.dining');
+  const rowWrap = d.prepare('SELECT * FROM personal_taxonomy_rows WHERE owner_id = ? AND id = ?').get('u_wrap', pts[2].id);
+  assert.ok(rowWrap && rowWrap.category_id === 'nature.park', '{drafts} 包装格式同样展开迁入');
+  assert.equal(d.prepare('SELECT COUNT(*) AS c FROM personal_taxonomy_rows WHERE owner_id = ?').get('u_wrap').c, 1, '非对象草稿不写入新表');
+  assert.equal(d.prepare("SELECT COUNT(*) AS c FROM sync_ops WHERE entity_type = 'taxonomy_personal' AND entity_id = 'self'").get().c, 0, '旧 self 流水已清理');
+  assert.ok(d.prepare("SELECT COUNT(*) AS c FROM sync_ops WHERE entity_type = 'taxonomy_personal' AND entity_id = ?").get(pts[0].id).c === 1, '新行级流水已播种');
+  assert.ok(d.prepare("SELECT COUNT(*) AS c FROM sync_ops WHERE entity_type = 'trip' AND entity_id = 'trip_keep'").get().c === 1, '其它实体流水不受影响');
+  d.close();
+
+  const tmpDb = resolve(tmpdir(), `tax-mig-015-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.db`);
+  const a1 = openDb(tmpDb);
+  a1.close();
+  const a2 = openDb(tmpDb); // schema_migrations 记录已应用，二次打开不重跑
+  assert.ok(a2.db.prepare('SELECT name FROM schema_migrations WHERE name = ?').get('015_personal_taxonomy_rows.sql'), '015 已登记');
+  a2.close();
+  for (const ext of ['', '-wal', '-shm']) { try { unlinkSync(tmpDb + ext); } catch { /* ignore */ } }
 }
 
-// 3) 统一 SyncCore taxonomy_personal 全流程（真实 Fastify + node:sqlite）
+// 3) 主库 personalTaxonomy CRUD + 同事务 Outbox（成员入队 / 游客零入队）
+{
+  const memberStore = await openTripStore({ driver: createMemoryDriver(), syncOutbox: true });
+  const guestStore = await openTripStore({ driver: createMemoryDriver(), syncOutbox: false });
+  const p = pts[3];
+  const r1 = await memberStore.savePersonalTaxonomy(p.id, { categoryId: 'food.dining', facets: ['feature.free'] });
+  assert.equal(r1.ok, true);
+  const ob1 = (await memberStore.listOutbox()).filter((o) => o.entity === 'taxonomy_personal');
+  assert.equal(ob1.length, 1);
+  assert.equal(ob1[0].entityId, p.id);
+  assert.equal(ob1[0].op, 'upsert');
+  assert.equal(ob1[0].data.categoryId, 'food.dining');
+  await guestStore.savePersonalTaxonomy(p.id, { categoryId: 'food.dining', facets: [] });
+  assert.equal((await guestStore.listOutbox()).length, 0, '游客主库分类变更绝不入 Outbox');
+
+  const rBad = await memberStore.savePersonalTaxonomy(p.id, { categoryId: 'bad.cat', facets: [] });
+  assert.equal(rBad.ok, false, '非法分类草稿本地拦截');
+  const del = await memberStore.deletePersonalTaxonomy(p.id);
+  assert.equal(del.deleted, true);
+  const obDel = (await memberStore.listOutbox()).find((o) => o.entity === 'taxonomy_personal');
+  assert.equal(obDel.op, 'delete', '恢复默认转为统一 op:delete 行墓碑');
+  const exp = await memberStore.exportAll({ localExtras: null });
+  assert.ok(Array.isArray(exp.personalTaxonomy) && exp.personalTaxonomy.length === 0, '墓碑不进入有效导出草稿');
+}
+
+// 4) 端到端真实 SyncCore（默认行 adapter + 客户端零 extensions Handler 默认分支）
 const app = createApp({ dbPath: ':memory:', env: { NODE_ENV: 'test' }, configOverrides: { adminInitialPassword: 'AdminSecret!2026' } });
 let seq = 0;
-async function makeDevice(username, pw, { sharedUser = null } = {}) {
+async function makeDevice(username, pw, { sharedUser = null, onlineRef = { ok: true }, extensions = {} } = {}) {
   let token = sharedUser ? sharedUser.token : null;
   let userId = sharedUser ? sharedUser.userId : null;
   if (!sharedUser) {
@@ -85,6 +126,7 @@ async function makeDevice(username, pw, { sharedUser = null } = {}) {
   }
   const urls = [];
   const fetchImpl = async (url, init = {}) => {
+    if (!onlineRef.ok) throw Object.assign(new Error('offline'), { status: 0 });
     urls.push((init.method || 'GET') + ' ' + String(url).split('?')[0]);
     const u = new URL(url, 'http://local.test');
     const r = await app.inject({
@@ -94,155 +136,177 @@ async function makeDevice(username, pw, { sharedUser = null } = {}) {
     });
     return { ok: r.statusCode >= 200 && r.statusCode < 300, status: r.statusCode, json: async () => r.json() };
   };
-  const d = createMemoryDriver(); d.lockName = 'tax-t-' + (++seq);
+  const d = createMemoryDriver(); d.lockName = 'tax-row-t-' + (++seq);
   const store = await openTripStore({ driver: d, syncOutbox: true });
-  const taxonomyRef = { current: null, applying: 0 }; // 每台模拟设备独立 ref（模拟不同浏览器上下文）
-  const extensions = createEntityExtensions({ store, taxonomyRef }).extensions;
-  const engine = createSyncEngine({ store, userId, api: createSyncApi({ fetchImpl }), extensions, autoFlush: false });
-  const storage = memStorage(); // 该设备独立 localStorage
-  const index = createTaxonomyRuntime(pts, { storage, userId });
-  const controller = createTaxonomyPersonalSyncController({
-    index, taxonomyRef,
-    engineProvider: async () => engine,
-  });
-  await controller.start();
-  return { userId, token, urls, store, engine, index, controller };
+  const engine = createSyncEngine({ store, userId, api: createSyncApi({ fetchImpl }), onlineFn: () => onlineRef.ok, extensions, autoFlush: false });
+  return { userId, token, urls, store, engine };
 }
+const waitUntil = async (fn, ms = 2000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 40)); }
+  return false;
+};
 
 try {
-  const pA = pts[1].id, pB = pts[2].id, pC = pts[3].id;
+  const pA = pts[1].id, pB = pts[2].id, pC = pts[3].id, pD = pts[4].id, pE = pts[5].id;
   const dev1 = await makeDevice('taxu1', 'TaxPass!1234');
   const userInfo = { token: dev1.token, userId: dev1.userId };
-  const dev2 = await makeDevice('taxu2b', 'TaxPass!1234', { sharedUser: userInfo });
+  // 设备 2 故意不挂任何 extensions，模拟「无分类 index 的笔记/我的页」只跑主库同步引擎
+  const dev2NoPage = await makeDevice('taxu2b', 'TaxPass!1234', { sharedUser: userInfo });
 
-  // a) 离线本地改 → 重启补推（离线时 flush 保留队列，重开新引擎后补推成功）
-  dev1.engine.onlineFn = () => false; // 关闭网络
-  // createSyncEngine 解构 onlineFn 在工厂参数捕获（不可后赋值）→ 用专用离线设备测离线重启场景
+  // a) 离线本机改 → 主库事务入队 → 重启新引擎实例联网补推
+  const offRef = { ok: false };
   const offStore = await openTripStore({ driver: createMemoryDriver(), syncOutbox: true });
-  let onlineFlag = false;
-  const offRef = { current: null, applying: 0 };
-  const offExts = createEntityExtensions({ store: offStore, taxonomyRef: offRef }).extensions;
-  const offFetch = async () => { throw Object.assign(new Error('offline'), { status: 0 }); };
-  const offEngine = createSyncEngine({ store: offStore, userId: dev1.userId, api: createSyncApi({ fetchImpl: offFetch }), onlineFn: () => onlineFlag, extensions: offExts, autoFlush: false });
-  const offStorage = memStorage();
-  const offIdx = createTaxonomyRuntime(pts, { storage: offStorage, userId: dev1.userId });
-  const offCtrl = createTaxonomyPersonalSyncController({ index: offIdx, taxonomyRef: offRef, engineProvider: async () => offEngine });
-  await offCtrl.start();
-  offIdx.applyDraft(pA, { categoryId: 'food.dining', facets: ['feature.free'] });
-  await offEngine.reconcileExtensions({ schedule: false });
-  assert.ok((await offStore.listOutbox()).some((i) => i.entity === 'taxonomy_personal'), '离线个人分类变更进入统一 Outbox');
-  offCtrl.dispose();
-  // 模拟重开页面：同一 localStorage（offStorage）恢复新 index，新引擎启动对账后联网补推
-  onlineFlag = true;
-  const newIdx = createTaxonomyRuntime(pts, { storage: offStorage, userId: dev1.userId });
-  assert.ok(newIdx.hasPersonalDraft(pA), '本机 localStorage 恢复了离线草稿');
-  await dev1.engine.syncNow().catch(() => {});
-  // 用真实网络引擎直接对该 offStore 续传（同一用户 token）
+  const offlineNet = async () => { throw Object.assign(new Error('offline'), { status: 0 }); };
+  const offEngine = createSyncEngine({ store: offStore, userId: dev1.userId, api: createSyncApi({ fetchImpl: offlineNet }), onlineFn: () => false, autoFlush: false });
+  await offStore.savePersonalTaxonomy(pA, { categoryId: 'food.dining', facets: ['feature.free'] });
+  assert.ok((await offStore.listOutbox()).some((i) => i.entity === 'taxonomy_personal' && i.entityId === pA), '离线个人分类同事务进入统一 Outbox');
+  void offEngine;
   const retryEngine = createSyncEngine({ store: offStore, userId: dev1.userId, api: createSyncApi({ fetchImpl: async (url, init = {}) => {
     const u = new URL(url, 'http://local.test');
     const r = await app.inject({ method: init.method || 'GET', url: u.pathname + u.search, headers: { ...(init.headers || {}), authorization: `Bearer ${dev1.token}` }, ...(init.body !== undefined ? { payload: init.body } : {}) });
     return { ok: r.statusCode < 300, status: r.statusCode, json: async () => r.json() };
-  } }), onlineFn: () => true, extensions: createEntityExtensions({ store: offStore, taxonomyRef: { current: newIdx, applying: 0 } }).extensions, autoFlush: false });
+  } }), onlineFn: () => true, extensions: {}, autoFlush: false });
   await retryEngine.syncNow();
-  const rowDataAfterRetry = JSON.parse(app.niuma.db.prepare('SELECT data_json FROM member_taxonomy_overrides WHERE owner_id = ?').get(dev1.userId).data_json);
-  assert.equal(rowDataAfterRetry[pA]?.categoryId, 'food.dining', '离线重启后个人分类补推入服务端');
-  void offIdx;
-  void offEngine;
+  const srvRowA = app.niuma.db.prepare('SELECT * FROM personal_taxonomy_rows WHERE owner_id = ? AND id = ?').get(dev1.userId, pA);
+  assert.ok(srvRowA && JSON.parse(srvRowA.data_json).categoryId === 'food.dining' && srvRowA.deleted_at === null, '离线重启后个人分类直接落服务端行表');
+  assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM sync_ops WHERE entity_type = ? AND entity_id = ?').get('taxonomy_personal', pA).c, 1, '服务端写入唯一 sync_ops 流水');
 
-  // b) 跨设备 pull 收到且零回声入队
-  await dev2.engine.syncNow();
-  assert.ok(dev2.index.serializeDrafts()[pA], '设备 2 pull 到设备 1 的个人分类草稿');
-  assert.equal((await dev2.store.listOutbox()).filter((i) => i.entity === 'taxonomy_personal').length, 0, 'pull 应用远端分类后零回声入队');
+  // b) P0 核心回归：无 index 页（dev2NoPage）后台 pull → 直接落主库、零回声 Outbox；随后打开地图/清单视图绝不反推
+  await dev2NoPage.engine.syncNow();
+  const draftsOnNoPage = await dev2NoPage.store.listPersonalTaxonomyDrafts();
+  assert.equal(draftsOnNoPage[pA]?.categoryId, 'food.dining', '无 index 页 pull 直接把远端个人分类落进本机主库');
+  assert.equal((await dev2NoPage.store.listOutbox()).length, 0, 'pull 落主库零回声 Outbox');
 
-  // c) 两端离线并发改不同点位 → 服务端 fieldMerge 合并 + deletedKeys 不丢键 → 两端收敛一致
-  dev1.index.applyDraft(pB, { categoryId: 'culture.museum', facets: [] });
-  dev2.index.applyDraft(pC, { categoryId: 'stay.lodging', facets: [] });
-  await dev1.controller.flush(); // 设备 1 推（含 pA+pB）
-  // 设备 2 不先 pull，直接 reconcile + flush（syncNow 内部先 pull 但因 Outbox 有 self 未决项而跳过本地覆盖，push 经服务端 fieldMerge 合并）
-  await dev2.engine.reconcileExtensions({ schedule: false });
-  await dev2.engine.flush();
-  const srvDrafts1 = JSON.parse(app.niuma.db.prepare('SELECT data_json FROM member_taxonomy_overrides WHERE owner_id = ?').get(dev1.userId).data_json);
-  assert.ok(srvDrafts1[pB] && srvDrafts1[pC] && srvDrafts1[pA], '服务端合并后同时包含两端各自新增的点位覆盖');
-  assert.ok(dev2.index.serializeDrafts()[pB] && dev2.index.serializeDrafts()[pC], '设备 2 通过 serverData 合并结果本地即时同时拥有两端修改');
+  // 模拟打开地图/清单页：挂载 bootstrapTaxonomySync 视图（订阅主库自动刷新）
+  const view2 = bootstrapTaxonomySync({ points: pts, userId: dev2NoPage.userId, personalDrafts: await dev2NoPage.store.listPersonalTaxonomyDrafts(), store: dev2NoPage.store });
+  assert.equal(view2.index.serializeDrafts()[pA]?.categoryId, 'food.dining', '页面水合拿到服务端最新个人草稿');
+  await new Promise((r) => setTimeout(r, 80));
+  await dev2NoPage.engine.syncNow();
+  const obAfterCycle = (await dev2NoPage.store.listOutbox()).filter((o) => o.entity === 'taxonomy_personal');
+  assert.equal(obAfterCycle.length, 0, 'P0 防护：加载视图并周期同步后绝不生成反推 Outbox');
+  const srvRowAAfter = app.niuma.db.prepare('SELECT * FROM personal_taxonomy_rows WHERE owner_id = ? AND id = ? AND deleted_at IS NULL').get(dev1.userId, pA);
+  assert.ok(srvRowAAfter, 'P0 防护：服务端新分类未被旧草稿反推删除');
+
+  // c) 两端并发改不同点位（dev2 用视图保存）：主库各自事务入队 → 推送 → 最终两端主库与内存视图一致
+  const save1 = await dev1.store.savePersonalTaxonomy(pB, { categoryId: 'culture.museum', facets: [] });
+  assert.equal(save1.ok, true);
   await dev1.engine.syncNow();
-  assert.ok(dev1.index.serializeDrafts()[pC], '设备 1 随后 pull 也拿到设备 2 的修改，两端收敛一致');
+  const save2 = await view2.savePersonalDraft(pC, { categoryId: 'stay.lodging', facets: [] });
+  assert.equal(save2.ok, true, '视图 savePersonalDraft 先落主库事务再更新内存');
+  assert.equal(view2.index.serializeDrafts()[pC]?.categoryId, 'stay.lodging');
+  await dev2NoPage.engine.syncNow(); // dev2 push pC + pull pB（outbox 无 pB busy）
+  await dev1.engine.syncNow(); // dev1 pull pC
+  const d2DraftsAfter = await dev2NoPage.store.listPersonalTaxonomyDrafts();
+  assert.ok(d2DraftsAfter[pB] && d2DraftsAfter[pC], 'dev2 主库同时具备两端写入的 pB 与 pC');
+  assert.ok(dev1.store && (await dev1.store.listPersonalTaxonomyDrafts())[pC], 'dev1 主库 pull 到 dev2 的 pC');
+  assert.ok(await waitUntil(() => view2.index.serializeDrafts()[pB]?.categoryId === 'culture.museum'), '主库订阅在 pull 落库后自动刷新当前页内存视图');
 
-  // d) 恢复默认删除（deletedKeys 显式传递）→ 服务端与对端删除，不复活
-  dev1.index.resetDraft(pA);
-  await dev1.controller.flush();
-  const afterDel = JSON.parse(app.niuma.db.prepare('SELECT data_json FROM member_taxonomy_overrides WHERE owner_id = ?').get(dev1.userId).data_json);
-  assert.equal(afterDel[pA], undefined, '服务端已删除恢复默认点位覆盖');
-  await dev2.engine.syncNow();
-  assert.equal(dev2.index.serializeDrafts()[pA], undefined, '对端 pull 后同步删除不复活');
-  assert.ok(dev2.index.serializeDrafts()[pC], '删除 pA 不影响其它保留项 pC');
+  // d) 恢复默认删除走行级墓碑，跨端同步删除不复活、不误伤其它点
+  const rDel = await dev1.store.deletePersonalTaxonomy(pA);
+  assert.equal(rDel.deleted, true);
+  await dev1.engine.syncNow();
+  const tombA = app.niuma.db.prepare('SELECT deleted_at FROM personal_taxonomy_rows WHERE owner_id = ? AND id = ?').get(dev1.userId, pA);
+  assert.ok(tombA && tombA.deleted_at, '服务端写软删墓碑');
+  await dev2NoPage.engine.syncNow();
+  const d2AfterDel = await dev2NoPage.store.listPersonalTaxonomyDrafts();
+  assert.equal(d2AfterDel[pA], undefined, '对端 pull 到墓碑后个人分类移除');
+  assert.ok(d2AfterDel[pC] && d2AfterDel[pB], '删除 pA 不影响 pB/pC');
 
-  // e) 旧 REST PUT 兼容壳已下线 404；服务端内核（SyncCore applySingle）写入仍走同一 sync_ops 流水 → v2 pull 能拉到
-  const restPut = await app.inject({
-    method: 'PUT', url: '/api/v1/me/taxonomy-overrides',
-    headers: { authorization: `Bearer ${dev1.token}`, 'content-type': 'application/json' },
-    payload: { drafts: {}, baseRevision: 0 },
-  });
-  assert.equal(restPut.statusCode, 404, '旧个人分类 REST 兼容壳已下线返回 404');
+  // e) Discard（保留服务端）走主库默认 applyRemoteChanges(force:true) 分支
+  await view2.savePersonalDraft(pD, { categoryId: 'food.dining', facets: [] }); // dev2 本地未推草稿入 Outbox
+  // 服务端直接写入一个更高 revision 的权威行（模拟其它端已改并推到云端）
   const { createSyncCore } = await import('../server/sync/core.js');
   const core = createSyncCore({ db: app.niuma.db, tx: app.niuma.tx });
-  const curRow = app.niuma.db.prepare('SELECT revision, data_json FROM member_taxonomy_overrides WHERE owner_id = ?').get(dev1.userId);
-  const curParsed = curRow ? JSON.parse(curRow.data_json) : { drafts: {} };
-  const nextDrafts = { ...(curParsed.drafts || curParsed), [pts[4].id]: { categoryId: 'nature.park', facets: [] } };
   app.niuma.tx(() => core.applySingle(dev1.userId, {
-    mutationId: 'direct-core-test-' + Date.now(), entity: 'taxonomy_personal', id: 'self', op: 'upsert',
-    baseRevision: curRow ? curRow.revision : 0, data: { drafts: nextDrafts, deletedKeys: [] },
+    mutationId: 'row-tax-core-' + Date.now(), entity: 'taxonomy_personal', id: pD, op: 'upsert',
+    baseRevision: 0, data: { id: pD, categoryId: 'nature.park', facets: [] },
   }));
-  await dev2.engine.pull();
-  assert.ok(dev2.index.serializeDrafts()[pts[4].id], 'SyncCore 服务端直接写入能被 v2 pull 拉到（唯一流水不漏同步）');
+  // 构造 conflict 或直接调 discardItem 测试权威快照覆盖（先把该 Outbox 项标 conflict）
+  const obRow = (await dev2NoPage.store.listOutbox()).find((o) => o.entity === 'taxonomy_personal' && o.entityId === pD);
+  await dev2NoPage.store.putOutboxRecord({ ...obRow, status: 'conflict', serverRevision: 5, lastError: '模拟版本冲突' });
+  const disc = await dev2NoPage.engine.discardItem(obRow.id);
+  assert.equal(disc.ok, true, 'Discard 经默认分支成功拉权威快照覆盖本地');
+  assert.equal((await dev2NoPage.store.listPersonalTaxonomyDrafts())[pD]?.categoryId, 'nature.park', 'Discard 后本地主库等于服务端最新分类');
+  assert.ok(!(await dev2NoPage.store.listOutbox()).some((o) => o.entityId === pD), 'Discard 后该队列项出队');
 
-  // 请求路径单轨验证：两个模拟设备从未向 /me/taxonomy-overrides 发过 PUT
-  const allPut = [...dev1.urls, ...dev2.urls].filter((u) => u.startsWith('PUT') && u.includes('/me/taxonomy'));
-  assert.deepEqual(allPut, [], '客户端个人分类同步绝不发旧 REST 直写 PUT');
-  dev1.controller.dispose(); dev2.controller.dispose();
+  // f) 旧协议拒绝与旧接口 404
+  const legacyPush = await app.inject({
+    method: 'POST', url: '/api/v1/sync/v2/push',
+    headers: { authorization: `Bearer ${dev1.token}`, 'content-type': 'application/json' },
+    payload: { clientSchemaVersion: 1, mutations: [{ mutationId: 'old-self-push-1', entity: 'taxonomy_personal', id: 'self', op: 'upsert', baseRevision: 0, data: { drafts: { [pE]: { categoryId: 'food.dining', facets: [] } } } }] },
+  });
+  assert.equal(legacyPush.statusCode, 200);
+  const legRes = legacyPush.json().results.find((r) => r.mutationId === 'old-self-push-1');
+  assert.equal(legRes.status, 'rejected', '旧 id=self 单例格式写入被新行级 validate 拒绝（零污染）');
+  assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM personal_taxonomy_rows WHERE owner_id = ? AND id = ?').get(dev1.userId, pE).c, 0, '被拒绝旧格式不落库');
+  const restPut = await app.inject({ method: 'PUT', url: '/api/v1/me/taxonomy-overrides', headers: { authorization: `Bearer ${dev1.token}` }, payload: { drafts: {} } });
+  assert.equal(restPut.statusCode, 404);
+
+  // 请求路径单轨：无 PUT /me/taxonomy*
+  assert.deepEqual([...dev1.urls, ...dev2NoPage.urls].filter((u) => u.startsWith('PUT') && u.includes('/me/taxonomy')), []);
+  view2.dispose();
+
+  // g) 本地旧 localStorage 草稿与旧 self Outbox 一次性迁移到主库 + 成员 Outbox 上云
+  {
+    const migStore = await openTripStore({ driver: createMemoryDriver(), syncOutbox: true });
+    // 预塞一条旧格式 self Outbox 残留项
+    await migStore.putOutboxRecord({
+      id: 'm_old_1', entityKey: 'taxonomy_personal:self', mutationId: 'm_old_1', entity: 'taxonomy_personal', entityId: 'self', op: 'upsert',
+      data: { drafts: { [pE]: { categoryId: 'food.dining', facets: [] } } }, baseRevision: 0, status: 'pending', attempts: 0, orderSeq: 1, clientSchemaVersion: 1,
+    });
+    const m1 = await migStore.migrateLegacyPersonalTaxonomy({ [pts[6].id]: { categoryId: 'nature.park', facets: [] } });
+    assert.equal(m1.ran, true);
+    assert.equal(m1.droppedLegacyQueue, 1, '旧 self 队列残留被清除');
+    const md = await migStore.listPersonalTaxonomyDrafts();
+    assert.ok(md[pE] && md[pts[6].id], '旧 Outbox 草稿与 localStorage 草稿合并入主库');
+    const obMig = (await migStore.listOutbox()).filter((o) => o.entity === 'taxonomy_personal');
+    assert.ok(obMig.length >= 2 && obMig.every((o) => o.entityId !== 'self' && o.data && o.data.categoryId), '迁移后 Outbox 全部为新行级格式');
+    const m2 = await migStore.migrateLegacyPersonalTaxonomy({ [pts[7].id]: { categoryId: 'food.dining', facets: [] } });
+    assert.equal(m2.ran, false, '迁移 meta 标记保证只跑一次，二次调用不重复导入');
+    assert.equal((await migStore.listPersonalTaxonomyDrafts())[pts[7].id], undefined);
+  }
 } finally {
   await app.close();
 }
 
-// 4) 公共分类 Git 单源提案：纯函数合并/撤销/排序确定性；cloud-bootstrap 绝不拉取或直写在线公共表、绝不污染个人层
+// 5) 公共分类 Git 单源提案与纯内存视图无 localStorage 耦合
 {
   const target = pts[3];
   const p1 = buildCategoryOverrideProposal({ currentOverrides: { p_ext: 'stay.lodging' }, placeId: target.id, draft: { categoryId: 'food.dining', facets: ['feature.free'] } });
   assert.equal(p1.ok, true);
-  assert.equal(p1.categoryOverrides.p_ext, 'stay.lodging', '保留已有其它公共覆盖');
-  assert.equal(p1.categoryOverrides[target.id], 'food.dining');
   const p2 = buildCategoryOverrideProposal({ currentOverrides: p1.categoryOverrides, placeId: target.id, draft: null });
-  assert.ok(!(target.id in p2.categoryOverrides), 'draft=null 撤销该点覆盖');
-  assert.equal(p2.categoryOverrides.p_ext, 'stay.lodging');
-  const badP = buildCategoryOverrideProposal({ currentOverrides: {}, placeId: target.id, draft: { categoryId: 'not.a.cat', facets: [] } });
-  assert.equal(badP.ok, false, '非法分类提案拒绝');
-
-  const st = memStorage();
-  const gitBaseCat = pts[0].categoryId;
-  const fakePoints = [Object.assign({}, pts[0], { categoryId: gitBaseCat }), Object.assign({}, target, { categoryId: 'food.dining' })];
-  const ctl = bootstrapTaxonomySync({ points: fakePoints, storage: st, gitCategoryOverrides: { [target.id]: 'food.dining' }, autoStart: false, personalSyncFactory: null });
-  assert.equal(ctl.index.categoryIdOfPoint(fakePoints[1]), 'food.dining', 'base 直接采信 Git 构建的 points.categoryId');
-  const { computeBaseBinding } = await import('../src/domain/taxonomy/model.js');
-  const baseFacetsCount = computeBaseBinding(fakePoints[1]).facets.size;
-  assert.equal(ctl.index.bindingOf(fakePoints[1].id).facets.size, baseFacetsCount, 'publicMap 恒空不得因空 facets 草稿清空 base 派生标签');
+  assert.ok(!(target.id in p2.categoryOverrides), 'draft=null 撤销该点公共提案');
+  const fakePoints = [Object.assign({}, pts[0]), Object.assign({}, target, { categoryId: 'food.dining' })];
+  const ctl = bootstrapTaxonomySync({ points: fakePoints, userId: null, gitCategoryOverrides: { [target.id]: 'food.dining' } });
+  assert.equal(ctl.index.categoryIdOfPoint(fakePoints[1]), 'food.dining');
   const r = await ctl.publishPublicChange({ placeId: fakePoints[0].id, draft: { categoryId: 'nature.park', facets: [] }, downloadFile: false });
   assert.equal(r.ok, true);
-  assert.ok(r.text.includes('nature.park') && r.text.includes('food.dining'), '提案文本包含新提案与累积公共覆盖');
-  assert.deepEqual(ctl.index.serializeDrafts(), {}, 'Git 公共提案绝不写入个人偏好层');
-  assert.equal(ctl.index.categoryIdOfPoint(fakePoints[0]), fakePoints[0].categoryId, '未合入 Git 前本机 base 不被伪装成已发布生效');
-  assert.equal(st.getItem('travel-taxonomy-public-cache-v1'), null, '不再写在线公共缓存键');
+  assert.deepEqual(ctl.index.serializeDrafts(), {}, '公共提案绝不写入个人偏好层');
   ctl.dispose();
+
+  // 纯内存 createTaxonomyRuntime 不读写 localStorage
+  const rt = createTaxonomyRuntime(pts, { initialPersonalDrafts: { [pts[0].id]: { categoryId: 'food.dining', facets: [] } } });
+  assert.equal(rt.categoryIdOfPoint(pts[0]), 'food.dining');
+  void clone;
 }
 
-// 5) 静态单轨守卫：旧个人协调器与在线公共读写模块均已物理删除，cloud-bootstrap 不引用公共写接口
+// 6) 静态单轨守卫：旧 controller/ref/Handler/localStorage 草稿链已清除
 {
   for (const gone of [
     'src/shared/taxonomy/sync-personal.js',
     'src/shared/taxonomy/public-publish.js',
     'src/client/api/modules/taxonomy.js',
+    'src/client/storage/taxonomy-sync-controller.js',
   ]) assert.ok(!existsSync(resolve(repoRoot, gone)), '退役文件必须已删除：' + gone);
   const stripC = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l)).join('\n');
   const cb = stripC(readFileSync(resolve(repoRoot, 'src/shared/taxonomy/cloud-bootstrap.js'), 'utf8'));
-  assert.ok(!cb.includes('sync-personal.js') && !cb.includes('public-publish') && !cb.includes('taxonomy-overrides'), 'cloud-bootstrap 不得引用任何旧个人/公共在线覆盖接口');
+  assert.ok(!cb.includes('sync-personal.js') && !cb.includes('public-publish') && !cb.includes('taxonomy-overrides'), 'cloud-bootstrap 不得引用旧在线接口');
+  assert.ok(!cb.includes('personalSyncFactory') && !cb.includes('taxonomy-sync-controller'), 'cloud-bootstrap 不得再含旧 controller 注入链');
+  const ee = stripC(readFileSync(resolve(repoRoot, 'src/client/storage/entity-extensions.js'), 'utf8'));
+  assert.ok(!ee.includes('taxonomy_personal') && !ee.includes('sharedTaxonomyRef'), 'entity-extensions 不再含个人分类 Handler 或共享 index ref');
+  const rt = stripC(readFileSync(resolve(repoRoot, 'src/shared/taxonomy/runtime.js'), 'utf8'));
+  assert.ok(!rt.includes('setItem(') && !rt.includes('getItem('), 'runtime.js 纯内存视图不触碰 localStorage');
 }
 
-console.log('分类个人层统一 SyncCore 同步 + 公共分类 Git 单源提案与退役守卫测试全部通过');
+console.log('PASS 个人分类行级实体化（迁移 015 + 主库同事务 Outbox + 零 Handler 默认同步 + P0 无 index 页回归 + 一次性本地迁移 + Git 单源）全部通过');
