@@ -10,7 +10,7 @@ import { createApp } from '../server/app.js';
 import { openDb } from '../server/db/client.js';
 import { createSyncCore } from '../server/sync/core.js';
 import { createDay, createItem, createTrip, createVisit, createTransitLeg } from '../src/domain/trip/schema.js';
-import { SYNC_SCHEMA_VERSION } from '../src/domain/contracts/sync-v2.js';
+import { SYNC_SCHEMA_VERSION } from '../server/contracts/sync-v2.js';
 
 let mSeq = 0;
 const mid = (tag = 'm') => `${tag}-${String(++mSeq).padStart(6, '0')}`;

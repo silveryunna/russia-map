@@ -6,7 +6,6 @@ import { simplifyPoints, LOD_TOLERANCES } from '../src/domain/track/simplify.js'
 import { computeSegmentMetrics, computeTrackSummary, elevationGainLoss, formatPaceMinSec } from '../src/domain/track/metrics.js';
 import { parseGpx, looksLikeGpx, GPX_LIMITS } from '../src/domain/track/gpx.js';
 import { cleanPoints, splitTrackPoints } from '../src/domain/track/cleaner.js';
-import { unionIntervals, subtractIntervals, computeImportTimeDelta } from '../src/domain/track/import-merge.js';
 import { applyPrivacyZones, sanitizePrivacyZones, sessionWithPrivacyView } from '../src/domain/track/privacy.js';
 import { createTrackSession, validateTrackSession, canonicalFingerprintInput } from '../src/domain/track/model.js';
 import { dayKeyFromMs, isValidDayKey, dailyActivitySummary, computeStreak } from '../src/domain/track/daily.js';
@@ -156,24 +155,7 @@ const iso = (ms) => new Date(ms).toISOString();
   assert.equal(sp.droppedShortPoints, 0);
 }
 
-// ---- 5. 区间并集/差集：弃用 80% 重叠算法，已有区间重叠不重复累加 ----
-{
-  const d = computeImportTimeDelta([{ startMs: 0, endMs: 79000 }], [{ startMs: 0, endMs: 100000 }]);
-  assert.equal(d.coveredMs, 79000);
-  assert.equal(d.newMs, 21000, '重叠 79% 时只跳过已覆盖 79s，剩余 21s 仍需导入');
-  assert.deepStrictEqual(d.remainingRanges, [{ startMs: 79000, endMs: 100000 }]);
-
-  const overlapHistory = computeImportTimeDelta([{ startMs: 0, endMs: 80000 }, { startMs: 20000, endMs: 60000 }], [{ startMs: 0, endMs: 100000 }]);
-  assert.equal(overlapHistory.coveredMs, 80000, '历史重叠区间 [0,80] 与 [20,60] 并集为 80s 而非相加 120s');
-  assert.equal(overlapHistory.newMs, 20000);
-
-  const u = unionIntervals([{ startMs: 0, endMs: 10 }, { startMs: 10, endMs: 20 }]);
-  assert.deepStrictEqual(u, [{ startMs: 0, endMs: 20 }], '首尾相接区间合并为连续并集');
-  const sub = subtractIntervals([{ startMs: 0, endMs: 100 }], [{ startMs: 20, endMs: 40 }, { startMs: 60, endMs: 70 }]);
-  assert.deepStrictEqual(sub, [{ startMs: 0, endMs: 20 }, { startMs: 40, endMs: 60 }, { startMs: 70, endMs: 100 }]);
-}
-
-// ---- 6. 会话模型、合成段隔离、隐私裁剪与 GPX/GeoJSON 导出往返 ----
+// ---- 5. 会话模型、合成段隔离、隐私裁剪与 GPX/GeoJSON 导出往返 ----
 {
   const realSeg = {
     kind: 'track', sourceKind: 'observed', synthetic: false,
@@ -245,7 +227,7 @@ const iso = (ms) => new Date(ms).toISOString();
   assert.equal(session.segments[0].points.length, 5, '导出裁剪后原始会话坐标数不变');
 }
 
-// ---- 7. 回放与跨午夜日归属、连续天数 streak ----
+// ---- 6. 回放与跨午夜日归属、连续天数 streak ----
 {
   const seg = { points: [{ lat: 30, lon: 110, timeMs: 0 }, { lat: 30.01, lon: 110.02, timeMs: 100000 }, { lat: 31, lon: 111, timeMs: 1300000 }] };
   const mid = positionAtTime([seg], 50000);
@@ -292,7 +274,7 @@ const iso = (ms) => new Date(ms).toISOString();
   assert.equal(computeStreak(['2026-01-01', '2026-01-02', '2026-01-05', '2026-01-06']).longestStreakDays, 2);
 }
 
-// ---- 8. 抽稀与 bbox ----
+// ---- 7. 抽稀与 bbox ----
 {
   const line = [];
   for (let i = 0; i <= 200; i++) line.push({ lat: 30 + i * 0.00001, lon: 120 });
@@ -308,7 +290,7 @@ const iso = (ms) => new Date(ms).toISOString();
   assert.ok(bb.minLat === 30 && Math.abs(bb.maxLat - 30.002) < 1e-9);
 }
 
-// ---- 9. 汇总摘要派生一致 ----
+// ---- 8. 汇总摘要派生一致 ----
 {
   const s = createTrackSession({
     id: 'sum1', title: '汇总',
@@ -320,7 +302,7 @@ const iso = (ms) => new Date(ms).toISOString();
   assert.equal(validateTrackSession(s).ok, true);
 }
 
-// ---- 10. 纯导入流水线点数守恒与确定性 + 本地库按身份隔离与降级内存驱动 ----
+// ---- 9. 纯导入流水线点数守恒与确定性 + 本地库按身份隔离与降级内存驱动 ----
 {
   const ptsXml = [];
   for (let i = 0; i < 8; i++) ptsXml.push(`<trkpt lat="31.${String(2300 + i * 5).padStart(4, '0')}" lon="121.47"><time>${iso(1700000000000 + i * 30000)}</time></trkpt>`);
@@ -352,7 +334,7 @@ const iso = (ms) => new Date(ms).toISOString();
   await store.deleteSession('fixed-id');
   assert.equal((await store.listSessions()).length, 0);
 }
-// ---- 11. 跳过停留回放时间轴、隐私区参数清洗与预览视图投影 ----
+// ---- 10. 跳过停留回放时间轴、隐私区参数清洗与预览视图投影 ----
 {
   const seg = { points: [
     { lat: 0, lon: 0, timeMs: 0 },

@@ -1,7 +1,7 @@
 // 成员管理（全部仅 admin）：建号、列表、改角色/显示名/重置密码/停用、删除。
 // 红线：禁止删除自己、禁止封禁自己、禁止移除/降级/停用/删除「最后一名可用管理员」。
 import { randomUUID } from 'node:crypto';
-import { UserCreateBodySchema, UserPatchBodySchema } from '../../src/domain/contracts/api.js';
+import { UserCreateBodySchema, UserPatchBodySchema } from '../contracts/api.js';
 import { hashPassword, publicUser, requireAdmin } from '../plugins/auth.js';
 import { parseZod } from './auth.js';
 export function registerUserRoutes(app, { db, auth, tx, blobStore }) {

@@ -7,7 +7,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { existsSync, statSync, createReadStream } from 'node:fs';
 import { z } from 'zod';
-import { AlbumVisibilitySchema } from '../../src/domain/contracts/api.js';
+import { AlbumVisibilitySchema } from '../contracts/api.js';
 import { requireUser } from '../plugins/auth.js';
 import { parseZod } from './auth.js';
 import { storeJpegFile, absMediaPath, isJpegBuffer } from './media-store.js';

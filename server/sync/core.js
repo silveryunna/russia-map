@@ -11,7 +11,7 @@
 //  6) entity_type 由 EntityAdapter 注册表在应用层校验：未注册类型单条返回 rejected，不影响同批其它合法实体。
 
 import { createDefaultSyncAdapters, createEntityRegistry } from './adapters.js';
-import { SYNC_SCHEMA_VERSION } from '../../src/domain/contracts/sync-v2.js';
+import { SYNC_SCHEMA_VERSION } from '../contracts/sync-v2.js';
 
 const MAX_PROCESSED_ROWS = 50_000;
 const PROCESSED_RETENTION_MS = 90 * 24 * 3600 * 1000;

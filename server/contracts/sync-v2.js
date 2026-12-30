@@ -5,7 +5,7 @@
 // - 唯一同步 HTTP 路径为 /api/v1/sync/v2/push|pull（P1.3 起旧 /api/v1/sync/push|pull 别名已删除 404，彻底单轨）。
 import { z } from 'zod';
 import { VisibilitySchema } from './api.js';
-import { SYNC_SCHEMA_VERSION } from '../sync-constants.js';
+import { SYNC_SCHEMA_VERSION } from '../../src/domain/sync-constants.js';
 
 export { SYNC_SCHEMA_VERSION };
 

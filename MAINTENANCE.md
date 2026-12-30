@@ -284,8 +284,7 @@ location ~* \.(js|css|html|json)$ {
 
 ### 7.8 自动同步脚本：chown 绝不能碰 .git（2026-10-28 真实事故）
 
-服务器脚本现版本已纳入仓库：`tools/deploy/update-site.sh`（部署到 `/root/update-russia-map.sh`）。
-机制见 §9.5：cron 每 2 分钟 `git fetch` + `git reset --hard origin/main`，**push 即部署**。
+> **【已退役历史教训，禁止照此恢复】** 旧自动同步脚本（原 `tools/deploy/update-site.sh`，仓库内早已删除）与每 2 分钟 cron 拉取已于 2026-12-28 Phase 0 退役停用；现行部署为本地 `npm run publish` 直推 VPS bare 仓。本节仅保留当年 chown 改坏 `.git` 属主的历史教训。
 
 - **现象**：给脚本加 `chown -R www:www $WEBROOT` 后，下一轮起同步**静默停摆**——日志只有一行
   `❌ /www/wwwroot/julyyunna.art 不是 git 工作区`，站点内容停在旧版本不再更新。

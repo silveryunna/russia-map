@@ -3,7 +3,7 @@
 - 日期：2026-11-03
 - 状态：已接受（accepted）
 - 决策者：站长
-- 背景文档：`ROADMAP.md`（v4，2026-11-01）、`docs/PLATFORM-STRATEGY-2026-11.md`（v5）
+- 背景文档：`ROADMAP.md`（v4，2026-11-01）、`docs/archive/PLATFORM-STRATEGY-2026-11.md`（v5）
 
 ## 决策
 

@@ -5,7 +5,7 @@
 //   - private：仅作者本人可读，**admin 也不读他人 private 正文**（不出现在 admin 的列表/详情里）。
 // 写权限：创建需登录（不传 visibility 默认 private，公开须显式指定）；修改（PATCH）仅限作者本人；删除（DELETE）允许本人或 admin（admin 只有删除处置权、不读正文）。
 import { randomUUID } from 'node:crypto';
-import { PostCreateBodySchema, PostPatchBodySchema, PublicMomentSchema } from '../../src/domain/contracts/api.js';
+import { PostCreateBodySchema, PostPatchBodySchema, PublicMomentSchema } from '../contracts/api.js';
 import { summarizePlaceRatings } from '../../src/domain/place-rating.js';
 import { requireUser } from '../plugins/auth.js';
 import { parseZod } from './auth.js';

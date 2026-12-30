@@ -12,7 +12,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server/app.js';
-import { AlbumVisibilitySchema } from '../src/domain/contracts/api.js';
+import { AlbumVisibilitySchema } from '../server/contracts/api.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MIG_DIR = join(ROOT, 'server', 'db', 'migrations');

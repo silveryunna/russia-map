@@ -1,7 +1,7 @@
 # 牛马旅行 · 运维与构建 Runbook（当前生效版）
 
 > 2026-12-28 起生效，覆盖当前 **Node 22/Fastify/`node:sqlite` + Vite MPA + VPS bare 仓部署 + 安卓 APK 构建分发** 架构。
-> 旧 `docs/RESTORE-RUNBOOK.md` 针对已退役的 PHP `api/index.php` 轨，**仅作历史存档，不用于当前生产库操作**。
+> 本文件同时是**唯一现行备份与恢复手册**（旧 PHP 版 `RESTORE-RUNBOOK.md` 与退役脚本 `deploy/backup-db.php` 已于 2026-12-30 删除，恢复只看下文「完整恢复演练/操作步骤」）。
 > 日常工程约定与测试门说明看 `AGENTS.md`；本文聚焦「出问题怎么救、APK 怎么出、密钥怎么保管」。
 
 ---

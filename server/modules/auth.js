@@ -1,5 +1,5 @@
 // 认证路由：登录（双阈值失败限流）、登出、当前用户、改密（改密后吊销其他设备会话）。
-import { LoginBodySchema, PasswordChangeBodySchema, ProfilePatchBodySchema } from '../../src/domain/contracts/api.js';
+import { LoginBodySchema, PasswordChangeBodySchema, ProfilePatchBodySchema } from '../contracts/api.js';
 import { hashPassword, verifyPassword, publicUser, requireUser, createFailureLimiter, SESSION_COOKIE } from '../plugins/auth.js';
 import { isAllowedOrigin, SAFE_METHODS } from '../plugins/security.js';
 

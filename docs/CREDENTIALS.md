@@ -4,7 +4,7 @@
 > 值只存在两处：服务器环境变量 / NAS 密钥归档包。任何人不得把明文贴进仓库、文档、Issue 或聊天。
 >
 > 背景：2026-11-03 审计确认有 6 把地图/模型相关 Key 曾在聊天记录中出现，需全部轮换。
-> 相关：`docs/AI-KEY-ENV.md`（模型 Key 的加密存储与 `enc:v1:` 机制）、`docs/HANDOFF.md`。
+> 相关：`docs/AI-KEY-ENV.md`（模型 Key 的加密存储与 `enc:v1:` 机制）、`docs/archive/HANDOFF.md`。
 
 ## 1. 轮换状态总表
 

@@ -1,6 +1,6 @@
 // SyncCore 同步路由（薄路由层：鉴权 + zod 契约 + schema-mismatch 闸 → 委托唯一 SyncCore 内核）
 // P1.3 起正式路径 /api/v1/sync/v2/* 为唯一同步 HTTP 路径：旧 /api/v1/sync/push|pull 别名已删除（返回 404，防多轨）。
-import { SyncV2PushBodySchema, SYNC_SCHEMA_VERSION } from '../../src/domain/contracts/sync-v2.js';
+import { SyncV2PushBodySchema, SYNC_SCHEMA_VERSION } from '../contracts/sync-v2.js';
 import { requireUser } from '../plugins/auth.js';
 import { parseZod } from './auth.js';
 import { createSyncCore } from '../sync/core.js';

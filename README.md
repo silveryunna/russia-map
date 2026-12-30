@@ -94,8 +94,8 @@ node tools/deploy-check.mjs data/          # 提交/部署前防覆盖检查
 |---|---|---|
 | `README.md`（本文） | 人类 | 项目介绍与上手 |
 | `ROADMAP.md` | 人类 | v4 执行基线（已完成项与阶段定义） |
-| `docs/PLATFORM-STRATEGY-2026-11.md` | 人类 | 战略层：市场调研、六仓对标、路线图 v5 |
-| `docs/AUDIT-2026-11-01.md` | 人类 | 第二轮深度审计的证据与结论 |
+| `docs/archive/PLATFORM-STRATEGY-2026-11.md` | 人类 | 战略层：市场调研、六仓对标、路线图 v5 |
+| `docs/archive/AUDIT-2026-11-01.md` | 人类 | 第二轮深度审计的证据与结论 |
 | `AGENTS.md` | AI 助手 | 硬性规则与数据契约 |
 | `MAINTENANCE.md` | AI 助手/维护者 | 完整维护知识与踩坑记录 |
 | `REMOTE-DEV.md` | 远程开发者 | NAS · frp 隧道 · SSH 跳板接入 |

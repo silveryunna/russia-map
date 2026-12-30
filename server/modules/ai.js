@@ -5,7 +5,7 @@
 //  3) 个人自定义 endpoint/Key 不经服务端转发（浏览器直连，Key 只存用户本机 localStorage）；
 //  4) 配额只用一张极简计数表 ai_daily_usage(user_id, day, count)——预约时原子 +1，失败退回；
 //  5) 幂等：同 idem 在进程内共享同一次生成结果（重放不再调上游、不占配额）。
-import { AiPlanBodySchema } from '../../src/domain/contracts/api.js';
+import { AiPlanBodySchema } from '../contracts/api.js';
 import { buildAiPromptBody, parseAiPlanText } from '../../src/domain/ai-plan.js';
 import { requireUser } from '../plugins/auth.js';
 import { parseZod } from './auth.js';
