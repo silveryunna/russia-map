@@ -241,11 +241,7 @@ html.mc-mobile-on .map-wrap .leaflet-top.leaflet-left { left: var(--sp-2); top: 
 .mc-search-tag { font-size: 12px; color: var(--ef-mut); margin-left: var(--sp-1); }
 
 /* 更多筛选面板与工具抽屉的内部块（走 OverlayStack 模态壳） */
-.mc-sheet-box { position: absolute; left: 0; right: 0; bottom: 0; background: var(--ef-bone); border-top: 1px solid var(--ef-ink); max-height: 80dvh; display: flex; flex-direction: column; pointer-events: auto; }
 .mc-drawer-box { position: absolute; left: 0; top: 0; bottom: 0; width: 80%; max-width: 360px; background: var(--ef-paper); border-right: 1px solid var(--ef-ink); display: flex; flex-direction: column; pointer-events: auto; }
-.mc-sheet-band { min-height: 40px; padding: 0 var(--sp-3); background: var(--ef-signal); color: var(--ef-signal-ink); border-bottom: 1px solid var(--ef-ink); display: flex; align-items: center; justify-content: space-between; font-weight: 800; font-size: 14px; }
-.mc-sheet-band button { width: 32px; height: 30px; border: 0; background: transparent; color: var(--ef-signal-ink); font-size: 20px; cursor: pointer; }
-.mc-sheet-body { padding: var(--sp-3); overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
 .mc-sec-label { font-size: 12px; font-weight: 800; color: var(--ef-ink-2); }
 .mc-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .mc-chip { border: 1px solid var(--ef-hair); background: var(--ef-bone); color: var(--ef-ink-2); font-size: 12px; padding: var(--sp-1) var(--sp-2); cursor: pointer; }

@@ -45,6 +45,9 @@ export function mountAlbumPage(el = null, ctx = {}) {
   let uploadVis = 'private'; // 上传照片默认私有（拍板：默认私有，不依赖相册兜底）
   let placeEditorOpen = false;
   let placeQ = '';
+  let selectMode = false;
+  let selectedMediaIds = new Set();
+  const appOverlay = getAppOverlayStack(document);
   const visText = (v) => (v === 'public' ? '公开' : (v === 'team' ? '团队可见' : '私人'));
   const visTip = (v) => (v === 'public' ? '公开相册内公开照片对任何人可见（精确 GPS 默认不公开）' : (v === 'team' ? '团队相册内照片对登录团员可见，游客不可见' : '私人相册只有你自己能看'));
   let albums = [];
@@ -96,7 +99,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
   }
 
   async function openAlbum(id, { keepViewer = false } = {}) {
-    placeEditorOpen = false; placeQ = '';
+    placeEditorOpen = false; placeQ = ''; selectMode = false; selectedMediaIds = new Set();
     currentAlbumId = id;
     const prevIdx = viewerIdx;
     if (!keepViewer) viewerIdx = -1;
@@ -333,6 +336,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
             <option value="team"${a.visibility === 'team' ? ' selected' : ''}>团队可见</option>
             <option value="public"${a.visibility === 'public' ? ' selected' : ''}>公开（任何人）</option>
           </select></label>
+          <button type="button" class="pl-btn small" id="alb-sel-toggle">${selectMode ? '退出多选' : '多选挂点'}</button>
           <button type="button" class="pl-btn small danger" id="alb-del">删除相册</button>
         </div>` : ''}
       </div>
@@ -359,8 +363,17 @@ export function mountAlbumPage(el = null, ctx = {}) {
         ${lastUploadErrors.length ? `<div class="alb-tip" style="margin-top:var(--sp-2)">有 ${lastUploadErrors.length} 张未上传成功：${lastUploadErrors.map((e) => `${esc(e.name)}（${esc(e.msg)}）`).join('；')}</div>` : ''}
       </div>` : ''}
 
+      ${a.mine && selectMode ? `<div class="alb-batch-bar" data-testid="album-batch-bar">
+        <span class="alb-batch-cnt">已选 <b>${selectedMediaIds.size}</b> / ${photos.length} 张</span>
+        <button type="button" class="pl-btn small" id="alb-sel-all">全选</button>
+        <button type="button" class="pl-btn small" id="alb-sel-none">清空</button>
+        <button type="button" class="pl-btn small primary" id="alb-batch-link"${selectedMediaIds.size ? '' : ' disabled'}>挂到点位</button>
+        <button type="button" class="pl-btn small" id="alb-batch-unlink"${selectedMediaIds.size ? '' : ' disabled'}>批量解挂</button>
+      </div>` : ''}
+
       ${photos.length ? `<div class="alb-grid">${photos.map((p, i) => `
-        <button type="button" class="alb-photo" data-photo-idx="${i}">
+        <button type="button" class="alb-photo${selectMode && selectedMediaIds.has(p.id) ? ' is-sel' : ''}" data-photo-idx="${i}">
+          ${selectMode ? `<span class="alb-sel-mark${selectedMediaIds.has(p.id) ? ' is-on' : ''}">${selectedMediaIds.has(p.id) ? '已选' : '选择'}</span>` : ''}
           <img src="${esc(p.thumbUrl)}" loading="lazy" alt="${esc(p.note || a.title)}">
           <div class="alb-photo-cap">${a.mine && p.visibility === 'private' ? '仅自己 · ' : (a.mine && p.visibility === 'team' ? '团队 · ' : '')}${esc(p.note || fmtDate(p.takenAtMs).slice(0, 10) || '照片')}</div>
         </button>`).join('')}</div>`
@@ -466,6 +479,50 @@ export function mountAlbumPage(el = null, ctx = {}) {
     syncViewerBackStack();
   }
 
+  function openBatchLinkSheet(unlinkMode = false) {
+    const ids = [...selectedMediaIds];
+    if (!ids.length) return toast('请先选择照片');
+    const sheetId = 'album-batch-link-sheet';
+    const box = document.createElement('div');
+    box.className = 'mc-sheet-box';
+    let bq = '';
+    const candsHtml = () => {
+      const q = bq.trim().toLowerCase();
+      const list = unlinkMode ? [] : (points || []).filter((x) => !x.pending && (!q || (x.name + x.city + (x.highlight || '') + x.type).toLowerCase().includes(q))).slice(0, 10);
+      if (unlinkMode) return '<p class="alb-meta">将把选中的 ' + ids.length + ' 张照片的点位关联全部清除。</p>';
+      return list.map((pt) => '<button type="button" class="pl-btn small batch-cand-btn" data-batch-pid="' + esc(pt.id) + '">' + esc(pt.name) + '（' + esc(pt.city) + '）</button>').join('') || '<span class="alb-meta">无匹配点位</span>';
+    };
+    const renderCands = () => {
+      const wrap = box.querySelector('#batch-cands');
+      if (wrap) wrap.innerHTML = candsHtml();
+      bindBtns();
+    };
+    const doSubmit = async (placeId) => {
+      try {
+        appOverlay.close(sheetId, 'submit');
+        const r = await api.linkMediaPlace(ids, placeId);
+        selectMode = false; selectedMediaIds = new Set();
+        await openAlbum(currentAlbumId, { keepViewer: false });
+        const pn = placeId ? (((points.find((x) => x.id === placeId) || {}).name) || placeId) : '';
+        toast(placeId ? `已将 ${r.updated != null ? r.updated : ids.length} 张照片挂到点位「${pn}」（本人点位卡封面已同步）` : `已解挂 ${r.updated != null ? r.updated : ids.length} 张照片的点位关联`);
+      } catch (e) { toast('批量挂点失败：' + e.message); }
+    };
+    const bindBtns = () => {
+      box.querySelectorAll('[data-batch-pid]').forEach((b) => { b.onclick = () => void doSubmit(b.dataset.batchPid || ''); });
+    };
+    box.innerHTML = `<div class="mc-sheet-band"><span>${unlinkMode ? '批量解挂点位' : `批量挂到点位（已选 ${ids.length} 张）`}</span><button type="button" data-batch-close aria-label="关闭">×</button></div>
+      <div class="mc-sheet-body">
+        ${unlinkMode ? '' : `<input id="batch-pid-q" type="search" placeholder="搜索目标点位名称 / 城市 / 机位…" style="width:100%;margin-bottom:var(--sp-2)" autocomplete="off" />`}
+        <div id="batch-cands" class="batch-cands-wrap"></div>
+        <div class="alb-tip">只作用于你本人选中的照片；挂点后仅你本人可在点位卡看到这张私有实拍封面（公共封面须双重公开）。</div>
+      </div>`;
+    box.querySelector('[data-batch-close]').onclick = () => appOverlay.close(sheetId, 'x');
+    appOverlay.open({ id: sheetId, modal: true, el: box });
+    renderCands();
+    const inp = box.querySelector('#batch-pid-q');
+    if (inp) { inp.focus(); inp.oninput = () => { bq = inp.value; renderCands(); }; }
+  }
+
   function bindEvents() {
     const q = (id) => $app.querySelector('#' + id);
 
@@ -540,6 +597,16 @@ export function mountAlbumPage(el = null, ctx = {}) {
       };
       const upVisSel = q('up-vis');
       if (upVisSel) upVisSel.onchange = () => { uploadVis = upVisSel.value; };
+      const selToggle = q('alb-sel-toggle');
+      if (selToggle) selToggle.onclick = () => { selectMode = !selectMode; if (!selectMode) selectedMediaIds = new Set(); render(); };
+      const selAll = q('alb-sel-all');
+      if (selAll) selAll.onclick = () => { selectedMediaIds = new Set((detail.photos || []).map((p) => p.id)); render(); };
+      const selNone = q('alb-sel-none');
+      if (selNone) selNone.onclick = () => { selectedMediaIds = new Set(); render(); };
+      const batchLink = q('alb-batch-link');
+      if (batchLink) batchLink.onclick = () => openBatchLinkSheet(false);
+      const batchUnlink = q('alb-batch-unlink');
+      if (batchUnlink) batchUnlink.onclick = () => openBatchLinkSheet(true);
       q('alb-del').onclick = async () => {
         if (!confirm(`删除相册「${detail.album.title}」及其内全部照片记录？磁盘上不再被引用的文件也会删除，不可恢复。`)) return;
         try {
@@ -557,6 +624,14 @@ export function mountAlbumPage(el = null, ctx = {}) {
     $app.querySelectorAll('[data-photo-idx]').forEach((b) => {
       b.onclick = async () => {
         const idx = Number(b.dataset.photoIdx);
+        if (selectMode) {
+          const sp = (detail.photos || [])[idx];
+          if (!sp) return;
+          if (selectedMediaIds.has(sp.id)) selectedMediaIds.delete(sp.id);
+          else selectedMediaIds.add(sp.id);
+          render();
+          return;
+        }
         // 签名快过期先刷新一次再打开大图（自动续签）
         const photos = detail.photos || [];
         if (photos[idx] && (expSoon(photos[idx].fullUrl) || expSoon(photos[idx].thumbUrl))) {
@@ -742,6 +817,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      if (appOverlay.isOpen('album-batch-link-sheet')) appOverlay.close('album-batch-link-sheet', 'dispose');
       for (const id of _timers) { try { clearInterval(id); } catch { /* ignore */ } }
       _timers.clear();
       for (const fn of _cleanups.splice(0)) { try { fn(); } catch { /* ignore */ } }

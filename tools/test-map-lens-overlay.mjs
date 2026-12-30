@@ -103,7 +103,7 @@ assert.ok(!mapJs.includes('mobile-dock'), 'map.js 不得再引用旧 mobile-dock
 assert.ok(mapJs.includes('mountMapMobileShell'), 'map.js 必须装配新地图移动壳');
 assert.ok(!existsSync(new URL('../src/pages/map/mobile-dock.js', import.meta.url)), '旧 mobile-dock.js 已删除');
 assert.ok(!existsSync(new URL('../src/pages/map/mobile-dock.css', import.meta.url)), '旧 mobile-dock.css 已删除');
-for (const rel of ['src/shared/prefs/service.js', 'src/domain/prefs/model.js', 'server/modules/preferences.js']) {
+for (const rel of ['src/shared/prefs/service.js', 'src/domain/prefs/model.js', 'server/sync/extra-adapters.js']) {
   assert.ok(!read(rel).includes(LENS_STORAGE_KEY), `${rel} 不得读写本机地图筛选键（不上云）`);
 }
 const stackSrc = read('src/shared/ui/overlay-stack.js');

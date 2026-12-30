@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { createApp } from '../server/app.js';
 import { createTrackSession } from '../src/domain/track/model.js';
 import { buildShareDraft } from '../src/domain/track/share-payload.js';
-import { TRACK_SHARE_LIMITS } from '../server/modules/track-shares.js';
+import { TRACK_SHARE_LIMITS } from '../src/domain/track/share-clean.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'niuma-trackshares-'));
 const app = createApp({
@@ -18,11 +18,15 @@ const app = createApp({
   env: { NODE_ENV: 'test' },
   configOverrides: { adminInitialPassword: 'AdminSecret!2026', trackDir: tmp },
 });
-const call = (method, url, { token, body } = {}) => app.inject({
+const call = (method, rawUrl, { token, body: rawBody } = {}) => {
+  const url = rawUrl.replaceAll('/api/v1/me/track-shares', '/api/v1/me/share-packs').replaceAll('/api/v1/public/track-shares/', '/api/v1/public/share-packs/');
+  const body = (method === 'POST' && url === '/api/v1/me/share-packs') ? { kind: 'track', ...(rawBody || {}) } : rawBody;
+  return app.inject({
   method, url,
   headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
   ...(body !== undefined ? { payload: body } : {}),
-});
+  });
+};
 
 try {
   const adminTok = (await call('POST', '/api/v1/auth/login', { body: { username: 'admin', password: 'AdminSecret!2026' } })).json().token;
@@ -103,7 +107,7 @@ try {
   const pubText = pub.body;
   assert.ok(!pubText.includes(userAId) && !pubText.includes('shareusera') && !pubText.includes('share_src_s1') && !pubText.includes('owner_id') && !pubText.includes('sourceSessionId'), '公开 DTO 不泄露所有者与原始会话线索');
   assert.ok(!pubText.includes('秘密航点') && !pubText.includes('红场正常航点'), '公开 DTO 不含航点');
-  const pubBody = pub.json().share;
+  const pubBody = pub.json().share.data;
   assert.equal(pubBody.pointCount, draft.clippedPointCount);
   assert.equal(pubBody.segmentCount, draft.segments.length);
   assert.ok(pubBody.segments.every((s) => s.points.every((p) => Math.hypot((p.lat - homeLat) * 111320, (p.lon - homeLon) * 71300) > 200)), '公开点全部在隐私区之外');
@@ -131,6 +135,11 @@ try {
   assert.equal((await call('GET', `/api/v1/public/track-shares/${token}`)).statusCode, 404, '撤销后公开链接立刻 404');
   assert.equal((await call('DELETE', `/api/v1/me/track-shares/${token}`, { token: tokA })).statusCode, 404);
 
+  // 7b) 旧兼容接口已全部下线返回 404（防回潮负向门）
+  for (const [m, u] of [['POST', '/api/v1/me/track-shares'], ['GET', '/api/v1/me/track-shares'], ['DELETE', `/api/v1/me/track-shares/${token}`], ['GET', `/api/v1/public/track-shares/${token}`]]) {
+    assert.equal((await app.inject({ method: m, url: u, headers: { authorization: `Bearer ${tokA}` }, ...(m === 'POST' ? { payload: {} } : {}) })).statusCode, 404, `旧接口必须 404：${m} ${u}`);
+  }
+
   // 8) 删号级联清理该成员的快照行（公开链接同步失效）
   const uC = await call('POST', '/api/v1/users', { token: adminTok, body: { username: 'shareuserc', password: 'SharePassC!123' } });
   const uidC = app.niuma.db.prepare('SELECT id FROM users WHERE username = ?').get('shareuserc').id;
@@ -143,7 +152,7 @@ try {
   assert.equal(app.niuma.db.prepare('SELECT COUNT(*) AS c FROM share_packs WHERE token = ?').get(cToken).c, 0, '删号级联清掉快照表记录');
   assert.equal((await call('GET', `/api/v1/public/track-shares/${cToken}`)).statusCode, 404);
 
-  console.log('轨迹只读脱敏分享快照服务端与领域草稿测试全部通过');
+  console.log('轨迹 SharePack 单轨分享测试全部通过（原隐私白名单/越界/解耦断言已平移新接口，旧路由 404 负向门生效）');
 } finally {
   await app.close();
   rmSync(tmp, { recursive: true, force: true });

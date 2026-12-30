@@ -870,6 +870,13 @@ try {
 
       await gp.locator('[data-open-login]').first().click();
       await gp.waitForSelector('#ad-user', { state: 'visible', timeout: 5000 });
+      // 真实点击右上角 × 按钮验证非地图页弹层不被遮罩拦截
+      await gp.locator('[data-overlay-id="account-login-sheet"] [data-lg-close]').click();
+      await gp.waitForTimeout(200);
+      const closedByBtn = await gp.evaluate(() => !document.getElementById('ad-user'));
+      ok('C16c-2 非地图页登录弹层 × 按钮真实点击可关闭（不被遮罩拦截）', closedByBtn, '');
+      await gp.locator('[data-open-login]').first().click();
+      await gp.waitForSelector('#ad-user', { state: 'visible', timeout: 5000 });
       await gp.keyboard.press('Escape');
       await gp.waitForTimeout(250);
       ok('C16c 游客主动点登录才弹登录框且可 Esc 关闭', await gp.evaluate(() => !document.getElementById('ad-user')), 'gErrs=' + gErrs.join('|'));
@@ -944,6 +951,83 @@ try {
       ok('C16 成员 mock 作品流流程完整执行', false, String((e && e.message) || e) + ' | ' + mErrs.join('|'));
     }
     await mctx.close();
+  }
+
+
+  // ===== C17 分享单轨重定向 + 相册多选批量挂到点位 =====
+  {
+    const rctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    const rp = await rctx.newPage();
+    const rErrs = [];
+    rp.on('pageerror', (e) => rErrs.push(String((e && e.message) || e)));
+    try {
+      await rp.goto(BASE + '/map.html?trackShare=LegacyTok123456789', { waitUntil: 'domcontentloaded' });
+      await rp.waitForURL('**/s/LegacyTok123456789', { timeout: 10000 });
+      await rp.waitForTimeout(800);
+      ok('C17a 旧 map.html?trackShare= 链接自动重定向到 /s/<token> 统一只读页且无异常',
+        new URL(rp.url()).pathname === '/s/LegacyTok123456789' && rErrs.length === 0, 'url=' + rp.url());
+    } catch (e) {
+      ok('C17a 旧 trackShare 重定向流程完整执行', false, String((e && e.message) || e));
+    }
+    await rctx.close();
+  }
+
+  {
+    const bctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const captured = [];
+    await bctx2.route('**/api/v1/**', async (route) => {
+      const req = route.request();
+      const u = new URL(req.url());
+      const p = u.pathname;
+      const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(obj) });
+      if (p === '/api/v1/auth/me') return json({ user: { id: 'u1', username: 'albumowner', display: '相册主', role: 'member' } });
+      if (p === '/api/v1/media/place-link' && req.method() === 'POST') {
+        const parsed = req.postDataJSON() || {};
+        captured.push(parsed);
+        return json({ ok: true, updated: (parsed.mediaIds || []).length, placeId: parsed.placeId || '' });
+      }
+      if (p === '/api/v1/albums') return json({ albums: [{ id: 'alb-x', title: '伊宁蓝巷', visibility: 'team', mine: true, count: 2, coverThumbUrl: null, author: '相册主' }] });
+      if (p === '/api/v1/albums/alb-x') return json({
+        album: { id: 'alb-x', title: '伊宁蓝巷', visibility: 'team', mine: true, count: 2, coverThumbUrl: null, author: '相册主' },
+        photos: [
+          { id: 'ph1', albumId: 'alb-x', note: '蓝门', takenAtMs: 1760000000000, width: 100, height: 100, origin: 'upload', lat: null, lon: null, thumbUrl: '/icon-192.png', fullUrl: '/icon-192.png', visibility: 'private', placeId: '' },
+          { id: 'ph2', albumId: 'alb-x', note: '花窗', takenAtMs: 1760000100000, width: 100, height: 100, origin: 'upload', lat: null, lon: null, thumbUrl: '/icon-192.png', fullUrl: '/icon-192.png', visibility: 'private', placeId: '' },
+        ],
+      });
+      return json({ ok: true });
+    });
+    const bp2 = await bctx2.newPage();
+    const bErrs2 = [];
+    bp2.on('pageerror', (e) => bErrs2.push(String((e && e.message) || e)));
+    try {
+      await bp2.addInitScript(() => {
+        try {
+          localStorage.setItem('niuma-token-v1', 'mock-album-token');
+          localStorage.setItem('niuma-user-v1', JSON.stringify({ id: 'u1', username: 'albumowner', display: '相册主', role: 'member' }));
+        } catch {}
+      });
+      await bp2.goto(BASE + '/album.html?open=alb-x', { waitUntil: 'domcontentloaded' });
+      await bp2.waitForSelector('#alb-sel-toggle', { timeout: 15000 });
+      await bp2.locator('#alb-sel-toggle').click();
+      await bp2.waitForSelector('[data-testid="album-batch-bar"]');
+      await bp2.locator('[data-photo-idx="0"]').click();
+      await bp2.locator('[data-photo-idx="1"]').click();
+      await bp2.locator('#alb-batch-link').click();
+      await bp2.waitForSelector('#batch-pid-q', { timeout: 5000 });
+      await bp2.locator('#batch-pid-q').fill('红场');
+      await bp2.waitForTimeout(150);
+      await bp2.locator('[data-batch-pid]').first().click();
+      await bp2.waitForTimeout(600);
+      const afterBatch = await bp2.evaluate(() => ({
+        barGone: !document.querySelector('[data-testid="album-batch-bar"]'),
+      }));
+      ok('C17b 相册多选两张照片一键挂到点位（调用批量 place-link 接口并回写成功）',
+        captured.length === 1 && Array.isArray(captured[0].mediaIds) && captured[0].mediaIds.length === 2 && captured[0].placeId === 'p001' && afterBatch.barGone && bErrs2.length === 0,
+        JSON.stringify({ captured, afterBatch, bErrs2 }));
+    } catch (e) {
+      ok('C17b 相册多选批量挂点流程完整执行', false, String((e && e.message) || e) + ' | ' + bErrs2.join('|'));
+    }
+    await bctx2.close();
   }
 
 } finally {

@@ -125,15 +125,16 @@ try {
       FROM track_share_snapshots
   `);
   const oldPub = await call('GET', `/api/v1/public/track-shares/${legacyTok}`);
-  assert.equal(oldPub.statusCode, 200, '迁移后旧轨迹公开接口 token 不变照常可读');
-  assert.equal(oldPub.json().share.distanceM, 1234.5, '迁移后统计字段由 json_set 正确内嵌读取');
-  assert.equal(oldPub.json().share.activity, 'run');
+  assert.equal(oldPub.statusCode, 404, '旧轨迹公开兼容接口已下线返回 404');
   const newPubOnOld = await call('GET', `/api/v1/public/share-packs/${legacyTok}`);
-  assert.equal(newPubOnOld.statusCode, 200, '同一旧 token 在新 SharePack 接口也可读');
+  assert.equal(newPubOnOld.statusCode, 200, '007 迁移老 token 统一在新 SharePack 接口读取');
+  assert.equal(newPubOnOld.json().share.data.distanceM, 1234.5, '迁移后统计字段由 json_set 正确内嵌读取');
+  assert.equal(newPubOnOld.json().share.data.activity, 'run');
   assert.ok(!newPubOnOld.body.includes('src_legacy_only'), '公开快照绝不泄露原 source_session_id');
 
-  // 撤销旧 token 在任一路由都立即全网失效
-  assert.equal((await call('DELETE', `/api/v1/me/track-shares/${legacyTok}`, { token: A.token })).statusCode, 200);
+  // 撤销走唯一新接口立即全网失效；旧撤销接口 404
+  assert.equal((await call('DELETE', `/api/v1/me/track-shares/${legacyTok}`, { token: A.token })).statusCode, 404, '旧撤销接口已下线 404');
+  assert.equal((await call('DELETE', `/api/v1/me/share-packs/${legacyTok}`, { token: A.token })).statusCode, 200);
   assert.equal((await call('GET', `/api/v1/public/share-packs/${legacyTok}`)).statusCode, 404);
 
   // 7) 删号级联清理 SharePack 行并公开 404

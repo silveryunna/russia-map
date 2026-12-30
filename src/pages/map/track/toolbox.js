@@ -8,7 +8,7 @@ import { sanitizePrivacyZones, sessionWithPrivacyView } from '../../../domain/tr
 import { dailyActivitySummary, computeStreak, dayKeyFromMs } from '../../../domain/track/daily.js';
 import { openLocalTrackStore, computeTrackFingerprint, privacyZonesStorageKey } from '../../../client/storage/track-store.js';
 import { readUser } from '../../../shared/auth-session.js';
-import { createTrackShareApi } from '../../../client/api/modules/track-shares.js';
+import { createSharePackApi } from '../../../client/api/modules/share-packs.js';
 import { buildShareDraft } from '../../../domain/track/share-payload.js';
 import { detectTrackRecorderEnv, getNativeRecorderStatus, startTrackRecording, stopTrackRecording, cancelTrackRecording } from '../../../shared/native-track-recorder.js';
 import { getTrackSyncFacade } from '../../../client/storage/runtime-sync.js';
@@ -44,7 +44,7 @@ export function mountGpxToolboxPanel({ map, LRef, host, onClose }) {
   let disposed = false;
   let store = null;
   let sync = null;
-  const shareApi = isMember ? createTrackShareApi() : null;
+  const shareApi = isMember ? createSharePackApi() : null;
   const sharesBySource = new Map(); // sourceSessionId -> 有效快照数组（最新在前，仅存非敏感元数据与 token）
 
   const root = el('div', 'font:12px system-ui;color:var(--text-1);background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--e2);padding:10px;display:flex;flex-direction:column;gap:7px;max-height:66vh;overflow:auto;');
@@ -425,7 +425,7 @@ export function mountGpxToolboxPanel({ map, LRef, host, onClose }) {
               const pr = await sync.pushSession(s);
               if (pr.status === 'duplicate-fingerprint' && pr.existingSessionId) sourceSessionId = pr.existingSessionId;
             }
-            const res = await shareApi.createShare({ sourceSessionId, title: draft.title, activity: draft.activity, timeZone: draft.timeZone, segments: draft.segments });
+            const res = await shareApi.createShare({ kind: 'track', expiresInDays: null, sourceSessionId, title: draft.title, activity: draft.activity, timeZone: draft.timeZone, segments: draft.segments });
             const item = { ...res.share, sourceSessionId };
             const prev = (sharesBySource.get(s.id) || []).filter((x) => x.token !== item.token);
             sharesBySource.set(s.id, [item, ...prev]);
@@ -559,9 +559,11 @@ export function mountGpxToolboxPanel({ map, LRef, host, onClose }) {
       shareApi.listShares().then((r) => {
         if (disposed) return;
         for (const sh of r.shares || []) {
-          const arr = sharesBySource.get(sh.sourceSessionId) || [];
+          const srcKey = sh.sourceSessionId || sh.sourceRef; // 统一 SharePack 列表字段为 sourceRef
+          if (!srcKey) continue;
+          const arr = sharesBySource.get(srcKey) || [];
           if (!arr.some((x) => x.token === sh.token)) arr.push(sh);
-          sharesBySource.set(sh.sourceSessionId, arr);
+          sharesBySource.set(srcKey, arr);
         }
         refreshSavedView();
       }).catch(() => {});

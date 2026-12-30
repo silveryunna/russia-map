@@ -34,6 +34,12 @@ export function createMapBoot(ctx) {
     try { ctx.mapLensState = loadLensFilter(localStorage); } catch { ctx.mapLensState = loadLensFilter(null); }
     try { ctx.sbViewMode = localStorage.getItem('map.sb.view.v1') === 'cards' ? 'cards' : 'tree'; } catch { ctx.sbViewMode = 'tree'; }
     ctx.selectionStore.subscribe(ctx.onSelectionStoreChange);
+    // 旧轨迹分享链接 ?trackShare=<token> 统一重定向到 SharePack 只读页 /s/<token>（token 同一，旧查看器已退役）
+    const legacyTrackShareToken = new URLSearchParams(location.search).get('trackShare');
+    if (legacyTrackShareToken) {
+      window.location.replace('./s/' + encodeURIComponent(legacyTrackShareToken));
+      return;
+    }
     // markercluster 的 UMD 引用全局 L，须在设置 window.L 后动态加载
     await import('leaflet.markercluster');
     initTheme(); // 先应用本机保存的信号黄/纯黄主题变量，再渲染地图壳
@@ -122,8 +128,6 @@ export function createMapBoot(ctx) {
     new PinModeControl({ position: 'topright' }).addTo(ctx.map);
     installGpxToolboxEntry({ map: ctx.map, LRef: L }); // GPX 工具箱：懒加载分包，本地解析零上传
     installTrackCalendarEntry({ map: ctx.map, LRef: L }); // 跑步日历：独立懒加载分包，游客纯本机、成员后台云端补拉
-    const shareTokenFromUrl = new URLSearchParams(location.search).get('trackShare'); // 公开轨迹只读分享快照：有参数才懒加载查看器
-    if (shareTokenFromUrl) import('./track/share-viewer.js').then((m) => m.mountTrackShareViewer({ map: ctx.map, LRef: L, token: shareTokenFromUrl })).catch(() => {});
   
     initPlayer({ map: ctx.map, state: ctx.state, markerById: ctx.markerById, routePoints: ctx.routePoints, currentRoute: ctx.currentRoute, renderSidebar: ctx.renderSidebar });
     let allowLegacyPopup = false; // 仅「完整档案」显式请求时放行旧弹窗（autoPan:false 也不移地图）；其余统一进悬浮 BottomSheet

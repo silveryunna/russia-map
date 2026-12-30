@@ -22,10 +22,7 @@ import { registerPlaceRatingRoutes } from './modules/place-ratings.js';
 import { migrateLegacyRatingsToPlaceRatings } from './db/place-ratings-migrate.js';
 import { registerAiRoutes } from './modules/ai.js';
 import { registerSyncRoutes } from './modules/sync.js';
-import { registerTaxonomyRoutes } from './modules/taxonomy.js';
-import { registerPreferenceRoutes } from './modules/preferences.js';
 import { registerTrackRoutes, purgeExpiredTrackTombstones, TRACK_LIMITS } from './modules/tracks.js';
-import { registerTrackShareRoutes } from './modules/track-shares.js';
 import { createMediaSigner, resolveMediaSignSecret } from './modules/media-sign.js';
 import { createImmichContext, registerImmichRoutes } from './modules/immich.js';
 import { registerAlbumRoutes } from './modules/albums.js';
@@ -175,13 +172,10 @@ export function createApp(opts = {}) {
   registerPostRoutes(app, { db });
   registerPlaceRatingRoutes(app, { db });
   registerAiRoutes(app, { db, config, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
-  const syncCore = createSyncCore({ db, tx }); // 全站唯一 SyncCore 实例（同步路由与旧 REST 兼容壳共用，同一 sync_ops 流水）
+  const syncCore = createSyncCore({ db, tx }); // 全站唯一 SyncCore 实例（唯一流水 sync_ops；旧 REST 兼容壳已全部下线）
   registerSyncRoutes(app, { db, tx, syncCore });
-  registerTaxonomyRoutes(app, { db, tx, syncCore });
-  registerPreferenceRoutes(app, { db, tx, syncCore });
   registerTrackRoutes(app, { db, tx, trackDir: config.trackDir, blobStore, syncCore });
   const shareStore = createShareStore({ db, pointsMap: opts.pointsMap || null }); // 全站唯一 SharePack 存储服务实例（统一 share_packs 表）
-  registerTrackShareRoutes(app, { db, shareStore });
   registerSharePackRoutes(app, { db, shareStore });
   registerAlbumRoutes(app, { db, tx, mediaDir: config.mediaDir, signer: mediaSigner, immichCtx, blobStore });
   registerImmichRoutes(app, { ctx: immichCtx });

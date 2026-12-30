@@ -96,8 +96,11 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   assert.deepEqual(offenders, [], 'src/ 严禁绕过 PlaceDirectory 裸 fetch ./data/points.json：' + offenders.join(', '));
   assert.ok(!existsSync(resolve(root, 'src/shared/taxonomy/public-publish.js')));
   assert.ok(!existsSync(resolve(root, 'src/client/api/modules/taxonomy.js')));
-  const srvTax = readFileSync(resolve(root, 'server/modules/taxonomy.js'), 'utf8');
-  assert.ok(!srvTax.includes("'/api/v1/catalog/taxonomy-overrides'") && !srvTax.includes("'/api/v1/admin/catalog/taxonomy-overrides'"), '服务端不再注册公共在线读写路由');
+  assert.ok(!existsSync(resolve(root, 'server/modules/taxonomy.js')) && !existsSync(resolve(root, 'server/modules/preferences.js')), '旧偏好/分类 REST 兼容壳模块已物理删除');
+  for (const f of readdirSync(resolve(root, 'server/modules')).filter((x) => x.endsWith('.js'))) {
+    const code = readFileSync(resolve(root, 'server/modules', f), 'utf8');
+    assert.ok(!code.includes("'/api/v1/catalog/taxonomy-overrides'") && !code.includes("'/api/v1/admin/catalog/taxonomy-overrides'"), `服务端模块 ${f} 不得注册公共在线读写路由`);
+  }
   console.log('✅ 3) Git 单源静态守卫（无裸 fetch points.json、无公共在线读写路由）通过');
 }
 

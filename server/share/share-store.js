@@ -217,50 +217,9 @@ export function createShareStore({ db, pointsMap = null }) {
     };
   }
 
-  // 旧轨迹公开接口兼容投影：严格与原字段白名单一致（不含 kind/expiresAtMs 也无妨，但绝不带 owner/source_ref/sourceSessionId）
-  function getPublicTrackLegacy(token) {
-    const r = getPublicPack(token);
-    if (r.status !== 200) return { status: 404, body: { error: '分享链接不存在或已被撤销' } };
-    const s = r.body.share;
-    const d = s.data || {};
-    if (s.kind !== 'track' || !Array.isArray(d.segments)) return { status: 404, body: { error: '分享链接不存在或已被撤销' } };
-    return {
-      status: 200,
-      body: {
-        share: {
-          title: s.title,
-          activity: d.activity || 'unknown',
-          timeZone: d.timeZone || 'UTC',
-          distanceM: Number(d.distanceM) || 0,
-          pointCount: Number(d.pointCount) || 0,
-          segmentCount: Number(d.segmentCount) || 0,
-          createdAtMs: s.createdAtMs,
-          segments: d.segments,
-        },
-      },
-    };
-  }
-
-  function listLegacyTrackShares(ownerId) {
-    return listPacks(ownerId, { kind: 'track', limit: 500 }).map((p) => {
-      const row = db.prepare('SELECT payload_json FROM share_packs WHERE token = ?').get(p.token);
-      const d = parseJsonSafe(row?.payload_json, {}) || {};
-      return {
-        token: p.token,
-        sourceSessionId: p.sourceRef,
-        title: p.title,
-        activity: d.activity || 'unknown',
-        timeZone: d.timeZone || 'UTC',
-        distanceM: Number(d.distanceM) || 0,
-        pointCount: Number(d.pointCount) || 0,
-        segmentCount: Number(d.segmentCount) || 0,
-        createdAtMs: p.createdAtMs,
-      };
-    });
-  }
 
   return {
     createPack, createTrackPack, createTripPack, createNotePack,
-    listPacks, listLegacyTrackShares, revokePack, getPublicPack, getPublicTrackLegacy,
+    listPacks, revokePack, getPublicPack,
   };
 }

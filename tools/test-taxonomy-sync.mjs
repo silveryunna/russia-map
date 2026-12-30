@@ -176,19 +176,24 @@ try {
   assert.equal(dev2.index.serializeDrafts()[pA], undefined, '对端 pull 后同步删除不复活');
   assert.ok(dev2.index.serializeDrafts()[pC], '删除 pA 不影响其它保留项 pC');
 
-  // e) 旧 REST PUT 壳（兼容旧缓存页面）写入也走同一 sync_ops 流水 → v2 pull 能拉到
-  const curDrafts = JSON.parse(app.niuma.db.prepare('SELECT data_json FROM member_taxonomy_overrides WHERE owner_id = ?').get(dev1.userId).data_json);
+  // e) 旧 REST PUT 兼容壳已下线 404；服务端内核（SyncCore applySingle）写入仍走同一 sync_ops 流水 → v2 pull 能拉到
   const restPut = await app.inject({
     method: 'PUT', url: '/api/v1/me/taxonomy-overrides',
     headers: { authorization: `Bearer ${dev1.token}`, 'content-type': 'application/json' },
-    payload: { drafts: { ...curDrafts, [pts[4].id]: { categoryId: 'nature.park', facets: [] } }, baseRevision: Number(app.niuma.db.prepare('SELECT revision FROM member_taxonomy_overrides WHERE owner_id=?').get(dev1.userId).revision) },
+    payload: { drafts: {}, baseRevision: 0 },
   });
-  assert.equal(restPut.statusCode, 200, JSON.stringify(restPut.json()));
-  const opsTaxCount = app.niuma.db.prepare("SELECT COUNT(*) AS c FROM sync_ops WHERE entity_type='taxonomy_personal' AND user_id=?").get(dev1.userId).c;
-  assert.ok(opsTaxCount >= 5, '旧 PUT 兼容壳同样写入 sync_ops 流水（次数含合并后真实变化）');
-  // 设备 2 本地清干净 Outbox 后直接 pull（不经 push）也能拿到旧 REST PUT 写入的新增项
+  assert.equal(restPut.statusCode, 404, '旧个人分类 REST 兼容壳已下线返回 404');
+  const { createSyncCore } = await import('../server/sync/core.js');
+  const core = createSyncCore({ db: app.niuma.db, tx: app.niuma.tx });
+  const curRow = app.niuma.db.prepare('SELECT revision, data_json FROM member_taxonomy_overrides WHERE owner_id = ?').get(dev1.userId);
+  const curParsed = curRow ? JSON.parse(curRow.data_json) : { drafts: {} };
+  const nextDrafts = { ...(curParsed.drafts || curParsed), [pts[4].id]: { categoryId: 'nature.park', facets: [] } };
+  app.niuma.tx(() => core.applySingle(dev1.userId, {
+    mutationId: 'direct-core-test-' + Date.now(), entity: 'taxonomy_personal', id: 'self', op: 'upsert',
+    baseRevision: curRow ? curRow.revision : 0, data: { drafts: nextDrafts, deletedKeys: [] },
+  }));
   await dev2.engine.pull();
-  assert.ok(dev2.index.serializeDrafts()[pts[4].id], '旧 REST PUT 写入的修改能被 v2 pull 拉到（无独立流水漏同步）');
+  assert.ok(dev2.index.serializeDrafts()[pts[4].id], 'SyncCore 服务端直接写入能被 v2 pull 拉到（唯一流水不漏同步）');
 
   // 请求路径单轨验证：两个模拟设备从未向 /me/taxonomy-overrides 发过 PUT
   const allPut = [...dev1.urls, ...dev2.urls].filter((u) => u.startsWith('PUT') && u.includes('/me/taxonomy'));

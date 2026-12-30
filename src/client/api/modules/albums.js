@@ -24,6 +24,9 @@ export function createAlbumsApi({ fetchImpl, token } = {}) {
     deleteAlbum(id) {
       return apiFetch(`/api/v1/albums/${enc(id)}`, { method: 'DELETE', timeoutMs: 15000, ...opt });
     },
+    linkMediaPlace(mediaIds, placeId) {
+      return apiFetch('/api/v1/media/place-link', { method: 'POST', body: { mediaIds, placeId }, timeoutMs: 20000, ...opt });
+    },
     updateMedia(id, body) {
       return apiFetch(`/api/v1/media/${enc(id)}`, { method: 'PATCH', body, timeoutMs: 15000, ...opt });
     },
