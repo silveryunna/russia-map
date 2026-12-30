@@ -96,7 +96,8 @@ async function postToClients(msg) {
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL_CACHE);
-    const payload = [...SHELL_ASSETS, ...BUILD_ASSETS];
+    // 按请求字符串去重：Cache.addAll 遇重复 URL 会抛 InvalidStateError 导致整个 install 失败（SW redundant）！
+    const payload = [...new Set([...SHELL_ASSETS, ...BUILD_ASSETS])];
     try {
       await cache.addAll(payload.map(u => new Request(u, { cache: 'reload' })));
       // 事实账本逐文件预缓存（清单驱动，浏览器不能列目录；缺账本不影响外壳安装）

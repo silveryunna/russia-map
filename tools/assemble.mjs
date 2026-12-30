@@ -59,7 +59,11 @@ for (const f of ['sw.js', 'manifest.json', 'favicon.png', 'icon-192.png', 'icon-
       'data/ratings.json',
       'data/china-boundary.json',
     ];
-    const dataAssets = DATA_ASSETS.filter((p) => existsSync(join(OUT, p))).map((p) => `./${p}`);
+    const shellBlock = (src.match(/const SHELL_ASSETS\s*=\s*\[([\s\S]*?)\]/) || [])[1] || '';
+    const shellSet = new Set([...shellBlock.matchAll(/'([^']+)'/g)].map((m) => m[1]));
+    // Cache.addAll 遇重复 URL 会抛 InvalidStateError 使整个 SW install 失败！构建期过滤掉与 SHELL_ASSETS 重叠的数据 JSON，并硬校验零交集
+    const dataAssets = DATA_ASSETS.filter((p) => existsSync(join(OUT, p))).map((p) => `./${p}`).filter((u) => !shellSet.has(u));
+    if (dataAssets.some((u) => shellSet.has(u))) { console.error('BUILD_ASSETS 与 SHELL_ASSETS 存在重复项（会触发 Cache.addAll InvalidStateError）'); process.exit(1); }
     // 注意：判断「是否匹配到」必须测正则存在，不能比替换前后字符串是否相等——产物无变化时两者相等会误报未匹配
     if (!/const VERSION = '[^']*'/.test(src)) { console.error('sw.js VERSION 注入失败：未匹配 const VERSION 行'); process.exit(1); }
     if (!/const BUILD_ASSETS = \[[^\]]*\];/.test(src)) { console.error('sw.js BUILD_ASSETS 注入失败：未匹配 const BUILD_ASSETS 行'); process.exit(1); }

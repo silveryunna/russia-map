@@ -401,5 +401,15 @@ else fail('sw.js 未绕过 /app/：下载 APK 可能被拦截或写入缓存');
   }
 }
 
+// 14) 防 Cache.addAll 重复请求导致 SW install InvalidStateError 线上失效（真实线上曾因此 redundant）
+{
+  if (!/const payload\s*=\s*\[\.\.\.new Set\(\[\.\.\.SHELL_ASSETS, \.\.\.BUILD_ASSETS\]\)\]/.test(SRC)) {
+    fail('sw.js install payload 未经 new Set 去重（SHELL_ASSETS 与 BUILD_ASSETS 重叠会导致 addAll 拒绝、SW 永远装不上）');
+  } else ok('sw.js install payload 使用 new Set 去重，杜绝 Cache.addAll duplicate InvalidStateError');
+  const asm = readFileSync(new URL('./assemble.mjs', import.meta.url), 'utf8');
+  if (!asm.includes('!shellSet.has(u)')) fail('assemble.mjs 未在构建期过滤与 SHELL_ASSETS 重叠的数据 JSON');
+  else ok('assemble.mjs 构建期已从 BUILD_ASSETS 剔除与 SHELL_ASSETS 重叠项');
+}
+
 if (bad) { console.error(`\n${bad} 项 SW 策略测试失败`); process.exit(1); }
 console.log('\nService Worker 策略质量门通过');

@@ -1281,6 +1281,65 @@ try {
     await uctx.close();
   }
 
+  // ===== C20 真实启用 Service Worker（不 block）：安装必须 activated 不能 redundant，离线深链命中对应壳 =====
+  {
+    const swctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'allow' });
+    const swp = await swctx.newPage();
+    const swErrs = [];
+    swp.on('pageerror', (e) => swErrs.push(String((e && e.message) || e)));
+    try {
+      await swp.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded', timeout: 30000 });
+      const installRes = await swp.evaluate(async () => {
+        try {
+          const reg = await navigator.serviceWorker.register('./sw.js');
+          const worker = reg.installing || reg.active;
+          let finalState = worker ? worker.state : 'no-worker';
+          if (worker && finalState !== 'activated' && finalState !== 'redundant') {
+            finalState = await new Promise((res) => {
+              const to = setTimeout(() => res('timeout:' + worker.state), 45000);
+              worker.addEventListener('statechange', () => {
+                if (worker.state === 'activated' || worker.state === 'redundant') { clearTimeout(to); res(worker.state); }
+              });
+            });
+          }
+          return { finalState };
+        } catch (e) { return { error: String((e && e.message) || e) }; }
+      });
+      await swp.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+      await swp.waitForTimeout(800);
+      // 在线带 query 访问一次触发在线壳缓存写入
+      await swp.goto(BASE + '/map.html?pid=p001&c20=online', { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await swp.waitForTimeout(1000);
+      const swCacheKeys = await swp.evaluate(async () => {
+        const out = [];
+        for (const n of await caches.keys()) {
+          if (!n.startsWith('tn-shell-')) continue;
+          const c = await caches.open(n);
+          for (const r of await c.keys()) if (r.url.includes('.html')) out.push(new URL(r.url).pathname + new URL(r.url).search);
+        }
+        return out;
+      });
+      const queryHtmlKeys = swCacheKeys.filter((k) => k.includes('?'));
+
+      await swctx.setOffline(true);
+      await swp.goto(BASE + '/map.html?pid=NEVER_VISITED_C20_777', { waitUntil: 'domcontentloaded', timeout: 15000 });
+      await swp.waitForTimeout(500);
+      const offMap = await swp.evaluate(() => ({ hasMap: !!document.getElementById('map'), path: location.pathname }));
+      await swp.goto(BASE + '/s/OfflineTokenNeverVisitedC20', { waitUntil: 'domcontentloaded', timeout: 15000 });
+      await swp.waitForTimeout(800);
+      const offShare = await swp.evaluate(() => ({ hasSpApp: !!document.getElementById('sp-app'), path: location.pathname }));
+      await swctx.setOffline(false);
+
+      ok('C20 真实 Service Worker 安装成功激活（无 Cache.addAll 重复失败）、离线带 query 深链命中 map.html 与 /s/ 命中 s.html、缓存无 query 膨胀',
+        installRes.finalState === 'activated' && queryHtmlKeys.length === 0 && offMap.hasMap && offMap.path === '/map.html' && offShare.hasSpApp && swErrs.length === 0,
+        JSON.stringify({ installRes, queryHtmlKeys, offMap, offShare, swErrs }));
+    } catch (e) {
+      await swctx.setOffline(false).catch(() => {});
+      ok('C20 真实 SW 安装与离线深链流程完整执行', false, String((e && e.message) || e) + ' | ' + swErrs.join('|'));
+    }
+    await swctx.close();
+  }
+
 } finally {
   await browser.close();
   if (serverInfo.srv) serverInfo.srv.close();
