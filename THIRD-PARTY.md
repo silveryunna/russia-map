@@ -72,6 +72,15 @@
 
 算法与产品机制参考说明：PathTracker（漫迹 Waytrace，`https://github.com/lxyeternal/PathTracker`）采用 **PolyForm Noncommercial License 1.0.0**（非 OSI 开源许可证，与本仓库 MIT 代码许可证不兼容）。本项目仅独立参考通用算法与产品机制思路（不可变分块、针尖往返异常清洗、区间并集差集去重、Douglas–Peucker 多档抽稀、隐私区纯函数裁剪），全部代码由本仓库 clean-room 从零编写，**未复制或逐行翻译其 Swift 源码，也未搬运其测试数据**。
 
+算法与产品机制参考说明（小红书式笔记流，2026-12-30）：笔记瀑布流卡片、全屏笔记详情阅读与发布入口收起的信息架构参考了市面仿小红书开源项目的通用产品逻辑，**全部代码与样式均由本仓库独立 clean-room 实现（CSS multi-column 瀑布流 + 自有令牌体系），未复制或改写下列任何仓库的源码、模板或 CSS**：
+
+| 参考项目 | 许可证 | Stars（参考时约数） | 借鉴边界 |
+|---|---|---|---|
+| `ZTMYO/XiaoShiLiu` | **AGPL-3.0** | 295 | **仅阅读模块划分概念**（瀑布流组件、笔记详情页、作者信息卡、发布页的分工思路）；AGPL-3.0 与本仓库 MIT 不兼容，**严禁复制/翻译任何代码或样式文本** |
+| `XJingWei/imitation-xiaohongshu-app` | MulanPSL-2.0 | 86 | 仅参考「发现流 → 点开笔记详情 → 返回」的用户交互路径概念，未引入其代码 |
+| `wenqiii/vue-redbk` | **无 LICENSE** | 228 | **无许可证=默认保留全部权利（红线）**，只看产品页面布局概念，严禁复制代码/CSS/HTML |
+| `DrssXpro/waterfall-demo` | **无 LICENSE** | 143 | 同上：无许可证红线，严禁复制代码；本项目瀑布流使用原生 CSS `column-count` 自行实现 |
+
 ## 4. 合规红线（对应 §12.2）
 
 1. 不复制 AGPL 代码；不从无许可证仓库复制代码。

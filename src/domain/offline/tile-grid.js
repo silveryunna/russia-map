@@ -88,7 +88,7 @@ export function buildUpstreamTileUrl(layerKey, z, x, y, seq = 0) {
   const s = Math.abs(Number(seq) || 0);
   if (layerKey === 'amap') {
     const sub = 1 + (s % 4);
-    return `https://webrd0${sub}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x=${x}&y=${y}&z=${z}`;
+    return `https://webrd0${sub}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x=${x}&y=${y}&z=${z}`;
   }
   if (layerKey === 'tencent') {
     const sub = s % 4;

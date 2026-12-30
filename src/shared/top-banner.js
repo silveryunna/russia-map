@@ -18,7 +18,7 @@ function host() {
   if (!el) {
     el = document.createElement('div');
     el.id = HOST_ID;
-    el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:100000;display:flex;flex-direction:column;';
+    el.style.cssText = 'position:fixed;top:var(--native-status-top, 0px);left:0;right:0;z-index:100000;display:flex;flex-direction:column;';
     document.body.prepend(el);
     if (!resizeBound) {
       resizeBound = true;
@@ -32,6 +32,11 @@ function syncPadding() {
   const el = document.getElementById(HOST_ID);
   if (!el) return;
   const height = el.childElementCount ? el.offsetHeight : 0;
+  // 地图页布局自管理顶部安全区，绝不能写 body.paddingTop 顶歪地图
+  if (document.querySelector('.map-layout')) {
+    if (document.body.style.paddingTop) document.body.style.paddingTop = '';
+    return;
+  }
   document.body.style.paddingTop = height ? `${height}px` : '';
 }
 

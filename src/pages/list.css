@@ -10,6 +10,7 @@
 .lm-title-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .lm-title { font-size: 20px; font-weight: 800; color: var(--ef-ink); display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; }
 .lm-title-sub { font-size: 12px; font-weight: 600; color: var(--ef-mut); }
+.lm-title-sub-only { font-size: 13px; margin-bottom: 0; }
 
 .lm-view-sw { display: inline-flex; border: 1px solid var(--ef-ink); background: var(--surface); flex: none; }
 .lm-view-btn { min-height: 36px; padding: 0 var(--sp-3); border: 0; background: transparent; color: var(--ef-ink-2); font-size: 12px; font-weight: 700; cursor: pointer; }

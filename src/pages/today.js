@@ -16,6 +16,7 @@ import { requestPersistence } from '../shared/storage-health.js';
 import { download } from '../shared/download.js';
 import { isNativeApp, scheduleTodayReminders, minutesToHHMM } from '../shared/native-bridge.js';
 import { getPlaceDirectory } from '../shared/place-directory.js';
+import { createTripManager } from './today/trip-manager.js';
 
 export function mountTodayPage(el = null, ctx = {}) {
   let disposed = false;
@@ -66,6 +67,8 @@ export function mountTodayPage(el = null, ctx = {}) {
   };
 
   let store = null;
+  let routes = [];
+  let tripManager = null;
   let storeWarn = '';
   let pointsById = new Map();
   let regionIndex = null;  // 板块开关：已存在行程条目保留，只做提示；不允许新增隐藏板块点位
@@ -172,7 +175,7 @@ export function mountTodayPage(el = null, ctx = {}) {
     const structural = result.structural;
     const verdictCls = structural === 'infeasible' ? 'is-bad' : structural === 'conditional' || structural === 'unmodeled' ? 'is-warn' : '';
 
-    const nowRow = cur || next;
+    const nowRow = cur || next || (progress.pending > 0 ? rows.find(r => r.status === 'pending') : null);
     const bufferHtml = Number.isFinite(bufferMinutes)
       ? `<span class="td-buffer ${bufferMinutes < 10 ? 'tight' : 'ok'}">${bufferMinutes < 0 ? `已吃紧 ${fmtBuffer(bufferMinutes)}` : `还可缓冲 ${fmtBuffer(bufferMinutes)}`}</span>`
       : '';
@@ -182,7 +185,8 @@ export function mountTodayPage(el = null, ctx = {}) {
       <div class="td-toolbar">
         <select id="td-trip">${trips.map(t => `<option value="${esc(t.id)}" ${t.id === current.id ? 'selected' : ''}>${esc(t.title)}</option>`).join('')}</select>
         <select id="td-day">${current.days.map((d, i) => `<option value="${i}" ${i === dayIndex ? 'selected' : ''}>第 ${i + 1} 天${d.date ? ` ${d.date}` : ''}</option>`).join('')}</select>
-        <a class="td-btn" href="./plan.html">🧭 编辑器</a>
+        <button type="button" class="td-btn" id="td-new-trip">新建</button>
+        <button type="button" class="td-btn" id="td-manage-trip">管理</button>
       </div>
 
       <div class="td-card">
@@ -198,7 +202,7 @@ export function mountTodayPage(el = null, ctx = {}) {
 
       ${nowRow ? `
       <div class="td-card td-now">
-        <div class="td-label">${cur ? '正在进行' : '下一项'}</div>
+        <div class="td-label">${cur ? '正在进行' : (next ? '下一项' : '计划时间已过 · 可补完成')}</div>
         <div class="td-name">${esc(rowName(nowRow))}</div>
         <div class="td-time">${Number.isFinite(nowRow.arrive) ? `${formatMinutesCrossDay(nowRow.arrive)}–${formatMinutesCrossDay(nowRow.end)}` : '时间待定'} · 停留 ${nowRow.duration ?? '—'} 分钟${nowRow.transitMinutes ? ` · 路上约 ${nowRow.transitMinutes} 分钟` : ''}</div>
         <div>${rowFlags(nowRow)}</div>
@@ -209,7 +213,7 @@ export function mountTodayPage(el = null, ctx = {}) {
           ${navUrl(pointOf(nowRow)) ? `<a class="td-btn" href="${navUrl(pointOf(nowRow))}" target="_blank" rel="noopener">🧭 导航</a>` : ''}
         </div>
       </div>` : `
-      <div class="td-card"><h2>🎉 今天全部完成</h2><div class="td-muted">没有待办项了，好好休息。</div></div>`}
+      <div class="td-card"><h2>今天全部完成</h2><div class="td-muted">没有待办项了，好好休息。</div></div>`}
 
       <div class="td-card">
         <h2>📋 今天的时间表</h2>
@@ -406,8 +410,16 @@ export function mountTodayPage(el = null, ctx = {}) {
         ${trips.length ? `
           <div class="td-toolbar"><select id="td-trip">${trips.map(t => `<option value="${esc(t.id)}">${esc(t.title)}（${t.days.length} 天）</option>`).join('')}</select>
           <button class="td-btn primary" id="td-open">打开</button></div>
-          <div class="td-muted">也可以先去 <a href="./plan.html">🧭 行程计划</a> 新建或调整。</div>`
-        : '<div class="td-muted">还没有行程。先去 <a href="./plan.html">🧭 行程计划</a> 生成一份草案。</div>'}
+          <div class="td-actions td-picker-actions">
+            <button type="button" class="td-btn" data-td-new-trip>新建行程</button>
+            <button type="button" class="td-btn" data-td-manage-trip>管理行程</button>
+            <a class="td-btn" href="./plan.html">时间轴高级编辑</a>
+          </div>`
+        : `<div class="td-muted">还没有行程。可以直接在本页一键生成第一份行程，不用跳走。</div>
+          <div class="td-actions td-picker-actions">
+            <button type="button" class="td-btn primary" data-td-new-trip>新建行程（可选动线自动排天）</button>
+            <a class="td-btn" href="./plan.html">去时间轴高级编辑</a>
+          </div>`}
       </div>`;
     const openBtn = document.getElementById('td-open');
     if (openBtn) {
@@ -417,6 +429,8 @@ export function mountTodayPage(el = null, ctx = {}) {
         if (t) openTrip(t.id);
       };
     }
+    $app.querySelectorAll('[data-td-new-trip]').forEach((b) => { b.onclick = () => tripManager && tripManager.openCreate(); });
+    $app.querySelectorAll('[data-td-manage-trip]').forEach((b) => { b.onclick = () => tripManager && tripManager.openManage(); });
   }
 
   /* ---------- 数据与动作 ---------- */
@@ -540,6 +554,10 @@ export function mountTodayPage(el = null, ctx = {}) {
     if (tripSel) tripSel.onchange = () => openTrip(tripSel.value);
     const daySel = document.getElementById('td-day');
     if (daySel) daySel.onchange = () => { dayIndex = Number(daySel.value) || 0; render(); };
+    const newBtn = document.getElementById('td-new-trip');
+    if (newBtn) newBtn.onclick = () => tripManager && tripManager.openCreate();
+    const mgrBtn = document.getElementById('td-manage-trip');
+    if (mgrBtn) mgrBtn.onclick = () => tripManager && tripManager.openManage();
     $app.querySelectorAll('[data-act]').forEach(btn => {
       btn.onclick = () => {
         const id = btn.getAttribute('data-id');
@@ -586,11 +604,13 @@ export function mountTodayPage(el = null, ctx = {}) {
   }
 
   const ready = (async () => {
-    const [pts, trs, regions] = await Promise.all([
+    const [pts, trs, regions, rts] = await Promise.all([
       getPlaceDirectory().getAll(),
       fetch('./data/transit-matrix.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
       loadRegions(),
+      getPlaceDirectory().getRoutes().catch(() => []),
     ]);
+    routes = Array.isArray(rts) ? rts : ((rts && rts.routes) || []);
     regionIndex = regions;
     const list = Array.isArray(pts) ? pts : (pts.points || []);
     pointsById = new Map(list.map(p => [p.id, p]));
@@ -603,6 +623,20 @@ export function mountTodayPage(el = null, ctx = {}) {
       storeWarn = 'IndexedDB 不可用，本次会话的改动不会被保存';
     }
     if (!storeWarn) void initDataSafety({ store }).catch(() => {});
+    tripManager = createTripManager({
+      store,
+      points: list,
+      routes,
+      getCurrent: () => current,
+      onPickTrip: async (id) => {
+        await refreshTrips();
+        if (!id) { current = null; render(); return; }
+        await openTrip(id);
+      },
+      onRefreshCurrent: async () => { await refreshTrips(); await reloadTrip(); },
+      onToast: toast,
+    });
+    _cleanups.push(() => { if (tripManager) { tripManager.dispose(); tripManager = null; } });
     _trackSub(store, 'subscribe', change => {
       if (change.origin === store.clientId) return;
       if (change.area === 'trips' || change.area === 'visits' || change.area === 'events' || change.area === 'legs' || change.area === 'execution' || change.area === 'import') {

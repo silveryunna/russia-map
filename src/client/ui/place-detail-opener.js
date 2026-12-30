@@ -1,6 +1,6 @@
-// 非地图页（点位库 list.html、「我的」account.html）原地弹详情轻封装：
-// 首屏零同步加载 DetailPresenter/PlaceCard 表单代码——首次用户点击详情时才动态 import() 并复用单例；
-// 统一复用 DetailPresenter + PlaceCard（无全屏黑遮罩、入共享 getAppOverlayStack()、LIFO 返回），跳地图走 ./map.html?pid=<id>。
+// 非地图页（点位库 list.html、「我的」account.html）点位详情轻封装：
+// 首屏零同步加载 DetailPresenter/PlaceCard 代码——首次点击时才动态 import() 并复用单例；
+// 打开为全屏笔记式点位阅读页（map=null 触发 place-reader-page，入共享 getAppOverlayStack()、LIFO 返回）。
 import { getAppOverlayStack } from '../../shared/ui/back-manager.js';
 import { getPlaceDirectory } from '../../shared/place-directory.js';
 import { readToken } from '../../shared/auth-session.js';
@@ -48,11 +48,6 @@ export function createSharedPlaceDetailOpener({ visitRepo, isVisited, onToggleVi
     return presenterPromise;
   };
 
-  const markNonMapSheet = () => {
-    const el = document.querySelector('[data-place-detail]');
-    if (el) el.classList.add('is-nonmap-page');
-  };
-
   return {
     open: (point) => {
       if (!point) return;
@@ -60,7 +55,6 @@ export function createSharedPlaceDetailOpener({ visitRepo, isVisited, onToggleVi
       void ensurePresenter().then((p) => {
         if (mySeq !== seq) return; // 期间已关闭或销毁
         p.open(point);
-        markNonMapSheet();
       }).catch(() => {});
     },
     openById: async (pid) => {
@@ -72,7 +66,6 @@ export function createSharedPlaceDetailOpener({ visitRepo, isVisited, onToggleVi
       ]);
       if (!p || mySeq !== seq || !presenter) return false;
       presenter.open(p);
-      markNonMapSheet();
       return true;
     },
     close: (reason) => {

@@ -84,7 +84,7 @@ function pointInChina(lat, lng) {
 function buildTileLayer(groupKey, sel) {
   const L = ctx.L;
   if (groupKey === 'cn') {
-    if (sel === '高德') return L.layerGroup([L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', { subdomains: '1234', maxZoom: 19 })]);
+    if (sel === '高德') return L.layerGroup([L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x={x}&y={y}&z={z}', { subdomains: '1234', maxZoom: 19 })]);
     if (sel === '腾讯') return L.layerGroup([L.tileLayer('https://rt{s}.map.gtimg.com/realtimerender?z={z}&x={x}&y={y}&type=vector&style=0', { subdomains: '0123', maxZoom: 18, tms: true })]);
     if (sel === 'OSM') return L.layerGroup([L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', { maxZoom: 19 })]);
     return L.layerGroup([

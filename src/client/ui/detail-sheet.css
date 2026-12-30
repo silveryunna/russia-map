@@ -26,3 +26,50 @@ html.mc-mobile-on .place-bottom-sheet {
   max-height: 68dvh;
 }
 
+
+/* 非地图页全屏点位阅读页（地图页保持原悬浮 BottomSheet 不动） */
+.place-reader-ov .ov-scrim { background: var(--surface); }
+.place-bottom-sheet.place-reader-page {
+  position: fixed;
+  inset: 0;
+  transform: none;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  z-index: 1;
+  background: var(--surface);
+}
+.place-reader-topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  min-height: 48px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface);
+}
+.is-native-shell .place-reader-topbar { padding-top: calc(var(--native-status-top) + var(--sp-2)); }
+.pr-back {
+  width: 36px; height: 36px; border: 0; border-radius: var(--r-pill);
+  background: transparent; color: var(--text-1);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.pr-top-title { font-size: 15px; font-weight: 700; }
+.pr-top-spacer { width: 36px; }
+.place-reader-page > .pc-card {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-y: auto;
+  padding-bottom: var(--native-safe-bottom, env(safe-area-inset-bottom));
+}
+.place-reader-page [data-pc-close] { display: none; }

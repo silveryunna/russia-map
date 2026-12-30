@@ -5,6 +5,8 @@ import { saveSession } from '../../shared/auth-session.js';
 import { openOfflineMapManager, hasNativeOfflineKit, hasNativeUiBundleKit } from '../../client/offline/native-offline-service.js';
 import { mountThemePanel } from '../../shared/theme/panel.js';
 import { download } from '../../shared/download.js';
+import { callNative } from '../../shared/native-bridge.js';
+import { loadSiteInfo } from '../../shared/icp-footer.js';
 import { renderAdminMembers, renderAdminSystem } from './admin-panels.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -256,7 +258,30 @@ export function createAccountSettingsSheet({
         <div class="fr-note">· 内容可见性统一为三态：私有（默认，仅本人可读，连管理员也不读正文）、团队（登录团队成员可读）、公开（须显式设置，互联网任何人可读）。</div>
         <div class="fr-note">· 照片是否可见只看照片自身的可见级别（与是否放进公开相册无关）；照片精确 GPS 默认不公开，除非你显式开启「公开显示坐标」。</div>
         <div class="fr-note">· 删除相册只会解除照片与相册的收录关系，绝不会删除照片本身；回收站删除的照片保留 30 天可恢复。</div>
-      </div>`;
+      </div>
+      <details class="card fr-form" id="ac-about-details">
+        <summary class="ad-sec-title" data-about-summary>关于与备案</summary>
+        <div style="margin-top:var(--sp-2);display:flex;flex-direction:column;gap:var(--sp-2)">
+          <div class="fr-note" data-about-version>版本信息读取中…</div>
+          <div class="fr-note">代码许可 MIT · 数据许可 CC BY-NC-SA 4.0 · 内容许可 CC BY 4.0；照片版权归上传者所有。</div>
+          <div class="fr-note" data-about-icp-row style="display:none">ICP 备案号：<a data-about-icp href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer"></a></div>
+        </div>
+      </details>`;
+    const verEl = body.querySelector('[data-about-version]');
+    callNative('NativeShell', 'getRuntimeInfo', {})
+      .then((info) => {
+        if (verEl && info && info.versionName) verEl.textContent = `App 版本：v${info.versionName}（build ${info.versionCode}）· 本地包内置界面`;
+        else if (verEl) verEl.textContent = '牛马打工人的旅行笔记 · 网页版';
+      })
+      .catch(() => { if (verEl) verEl.textContent = '牛马打工人的旅行笔记'; });
+    void loadSiteInfo().then((site) => {
+      const row = body.querySelector('[data-about-icp-row]');
+      const link = body.querySelector('[data-about-icp]');
+      if (site && site.icp && row && link) {
+        link.textContent = site.icp;
+        row.style.display = '';
+      }
+    });
     body.querySelector('#ac-export-json').onclick = () => void exportBackupJson();
     const importBtn = body.querySelector('#ac-import-json');
     const importFile = body.querySelector('#ac-import-file');

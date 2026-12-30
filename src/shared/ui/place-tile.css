@@ -80,10 +80,6 @@
 .pt-act-btn.is-pri { background: var(--ef-signal); color: var(--ef-signal-ink); }
 .pt-act-btn.is-done { background: var(--ef-dark); color: var(--ef-signal); }
 
-@media (max-width: 47.99rem) {
-  .place-bottom-sheet.is-nonmap-page { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); max-height: 58dvh; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .pt-photo { transition: none; }
 }

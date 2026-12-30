@@ -27,6 +27,7 @@ const ICONS = {
   note: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h4"/><line x1="9" y1="12" x2="16" y2="12"/><line x1="9" y1="16" x2="14" y2="16"/>',
   sidebar: '<rect x="3" y="4" width="18" height="16"/><line x1="9" y1="4" x2="9" y2="20"/>',
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
 };
 
 export function iconSvg(name, cls = 'ui-ic') {

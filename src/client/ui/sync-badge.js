@@ -28,7 +28,7 @@ export function mountSyncBadge(engine, { doc = globalThis.document } = {}) {
   styleEl.textContent = `
 .sb-root { position: fixed; right: var(--sp-4); bottom: calc(var(--sp-8) * 2 + var(--sp-3) + var(--native-safe-bottom, env(safe-area-inset-bottom))); z-index: calc(var(--z-sheet) - 10); font-family: var(--font-ui); font-size: 12px; color: var(--text-1); }
 .sb-root.is-docked { position: static; z-index: auto; display: flex; align-items: center; }
-.sb-pill { position: relative; display: flex; align-items: center; justify-content: center; width: 32px; height: 36px; padding: 0; border-radius: var(--r-sm); background: var(--surface-translucent); color: var(--text-1); border: 1px solid var(--border-strong); box-shadow: var(--e1); cursor: pointer; }
+.sb-pill { position: relative; display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 74%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: var(--text-1); border: 1px solid var(--border-subtle); box-shadow: var(--e1); cursor: pointer; }
 .sb-pill svg { width: 17px; height: 17px; display: block; }
 .sb-pill::after { content: ''; position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--muted); border: 1px solid var(--surface); }
 .sb-pill[data-tone="ok"]::after { background: var(--success); }

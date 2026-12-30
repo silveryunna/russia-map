@@ -119,7 +119,7 @@ export function mountListPage(el = null, ctx = {}) {
     return `<div class="lm-root">
       <div class="lm-head">
         <div class="lm-title-row">
-          <div class="lm-title">点位库 <span class="lm-title-sub" data-lm-total>加载中…</span></div>
+          <div class="lm-title lm-title-sub-only"><span class="lm-title-sub" data-lm-total>加载中…</span></div>
           <div class="lm-view-sw" role="group" aria-label="视图切换">
             <button type="button" class="lm-view-btn${state.viewMode === 'cards' ? ' is-on' : ''}" data-lm-view="cards" aria-pressed="${state.viewMode === 'cards'}">卡片</button>
             <button type="button" class="lm-view-btn${state.viewMode === 'tree' ? ' is-on' : ''}" data-lm-view="tree" aria-pressed="${state.viewMode === 'tree'}">树表</button>

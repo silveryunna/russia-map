@@ -1,6 +1,9 @@
 {
  "updatedAt": "2026-12-30",
  "files": {
+  "src/client/ui/note-reader.css": {
+   "L7": 1
+  },
   "src/client/ui/photo-viewer.css": {
    "L7": 2
   },
@@ -21,6 +24,9 @@
   "src/pages/home.css": {
    "L7": 1
   },
+  "src/pages/list.css": {
+   "L7": 1
+  },
   "src/pages/map/lens/mobile-shell.css": {
    "L7": 4
   },
@@ -28,7 +34,7 @@
    "L7": 1
   },
   "src/pages/map.css": {
-   "L7": 56,
+   "L7": 54,
    "L1": 48,
    "L2": 15,
    "L6": 10
@@ -52,7 +58,7 @@
    "L2": 4
   },
   "src/shared/base.css": {
-   "L7": 3
+   "L7": 2
   },
   "src/domain/plan/timeline.js": {
    "L1JS": 4,
@@ -87,9 +93,6 @@
   "src/shared/undo-toast.js": {
    "L1JS": 2
   },
-  "src/client/ui/posts-section.js": {
-   "V1": 1
-  },
   "src/domain/trip/offline.js": {
    "V1": 5
   },
@@ -109,7 +112,7 @@
    "V1": 2
   },
   "src/pages/today.js": {
-   "V1": 32
+   "V1": 29
   },
   "src/shared/data-safety.js": {
    "V1": 4
@@ -119,9 +122,6 @@
   },
   "src/shared/share.js": {
    "V1": 3
-  },
-  "src/shared/sw-register.js": {
-   "V1": 2
   }
  }
 }

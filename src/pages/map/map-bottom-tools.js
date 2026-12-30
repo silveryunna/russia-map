@@ -1,17 +1,20 @@
-// 地图底部并列「工具 + 同步」小图标展开栏（反馈 8）：
-// - 两个略小于底部 5 槽胶囊 Dock 的小按钮并排放在右侧；
-// - 「工具」点开小展开栏：放大/缩小/定位/全屏 4 个小图标 + 刷新页面 + 底图版权（版权默认收起）；
-// - 「同步」槽位直接收容全站唯一同步胶囊 #niuma-sync-badge-root（移动 DOM 节点不丢事件监听），未挂载时显示登录引导小云钮。
+// 地图底部并列「工具 + 同步」小圆钮与纯图标竖排展开栏（反馈 8 / 反馈 6 重做）：
+// - 两个 34px 半透明毛玻璃圆钮并排放在底部胶囊右侧，风格完全统一且永不重叠；
+// - 「工具」点开一列纯符号半透明圆钮（放大/缩小/定位/全屏/离线/刷新/版权信息），无任何文字标签与外框；
+// - 「同步」严格保证任意时刻屏幕最多只有 1 个可见云按钮（有同步胶囊时收容它，没有时才显示备用云）。
 import './map-bottom-tools.css';
 import { iconSvg } from '../../shared/ui/ui-icons.js';
 import { getAppOverlayStack } from '../../shared/ui/back-manager.js';
 
 const POP_STACK_ID = 'mbt-pop';
-const MINUS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+const MINUS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>';
 const LOCATE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>';
-const FULL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><polyline points="4 9 4 4 9 4"/><polyline points="15 4 20 4 20 9"/><polyline points="20 15 20 20 15 20"/><polyline points="9 20 4 20 4 15"/></svg>';
-const SLIDERS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="var(--surface)"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2" fill="var(--surface)"/></svg>';
-const CLOUD_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 17.8 8a5 5 0 0 1-.3 10H6.5z"/></svg>';
+const FULL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><polyline points="4 9 4 4 9 4"/><polyline points="15 4 20 4 20 9"/><polyline points="20 15 20 20 15 20"/><polyline points="9 20 4 20 4 15"/></svg>';
+const TOOLS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.3" fill="var(--surface)"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.3" fill="var(--surface)"/></svg>';
+const CLOUD_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 17.8 8a5 5 0 0 1-.3 10H6.5z"/></svg>';
+const OFFLINE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11"/><polyline points="7 10 12 15 17 10"/><path d="M4 18h16"/></svg>';
+const RELOAD_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><polyline points="20 4 20 11 13 11"/></svg>';
+const INFO_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16.5"/><circle cx="12" cy="7.5" r="0.6" fill="currentColor"/></svg>';
 
 export function mountMapBottomTools(opts = {}) {
   const doc = opts.doc || document;
@@ -27,24 +30,21 @@ export function mountMapBottomTools(opts = {}) {
   wrap.setAttribute('data-mbt-wrap', '1');
   wrap.innerHTML = `
     <button type="button" class="mbt-btn" data-mbt-tools aria-label="地图小工具" aria-expanded="false" title="地图小工具">
-      ${SLIDERS_SVG}<i class="mbt-dot" data-mbt-dot hidden></i>
+      ${TOOLS_SVG}<i class="mbt-dot" data-mbt-dot hidden></i>
     </button>
-    <div class="mbt-sync-slot" data-mbt-sync-slot></div>
-    <button type="button" class="mbt-btn" data-mbt-sync-guest aria-label="云端同步（登录后开启）" title="登录后开启云端同步">${CLOUD_SVG}</button>
+    <div class="mbt-sync-slot" data-mbt-sync-slot>
+      <button type="button" class="mbt-btn mbt-sync-fallback" data-mbt-sync-guest aria-label="云端同步（登录后开启）" title="登录后开启云端同步" hidden>${CLOUD_SVG}</button>
+    </div>
     <div class="mbt-pop" data-mbt-pop hidden>
-      <div class="mbt-grid">
-        <button type="button" class="mbt-btn" data-mbt-zoom-in aria-label="放大地图" title="放大">${iconSvg('plus')}</button>
-        <button type="button" class="mbt-btn" data-mbt-zoom-out aria-label="缩小地图" title="缩小">${MINUS_SVG}</button>
-        <button type="button" class="mbt-btn" data-mbt-locate aria-label="定位我的位置" title="定位">${LOCATE_SVG}</button>
-        <button type="button" class="mbt-btn" data-mbt-fs aria-label="切换全屏地图" title="全屏">${FULL_SVG}</button>
-      </div>
-      <div class="mbt-row">
-        <button type="button" class="mbt-text-btn" data-mbt-reload>刷新页面</button>
-        <button type="button" class="mbt-text-btn" data-mbt-offline>离线地图</button>
-        <button type="button" class="mbt-text-btn" data-mbt-attr-btn aria-expanded="false">版权信息</button>
-      </div>
-      <div class="mbt-attr" data-mbt-attr hidden></div>
-    </div>`;
+      <button type="button" class="mbt-fan-btn" data-mbt-zoom-in aria-label="放大" title="放大">${iconSvg('plus')}</button>
+      <button type="button" class="mbt-fan-btn" data-mbt-zoom-out aria-label="缩小" title="缩小">${MINUS_SVG}</button>
+      <button type="button" class="mbt-fan-btn" data-mbt-locate aria-label="定位我的位置" title="定位">${LOCATE_SVG}</button>
+      <button type="button" class="mbt-fan-btn" data-mbt-fs aria-label="切换全屏地图" title="全屏">${FULL_SVG}</button>
+      <button type="button" class="mbt-fan-btn" data-mbt-offline aria-label="离线地图下载与管理" title="离线地图">${OFFLINE_SVG}</button>
+      <button type="button" class="mbt-fan-btn" data-mbt-reload aria-label="刷新页面" title="刷新">${RELOAD_SVG}</button>
+      <button type="button" class="mbt-fan-btn" data-mbt-attr-btn aria-label="底图版权信息" aria-expanded="false" title="版权信息">${INFO_SVG}</button>
+    </div>
+    <div class="mbt-attr" data-mbt-attr hidden></div>`;
   mapWrap.appendChild(wrap);
 
   const toolsBtn = wrap.querySelector('[data-mbt-tools]');
@@ -54,7 +54,10 @@ export function mountMapBottomTools(opts = {}) {
   const slot = wrap.querySelector('[data-mbt-sync-slot]');
   const guestBtn = wrap.querySelector('[data-mbt-sync-guest]');
 
+  const hideAttr = () => { attrBox.hidden = true; attrBtn.setAttribute('aria-expanded', 'false'); };
+
   const closePop = (reason = 'close') => {
+    hideAttr();
     if (stack.isOpen(POP_STACK_ID)) stack.close(POP_STACK_ID, reason);
     else {
       pop.hidden = true;
@@ -70,9 +73,10 @@ export function mountMapBottomTools(opts = {}) {
     stack.open({
       id: POP_STACK_ID, modal: false, inPlace: true, el: pop,
       onClose: () => {
-        // OverlayStack inPlace 关闭会 remove(inPlaceEl)；pop 为常驻 DOM，这里重新挂回 wrap 以支持反复打开
+        // OverlayStack inPlace 关闭会 remove(inPlaceEl)；常驻节点重新挂回 wrap 以支持反复打开
         if (wrap.isConnected && pop.parentNode !== wrap) wrap.appendChild(pop);
         pop.hidden = true; toolsBtn.classList.remove('is-on'); toolsBtn.setAttribute('aria-expanded', 'false');
+        hideAttr();
       },
     });
   };
@@ -125,12 +129,10 @@ export function mountMapBottomTools(opts = {}) {
 
   const syncDockedClass = () => {
     const badge = doc.getElementById('niuma-sync-badge-root');
-    if (badge && badge.parentNode !== slot) {
-      slot.appendChild(badge);
-      badge.classList.add('is-docked');
-    }
+    if (badge && badge.parentNode !== slot) slot.appendChild(badge);
     if (badge) badge.classList.add('is-docked');
-    guestBtn.hidden = !!(badge && slot.contains(badge));
+    // 互斥铁律：有正式同步胶囊时备用云必须隐藏（[hidden] 在 CSS 里有 !important 兜底）
+    guestBtn.hidden = !!badge;
   };
   syncDockedClass();
   const mo = typeof MutationObserver === 'function' ? new MutationObserver(() => syncDockedClass()) : null;

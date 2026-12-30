@@ -16,6 +16,7 @@ export function createDetailPresenter({
   overlayStack = null, getStore = null, getPlatformEntry = null, getLoggedIn = null, onAfterSave = null, onDetailClosed = null,
   getTaxonomy = null, getEffectiveCategoryId = null, onTaxonomyChanged = null, placeNameFor = null, getPoints = null, onLocateOnMap = null, showToast = null,
 } = {}) {
+  const isPageMode = !map; // 非地图页：全屏笔记式点位阅读页；地图页：悬浮 BottomSheet
   const internalStack = overlayStack || createOverlayStack({ doc: globalThis.document });
   const ownsBackHandlers = !overlayStack;
   const disposeBack = ownsBackHandlers ? internalStack.installBackHandlers() : null;
@@ -31,10 +32,10 @@ export function createDetailPresenter({
   function ensureSheetEl() {
     if (sheetEl) return sheetEl;
     sheetEl = document.createElement('div');
-    sheetEl.className = 'place-bottom-sheet ov-panel-root';
+    sheetEl.className = isPageMode ? 'place-bottom-sheet place-reader-page ov-panel-root' : 'place-bottom-sheet ov-panel-root';
     sheetEl.setAttribute('role', 'dialog');
-    sheetEl.setAttribute('aria-modal', 'false'); // 非模态悬浮卡：不阻断地图交互
-    sheetEl.setAttribute('aria-label', '点位详情');
+    sheetEl.setAttribute('aria-modal', isPageMode ? 'true' : 'false'); // 地图页非模态不挡手势；非地图页全屏阅读页模态
+    sheetEl.setAttribute('aria-label', isPageMode ? '点位档案' : '点位详情');
     sheetEl.setAttribute('data-place-detail', '1');
     return sheetEl;
   }
@@ -44,6 +45,14 @@ export function createDetailPresenter({
     if (cardApi) { try { cardApi.dispose(); } catch { /* ignore */ } cardApi = null; }
     box.innerHTML = '';
     localMineCache = null;
+
+    if (isPageMode) {
+      const bar = document.createElement('div');
+      bar.className = 'place-reader-topbar';
+      bar.innerHTML = `<button type="button" class="pr-back" data-place-reader-back aria-label="返回" title="返回"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><polyline points="15 5 8 12 15 19"/></svg></button><span class="pr-top-title">点位档案</span><span class="pr-top-spacer" aria-hidden="true"></span>`;
+      bar.querySelector('[data-place-reader-back]').onclick = () => close('back');
+      box.appendChild(bar);
+    }
 
     const store = getStore ? getStore() : null;
     const pid = point.id;
@@ -139,8 +148,8 @@ export function createDetailPresenter({
     mountCard(point);
     internalStack.open({
       id: PLACE_DETAIL_OVERLAY_ID,
-      modal: false, // 无全屏黑遮罩
-      className: 'place-detail-ov-layer',
+      modal: isPageMode,
+      className: isPageMode ? 'place-reader-ov' : 'place-detail-ov-layer',
       el: ensureSheetEl(),
       onClose: onStackClosed,
     });

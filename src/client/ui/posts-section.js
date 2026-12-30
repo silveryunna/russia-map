@@ -1,10 +1,9 @@
 // 「笔记与心得」可复用区块（嵌入 notes.html，也可独立使用）：
+// - 小红书式双列瀑布流 + 点击卡片进全屏笔记阅读页（Markdown 正常渲染、图片顶部轮播）；
 // - 游客可读全部公开帖；登录成员即发即见发布 note/moment、切换可见性、删除自己的帖（admin 可删任意帖）；
-// - 点位心得 moment 支持离线入当前用户 Outbox（联网自动上传、客户端 UUID 幂等），页面显示「待同步」乐观条目；
-// - 长文 note 离线时明确提示联网发布（符合离线写入白名单边界）。
+// - 发布表单默认收起进「+ 发布」，不再一进页面就被大表单刷屏；点位心得支持离线入当前用户 Outbox。
 import { apiFetch } from '../../shared/http.js';
 import { readToken, saveSession, clearSession } from '../../shared/auth-session.js';
-import { renderMarkdown } from '../../domain/markdown.js';
 import '../../shared/ui/text-tabs.css';
 import { createPostsApi } from '../api/modules/posts.js';
 import { createPhotosApi } from '../api/modules/photos.js';
@@ -12,17 +11,18 @@ import { openPhotoPicker } from './photo-picker-sheet.js';
 import { photoMarkdownSnippet } from '../media/photo-url.js';
 import { unwrapSyncEngine, loadUserSyncEngine } from './sync-engine-ref.js';
 import { openLocalDatabase } from '../storage/local-db.js';
+import { openNoteReader, closeNoteReader, isNoteFavorite, toggleFavoriteNote } from './note-reader.js';
+import { noteDisplayTitle, extractNoteImages } from '../../domain/note/summary.js';
+import { iconSvg } from '../../shared/ui/ui-icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const fmtTime = (iso) => {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-};
-
 export function createPostsSection(mountEl, { points = [], initialPointId = '', onToast, onAuthChange } = {}) {
+  const onCoverImgError = (ev) => {
+    const t = ev.target;
+    if (t && t.tagName === 'IMG' && t.closest && t.closest('.xhs-card-cover')) t.classList.add('is-broken');
+  };
+  mountEl.addEventListener('error', onCoverImgError, true);
   const toast = onToast || ((msg) => globalThis.alert?.(msg));
   const postsApi = createPostsApi();
   const pointById = new Map(points.map((p) => [p.id, p]));
@@ -33,6 +33,7 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
   let filter = 'all';
   let pointFilter = initialPointId || '';
   let showLoginForm = false;
+  let composeOpen = false;
   let offlineQueue = []; // 引擎未就绪前的暂存提示
   let engineUnsub = null;
   let hadPendingOffline = false;
@@ -120,17 +121,36 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
   function render() {
     const pointFilterObj = pointFilter ? pointById.get(pointFilter) : null;
     mountEl.innerHTML = `
-      <div class="fr-top">
-        <span>${me ? `你好，<b>${esc(me.display || me.username)}</b>` : '<b>公开广场</b>（不登录也能看公开内容）'}</span>
-        ${me
-          ? `<span style="display:flex;gap:8px"><a class="pl-btn small" href="./account.html" style="text-decoration:none">我的账号</a><button class="pl-btn small" id="ps-out">退出</button></span>`
-          : `<button class="pl-btn small primary" id="ps-show-login">${showLoginForm ? '收起登录' : '登录 / 发布'}</button>`}
+      <div class="fr-top" style="margin-bottom:var(--sp-2)">
+        <span class="fr-note">${me ? `你好，<b>${esc(me.display || me.username)}</b>` : '<b>公开广场</b> · 不登录也能看'}</span>
+        <span style="display:flex;gap:var(--sp-2);align-items:center">
+          ${me ? `<a class="pl-btn small" href="./account.html" style="text-decoration:none">我的</a>` : ''}
+          ${me
+            ? `<button type="button" class="pl-btn small" id="ps-out">退出</button>`
+            : `<button type="button" class="pl-btn small" id="ps-show-login">${showLoginForm ? '收起登录' : '登录'}</button>`}
+        </span>
       </div>
       <div id="ps-top-slot"></div>
 
+      <div class="xhs-toolbar">
+        <div class="xhs-tabs" role="group" aria-label="心得列表筛选">
+          ${[['all', '推荐'], ['moment', '实况'], ['note', '笔记'], ...(me ? [['mine', '我的']] : [])]
+            .map(([k, n]) => `<button type="button" class="xhs-tab${filter === k ? ' is-on' : ''}" data-f="${k}" aria-pressed="${filter === k}">${n}</button>`).join('')}
+        </div>
+        <div class="xhs-toolbar-right">
+          ${me
+            ? `<button type="button" class="xhs-compose-btn" data-ps-compose-toggle>${composeOpen ? '收起' : '+ 发布'}</button>`
+            : `<button type="button" class="xhs-compose-btn" data-ps-login-pub>${showLoginForm ? '收起登录' : '登录发布'}</button>`}
+        </div>
+      </div>
+
       ${me ? `
-      <div class="card fr-form" style="margin-bottom:12px">
-        <div class="ad-sec-title">发布新内容（即发即见，无需审核）</div>
+      <div id="ps-compose-panel" class="xhs-compose-panel"${composeOpen ? '' : ' hidden'}>
+      <div class="card fr-form" style="margin-bottom:var(--sp-3)">
+        <div class="xhs-compose-head">
+          <span class="xhs-compose-title">发布新笔记 / 心得（即发即见）</span>
+          <button type="button" class="xhs-compose-close" data-ps-compose-close>收起</button>
+        </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <select id="ps-kind" style="flex:1;min-width:130px">
             <option value="moment">点位心得 / 实况</option>
@@ -146,20 +166,17 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
         <input id="ps-point" list="ps-dl" placeholder="关联点位（可选，输入名称选择，如 红场）" value="${esc(pointFilterObj ? pointFilterObj.name : '')}" autocomplete="off">
         <datalist id="ps-dl">${points.filter((p) => !p.pending).map((p) => `<option value="${esc(p.name)}">${esc(p.city)}</option>`).join('')}</datalist>
         <input id="ps-title" maxlength="120" placeholder="标题（笔记建议填，心得可留空）">
-        <textarea id="ps-body" rows="4" placeholder="正文…（点位心得支持离线暂存，联网自动上传）"></textarea>
+        <textarea id="ps-body" rows="4" placeholder="正文…支持 Markdown 标题、加粗与图片（点位心得可离线暂存自动上传）"></textarea>
         <div class="fr-note" style="display:flex;justify-content:flex-end;margin-top:4px"><button type="button" class="pl-btn small" id="ps-insert-photo">插入照片</button></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <input id="ps-rating" type="number" min="1" max="5" step="0.5" placeholder="我的评分 1–5（可选，存私人米其林）" style="flex:1;min-width:120px">
           <input id="ps-tags" placeholder="标签逗号分隔（可选）" style="flex:2;min-width:160px">
         </div>
         <button class="pl-btn primary big" id="ps-pub">发布</button>
+      </div>
       </div>` : ''}
 
-      <div class="text-tabs" role="group" aria-label="心得列表筛选">
-        ${[['all', '全部'], ['moment', '实况心得'], ['note', '笔记'], ...(me ? [['mine', '只看我的']] : [])]
-          .map(([k, n]) => `<button type="button" class="text-tab${filter === k ? ' is-on' : ''}" data-f="${k}" aria-pressed="${filter === k}">${n}</button>`).join('')}
-      </div>
-      ${pointFilter ? `<div style="margin:8px 0"><button class="pl-btn small" id="ps-clear-pt">点位筛选：${esc(pointFilterObj ? pointFilterObj.name : pointFilter)} ✕ 取消</button></div>` : ''}
+      ${pointFilter ? `<div style="margin:var(--sp-2) 0"><button class="pl-btn small" id="ps-clear-pt">点位筛选：${esc(pointFilterObj ? pointFilterObj.name : pointFilter)} 取消</button></div>` : ''}
       <div id="ps-pending-strip"></div>
       <div id="ps-list"></div>`;
 
@@ -173,16 +190,29 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
       me = null;
       offlineQueue = [];
       filter = 'all';
+      closeNoteReader('logout');
       await loadPosts(true).catch(() => {});
       render();
       if (onAuthChange) onAuthChange(null);
     };
     const showLoginBtn = mountEl.querySelector('#ps-show-login');
     if (showLoginBtn) showLoginBtn.onclick = () => { showLoginForm = !showLoginForm; render(); };
+    const loginPubBtn = mountEl.querySelector('[data-ps-login-pub]');
+    if (loginPubBtn) loginPubBtn.onclick = () => { showLoginForm = !showLoginForm; render(); };
+
+    const composeToggle = mountEl.querySelector('[data-ps-compose-toggle]');
+    if (composeToggle) composeToggle.onclick = () => {
+      composeOpen = !composeOpen;
+      render();
+      if (composeOpen) { const t = mountEl.querySelector('#ps-title'); if (t) t.focus(); }
+    };
+    const composeClose = mountEl.querySelector('[data-ps-compose-close]');
+    if (composeClose) composeClose.onclick = () => { composeOpen = false; render(); };
 
     mountEl.querySelectorAll('[data-f]').forEach((b) => {
       b.onclick = async () => {
         filter = b.dataset.f;
+        closeNoteReader('filter');
         await loadPosts(true).catch((e) => toast(e.message));
         render();
       };
@@ -266,12 +296,14 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
           if (!eng || typeof eng.enqueueOfflineMoment !== 'function') throw new Error('离线同步队列不可用');
           await eng.enqueueOfflineMoment(payload);
           toast('当前离线：心得已存入本机待同步队列，联网后自动发布');
+          composeOpen = false;
           await refreshPendingFromEngine();
           render();
           return;
         }
         await postsApi.createPost(payload);
         toast('已发布');
+        composeOpen = false;
         filter = 'all';
         pointFilter = '';
         await loadPosts(true);
@@ -284,6 +316,7 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
             if (!eng || typeof eng.enqueueOfflineMoment !== 'function') throw new Error('离线同步队列不可用');
             await eng.enqueueOfflineMoment(payload);
             toast('网络不稳定：心得已存入本机待同步队列，联网后自动补发');
+            composeOpen = false;
             await refreshPendingFromEngine();
             render();
             return;
@@ -295,44 +328,60 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
     };
   }
 
+  function openPostReader(id) {
+    const p = posts.find((x) => x.id === id);
+    if (!p) return;
+    openNoteReader({
+      post: p,
+      me,
+      points,
+      onToast: toast,
+      onChanged: (ev) => {
+        if (!ev) return;
+        if (ev.type === 'delete') {
+          posts = posts.filter((x) => x.id !== ev.id);
+          total = Math.max(0, total - 1);
+          renderList();
+        } else if (ev.type === 'vis') {
+          const idx = posts.findIndex((x) => x.id === ev.post.id);
+          if (idx >= 0) posts = [...posts.slice(0, idx), { ...posts[idx], visibility: ev.post.visibility }, ...posts.slice(idx + 1)];
+          renderList();
+        }
+      },
+    });
+  }
+
   function renderList() {
     const list = mountEl.querySelector('#ps-list');
     if (!list) return;
     const cards = posts.map((p) => {
-      const isOwner = !!me && p.ownerId === me.id;
-      const canDelete = isOwner || (me && me.role === 'admin');
-      const visBadge = p.visibility === 'private' ? '[仅自己]' : (p.visibility === 'team' ? '[团队可见]' : '[公开]');
+      const imgs = extractNoteImages(p.body || '');
+      const cover = imgs[0] || '';
+      const title = noteDisplayTitle(p, 36);
+      const author = p.author || (me && p.ownerId === me.id ? (me.display || me.username) : '旅行成员');
       const pointName = p.pointId ? (pointById.get(p.pointId)?.name || p.pointId) : '';
-      const bodyHtml = p.kind === 'note'
-        ? `<div class="fr-post-md">${renderMarkdown(p.body || '')}</div>`
-        : `<div style="white-space:pre-wrap;line-height:1.6">${esc(p.body)}</div>`;
+      const favOn = isNoteFavorite(p.id);
+      const coverTitle = noteDisplayTitle(p, 40);
+      const nonPublicTag = p.visibility === 'private' ? '仅自己' : (p.visibility === 'team' ? '团队可见' : '');
       return `
-        <div class="card" style="margin-bottom:10px">
-          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
-            <b>${p.kind === 'note' ? '笔记' : '心得'} · ${esc(p.title || (p.kind === 'moment' ? '' : '无标题'))}</b>
-            <span class="fr-note">${visBadge} ${esc(p.author)} · ${fmtTime(p.createdAt)}</span>
+        <article class="xhs-note-card" data-note-card="${esc(p.id)}">
+          ${cover
+            ? `<div class="xhs-card-cover"><img src="${esc(cover)}" alt="${esc(title)}" loading="lazy" />${imgs.length > 1 ? `<span class="xhs-photo-count">${imgs.length} 图</span>` : ''}</div>`
+            : `<div class="xhs-card-cover xhs-text-cover"><span class="xhs-kind-chip">${p.kind === 'note' ? '笔记' : '实况'}</span><div class="xhs-text-cover-line">${esc(coverTitle)}</div></div>`}
+          <div class="xhs-card-body">
+            ${cover ? `<div class="xhs-card-title">${esc(title)}</div>` : ''}
+            ${pointName || nonPublicTag ? `<div class="xhs-card-loc">${[pointName, nonPublicTag].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
+            <div class="xhs-card-foot">
+              <span class="xhs-card-author">${esc(author)}</span>
+              <button type="button" class="xhs-fav-btn${favOn ? ' is-on' : ''}" data-fav-note="${esc(p.id)}" aria-label="${favOn ? '取消收藏' : '收藏笔记'}" aria-pressed="${favOn ? 'true' : 'false'}">${iconSvg('bookmark')}</button>
+            </div>
           </div>
-          <div style="margin-top:8px">${bodyHtml}</div>
-          ${(p.tags && p.tags.length) || pointName ? `
-            <div class="fr-note" style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-              ${(p.tags || []).map((t) => `<span>#${esc(t)}</span>`).join('')}
-              ${pointName ? `<button class="pl-btn small" data-pt="${esc(p.pointId)}">${esc(pointName)}</button>` : ''}
-            </div>` : ''}
-          ${(isOwner || canDelete) ? `
-            <div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap">
-              ${isOwner ? `<label class="fr-note" style="display:flex;gap:4px;align-items:center">可见范围
-                <select data-vis-id="${esc(p.id)}" style="min-height:32px;padding:2px 6px">
-                  <option value="private" ${p.visibility === 'private' ? 'selected' : ''}>仅自己可见</option>
-                  <option value="team" ${p.visibility === 'team' ? 'selected' : ''}>团队可见（登录成员）</option>
-                  <option value="public" ${p.visibility === 'public' ? 'selected' : ''}>公开（任何人含游客）</option>
-                </select>
-              </label>` : ''}
-              ${canDelete ? `<button class="pl-btn small danger" data-dp="${esc(p.id)}">删除</button>` : ''}
-            </div>` : ''}
-        </div>`;
+        </article>`;
     }).join('');
 
-    list.innerHTML = (cards || '<div class="pl-empty">还没有内容，来写第一条笔记或心得吧</div>') +
+    list.innerHTML = (cards
+      ? `<div class="xhs-waterfall" data-testid="notes-waterfall">${cards}</div>`
+      : '<div class="pl-empty">还没有内容，来写第一条笔记或心得吧</div>') +
       (posts.length < total ? `<button class="pl-btn big" id="ps-more" style="width:100%;margin-bottom:16px">加载更多（已看 ${posts.length}/${total}）</button>` : '');
 
     const more = mountEl.querySelector('#ps-more');
@@ -340,34 +389,17 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
       more.disabled = true;
       try { await loadPosts(false); renderList(); } catch (e) { toast(e.message); more.disabled = false; }
     };
-    list.querySelectorAll('[data-pt]').forEach((b) => {
-      b.onclick = async () => { pointFilter = b.dataset.pt; await loadPosts(true).catch(() => {}); render(); };
-    });
-    list.querySelectorAll('[data-vis-id]').forEach((sel) => {
-      sel.onchange = async () => {
-        sel.disabled = true;
-        try {
-          await postsApi.updatePost(sel.dataset.visId, { visibility: sel.value });
-          await loadPosts(true);
-          renderList();
-          toast(sel.value === 'public' ? '已设为互联网公开（任何人可看）' : (sel.value === 'team' ? '已设为团队可见' : '已设为仅自己可见'));
-        } catch (e) {
-          toast('修改失败：' + e.message);
-          renderList();
-        }
+    list.querySelectorAll('[data-fav-note]').forEach((b) => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        const on = toggleFavoriteNote(b.getAttribute('data-fav-note'));
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.setAttribute('aria-label', on ? '取消收藏' : '收藏笔记');
       };
     });
-    list.querySelectorAll('[data-dp]').forEach((b) => {
-      b.onclick = async () => {
-        if (!globalThis.confirm('删除这条内容？删除后不可恢复。')) return;
-        try {
-          await postsApi.deletePost(b.dataset.dp);
-          posts = posts.filter((x) => x.id !== b.dataset.dp);
-          total = Math.max(0, total - 1);
-          renderList();
-          toast('已删除');
-        } catch (e) { toast('删除失败：' + e.message); }
-      };
+    list.querySelectorAll('[data-note-card]').forEach((el) => {
+      el.onclick = () => openPostReader(el.getAttribute('data-note-card'));
     });
   }
 
@@ -389,6 +421,6 @@ export function createPostsSection(mountEl, { points = [], initialPointId = '', 
     mount,
     async reload() { await loadPosts(true); render(); if (me) await refreshPendingFromEngine(); },
     setPointFilter(pid) { pointFilter = pid || ''; filter = 'all'; },
-    destroy() { if (engineUnsub) { try { engineUnsub(); } catch { /* ignore */ } engineUnsub = null; } },
+    destroy() { closeNoteReader('destroy'); try { mountEl.removeEventListener('error', onCoverImgError, true); } catch { /* ignore */ } if (engineUnsub) { try { engineUnsub(); } catch { /* ignore */ } engineUnsub = null; } },
   };
 }

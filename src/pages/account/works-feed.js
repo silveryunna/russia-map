@@ -5,6 +5,8 @@ import { createPhotosApi } from '../../client/api/modules/photos.js';
 import { iconSvg } from '../../shared/ui/ui-icons.js';
 import { placeTileHtml, bindPlaceTileCoverLoader, trackCoverHtml } from '../../shared/ui/place-tile.js';
 import { openLocalTrackStore } from '../../client/storage/track-store.js';
+import { openNoteReader } from '../../client/ui/note-reader.js';
+import { noteDisplayTitle, plainTextSummary } from '../../domain/note/summary.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const visLabel = (v) => (v === 'public' ? '公开' : (v === 'team' ? '团队' : '私人'));
@@ -287,7 +289,7 @@ export function createAccountWorksFeed({
       }
       box.innerHTML = offlineBanner + `<div class="feed-2col" data-testid="works-note">${items.map((n) => {
         const p = n.pointId ? pointsById.get(n.pointId) : null;
-        const text = (n.title && n.title.trim() ? n.title.trim() + ' — ' : '') + (n.body || '');
+        const text = plainTextSummary(n.body || '', 90) || n.title || '（空白笔记）';
         return `<article class="ac-memo-card" data-note-open="${esc(n.id)}" data-point-id="${esc(n.pointId || '')}">
           <div class="ac-memo-top">
             <span class="ac-memo-vis">${visBtnHtml(n.visibility, 'data-note-vis', n.id)}</span>
@@ -295,11 +297,11 @@ export function createAccountWorksFeed({
             <div class="ac-memo-txt">${esc(text || '（空白笔记）')}</div>
           </div>
           <div class="pt-body">
-            <div class="pt-name">${esc(p ? p.name : (n.title || '心得笔记'))}</div>
-            <div class="pt-foot"><span>${esc(fmtDay(n.createdAt || n.updatedAt))}</span><span>${visLabel(n.visibility)}</span></div>
+            <div class="pt-name">${esc(noteDisplayTitle(n, 24))}</div>
+            <div class="pt-foot"><span>${esc(p ? p.name : fmtDay(n.createdAt || n.updatedAt))}</span><span>${visLabel(n.visibility)}</span></div>
           </div>
         </article>`;
-      }).join('')}</div><div class="ac-work-tip">右上角角标可直接切换 私有 → 团队 → 公开；点卡片打开关联点位详情或全文。</div>`;
+      }).join('')}</div><div class="ac-work-tip">右上角角标可直接切换 私有 → 团队 → 公开；点卡片全屏阅读笔记全文。</div>`;
       return;
     }
 
@@ -328,14 +330,27 @@ export function createAccountWorksFeed({
     bindPlaceTileCoverLoader(box);
   }
 
-  function openTextSheet(n) {
-    const box = doc.createElement('div');
-    box.className = 'mc-sheet-box';
-    box.innerHTML = `<div class="mc-sheet-band"><span>笔记全文 · ${visLabel(n.visibility)}</span><button type="button" data-nt-close aria-label="关闭">×</button></div>
-      <div class="mc-sheet-body"><div style="font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word"></div><div style="font-size:12px;color:var(--ef-mut);margin-top:var(--sp-2)">发布于 ${esc(fmtDay(n.createdAt || n.updatedAt))}</div></div>`;
-    box.querySelector('.mc-sheet-body div').textContent = (n.title ? n.title + '\n\n' : '') + (n.body || '');
-    box.querySelector('[data-nt-close]').onclick = () => stack.close('account-text-sheet', 'x');
-    stack.open({ id: 'account-text-sheet', modal: true, el: box });
+  function openNoteSheet(n) {
+    openNoteReader({
+      post: n,
+      me: getMe(),
+      points: [...pointsById.values()],
+      onToast,
+      onChanged: (ev) => {
+        if (!ev) return;
+        if (ev.type === 'delete') {
+          postsCache.items = postsCache.items.filter((x) => x.id !== ev.id);
+          postsCache.total = Math.max(0, (postsCache.total || postsCache.items.length) - 1);
+          stats.note = postsCache.items.length;
+          updateStatsDom();
+          renderWorks();
+        } else if (ev.type === 'vis') {
+          const idx = postsCache.items.findIndex((x) => x.id === ev.post.id);
+          if (idx >= 0) postsCache.items[idx] = { ...postsCache.items[idx], visibility: ev.post.visibility };
+          renderWorks();
+        }
+      },
+    });
   }
 
   function openTrackSheet(id) {
@@ -413,10 +428,8 @@ export function createAccountWorksFeed({
 
     const noteCard = t.closest('[data-note-open]');
     if (noteCard) {
-      const pid = noteCard.dataset.pointId;
-      if (pid && openDetailById) { void openDetailById(pid); return true; }
       const n = postsCache.items.find((x) => x.id === noteCard.dataset.noteOpen);
-      if (n) openTextSheet(n);
+      if (n) openNoteSheet(n);
       return true;
     }
     const albCard = t.closest('[data-album-open]');

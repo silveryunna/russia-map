@@ -56,7 +56,23 @@ export function createMarkersOps(ctx) {
   function fitLensBounds() {
     const pts = ctx.visiblePoints().filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
     if (!pts.length || !ctx.map) return;
-    ctx.map.flyToBounds(L.latLngBounds(pts.map((p) => ctx.mapProjector.toMap(p.lat, p.lon))), { padding: [64, 64], maxZoom: 12, duration: 0.6 });
+    const bounds = L.latLngBounds(pts.map((p) => ctx.mapProjector.toMap(p.lat, p.lon)));
+    if (!bounds || !bounds.isValid()) return;
+    const st = ctx.mapLensState || {};
+    const isCity = !!(st.city && st.city !== '全部城市' && st.city !== '全部');
+    const isSpecificCountry = !!(st.country && st.country !== '全部');
+    // 避让顶部搜索/HUD 或打开的波轮薄轨、以及底部胶囊 Dock；国家最小级别保护防止全国飞到 z2 小点
+    let topPad = 72;
+    if (typeof document !== 'undefined' && document.documentElement.classList.contains('mc-mobile-on')) {
+      topPad = document.querySelector('.mc-lens-wrap') ? 228 : 92;
+    }
+    const pad = L.point(56, topPad + 96); // getBoundsZoom 第二个 padding 参数按点对象读取 x/y 分量
+    const rawZ = ctx.map.getBoundsZoom(bounds, false, pad);
+    const minZ = isCity ? 8 : (isSpecificCountry ? 3 : 2);
+    const targetZ = Math.min(isCity ? 13 : 12, Math.max(Number.isFinite(rawZ) ? rawZ : minZ, minZ));
+    // 竖屏下把中心略上移（补偿上方波轮/搜索栏占位，让点位群落在可视区中央）
+    const c = bounds.getCenter();
+    ctx.map.flyTo([c.lat, c.lng], targetZ, { duration: 0.55 });
   }
 
   function regionKeyOf(p) {
@@ -224,15 +240,28 @@ export function createMarkersOps(ctx) {
     // 底图 datum 翻转（WGS↔GCJ）：所有存活 marker 实例原位 setLatLng 重投影，不销毁任何 marker 实例；
     // 批量期间临时置 _ignoreMove 防止 markercluster 对每个 marker 的 move 逐个 remove/add 重算聚簇，结束后每组只 refreshClusters 一次。
     if (datumChanged) {
-      const touchedGroups = new Set();
-      for (const rec of ctx.markerRecords.values()) {
-        if (rec && rec.marker) {
+      const groupMarkers = new Map(); // group -> marker[]（传显式数组给 refreshClusters，绝不走无参读取未初始化的 _topClusterLevel）
+      try {
+        for (const rec of ctx.markerRecords.values()) {
+          if (!rec || !rec.marker) continue;
           const g = rec.group;
-          if (g && typeof g.refreshClusters === 'function' && !touchedGroups.has(g)) { touchedGroups.add(g); g._ignoreMove = true; }
+          if (g && typeof g.refreshClusters === 'function' && !groupMarkers.has(g)) {
+            groupMarkers.set(g, []);
+            g._ignoreMove = true; // 批量位移期间阻止 markercluster 逐 marker remove/add 重算
+          }
           rec.marker.setLatLng(ctx.mapProjector.toMap(rec.lat, rec.lon));
+          const arr = groupMarkers.get(g);
+          if (arr) arr.push(rec.marker);
+        }
+      } finally {
+        // 无论中途是否异常都先复位 _ignoreMove，再按组一次刷新（有异常也只跳过该组，绝不炸掉地图启动）
+        for (const [g, markers] of groupMarkers) {
+          try { g._ignoreMove = false; } catch { /* ignore */ }
+          try {
+            if (typeof g.refreshClusters === 'function' && (!ctx.map || ctx.map.hasLayer(g))) g.refreshClusters(markers);
+          } catch { /* 聚合图标刷新边界异常静默兜底 */ }
         }
       }
-      for (const g of touchedGroups) { g._ignoreMove = false; g.refreshClusters(); }
     }
   
     // 3) 路线模式下的数字标记（路线模式点位数少，且路线层独立）

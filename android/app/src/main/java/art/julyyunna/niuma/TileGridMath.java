@@ -107,7 +107,7 @@ public final class TileGridMath {
         int s = Math.abs(seq);
         if ("amap".equals(layerKey)) {
             int sub = 1 + (s % 4);
-            return "https://webrd0" + sub + ".is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x=" + x + "&y=" + yXyz + "&z=" + z;
+            return "https://webrd0" + sub + ".is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x=" + x + "&y=" + yXyz + "&z=" + z;
         }
         if ("tencent".equals(layerKey)) {
             int sub = s % 4;

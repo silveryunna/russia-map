@@ -743,7 +743,9 @@ try {
       const stillList = lp.url().includes('list.html');
       const noScrimModal = await lp.evaluate(() => {
         const d = document.querySelector('[data-place-detail]');
-        return !!(d && d.getAttribute('aria-modal') === 'false' && d.classList.contains('is-nonmap-page'));
+        if (!d || !d.classList.contains('place-reader-page') || d.getAttribute('aria-modal') !== 'true') return false;
+        const r = d.getBoundingClientRect();
+        return r.height >= window.innerHeight * 0.95 && r.width >= window.innerWidth * 0.95;
       });
       await lp.locator('[data-place-detail] [data-pc-ratings-toggle]').first().click();
       await lp.waitForSelector('[data-place-detail] [data-pc-save]', { state: 'visible', timeout: 5000 });
@@ -751,7 +753,7 @@ try {
       await lp.keyboard.press('Escape');
       await lp.waitForTimeout(300);
       const detailClosed = await lp.evaluate(() => !document.querySelector('[data-place-detail]'));
-      ok('C14f 点卡片原地弹无遮罩 PlaceCard、评分手风琴可用、带 ?pid= 深链、Esc 只关详情不跳页',
+      ok('C14f 点位库点卡片打开全屏笔记式点位阅读页、评分手风琴可用、带 ?pid= 深链、Esc 只关详情不跳页',
         stillList && noScrimModal && !!deepHref && detailClosed, 'href=' + deepHref + ' errs=' + lErrs.join('|'));
 
       // 树表模式可切回且保留勾选框
@@ -1360,6 +1362,14 @@ try {
         attrInitiallyHidden: document.querySelector('[data-mbt-attr]')?.hidden !== false,
         syncSlotReady: !!document.querySelector('[data-mbt-sync-slot]'),
         guestBtnShown: !!(document.querySelector('[data-mbt-sync-guest]') && document.querySelector('[data-mbt-sync-guest]').getClientRects().length),
+        fanTextEmpty: ((document.querySelector('[data-mbt-pop]')?.innerText) || '').trim() === '',
+        allSevenBtns: ['zoom-in', 'zoom-out', 'locate', 'fs', 'offline', 'reload', 'attr-btn'].every((k) => !!document.querySelector(`[data-mbt-${k}]`)),
+        oneCloud: [...document.querySelectorAll('[data-mbt-sync-guest], #sb-pill')].filter((el) => el.getClientRects().length > 0).length === 1,
+        noOverlap: (() => {
+          const t = document.querySelector('[data-mbt-tools]')?.getBoundingClientRect();
+          const d = document.querySelector('.mc-cap-dock')?.getBoundingClientRect();
+          return !!(t && d && t.left >= d.right - 1);
+        })(),
       }));
       await sp2.locator('[data-mbt-attr-btn]').click();
       const attrShown = await sp2.evaluate(() => document.querySelector('[data-mbt-attr]')?.hidden === false && (document.querySelector('[data-mbt-attr]')?.textContent || '').length > 0);
@@ -1373,8 +1383,8 @@ try {
       ok('C21a 手机外壳收口（左上无旧控件群/底图小图标反复开合/搜索专注只剩搜索框且 Esc 后搜索框仍存活）',
         shellClean.bmFab === 1 && shellClean.oldCtrls === 0 && bmClosedByEsc && bmReopened && focusState.htmlFocus && focusState.rootStillInDom && focusState.hudHidden && focusState.latchHidden && focusState.dropVisible && afterSearchEsc.focusGone && afterSearchEsc.rootAlive && sErrs.length === 0,
         JSON.stringify({ shellClean, bmClosedByEsc, bmReopened, focusState, afterSearchEsc, sErrs }));
-      ok('C21b 底部并列工具小图标展开栏（+/-/定位/全屏/刷新/版权收起展开 + 可反复打开 + 同步槽位）',
-        toolsState.zoomIn && toolsState.zoomOut && toolsState.locate && toolsState.fs && toolsState.attrInitiallyHidden && attrShown && toolsState.syncSlotReady && toolsState.guestBtnShown && toolsReopened && sErrs.length === 0,
+      ok('C21b 底部半透明圆钮展开栏（7 纯符号无文字无外框 + 单云不重叠 + 版权气泡收起展开 + 可反复打开）',
+        toolsState.zoomIn && toolsState.zoomOut && toolsState.locate && toolsState.fs && toolsState.attrInitiallyHidden && attrShown && toolsState.syncSlotReady && toolsState.guestBtnShown && toolsState.fanTextEmpty && toolsState.allSevenBtns && toolsState.oneCloud && toolsState.noOverlap && toolsReopened && sErrs.length === 0,
         JSON.stringify({ toolsState, attrShown, toolsReopened, sErrs }));
     } catch (e) {
       ok('C21a/b 手机外壳收口流程完整执行', false, String((e && e.message) || e) + ' | ' + sErrs.join('|'));
@@ -1513,6 +1523,280 @@ try {
       ok('C22 本地包原生能力 Web 侧交互流程完整执行', false, String((e && e.message) || e) + ' | ' + nErrs.join('|'));
     }
     await nctx.close();
+  }
+
+  // ===== C23 真机反馈回归：波轮切中国真实出图不缩成 z2；预置中国 datum 翻转冷启动不触发 getAllChildMarkers 崩溃 =====
+  {
+    const c23ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const c23p = await c23ctx.newPage();
+    const c23Errs = [];
+    c23p.on('pageerror', (e) => c23Errs.push(String((e && e.message) || e)));
+    try {
+      await c23p.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded' });
+      await c23p.waitForSelector('[data-testid="map-mobile-top"] .mc-hu-input', { timeout: 30000 });
+      await c23p.waitForTimeout(1200);
+      await c23p.locator('.mc-hu-lens').click();
+      await c23p.waitForSelector('[data-testid="lens-deck"]');
+      await c23p.locator('.mc-drum.country .mc-cell', { hasText: '中国' }).first().click({ force: true });
+      await c23p.waitForTimeout(3200);
+      const cnState = await c23p.evaluate(() => {
+        const m = window.__map__;
+        const imgs = [...document.querySelectorAll('.leaflet-tile-pane img.leaflet-tile')];
+        const s7 = imgs.filter((i) => i.src.includes('style=7'));
+        return {
+          z: m ? m.getZoom() : 0,
+          style7Count: s7.length,
+          okStyle7: s7.filter((i) => i.complete && i.naturalWidth > 1).length,
+          datum: window.getMapProjector ? window.getMapProjector().getMapDatum() : '',
+        };
+      });
+      ok('C23a 波轮切中国切到高德 style=7 且缩放级别 ≥3（不再米色空白全图缩 z2）',
+        cnState.z >= 3 && cnState.style7Count >= 4 && cnState.okStyle7 > 0 && c23Errs.length === 0,
+        JSON.stringify({ cnState, c23Errs }));
+    } catch (e) {
+      ok('C23a 切中国流程完整执行', false, String((e && e.message) || e) + ' | ' + c23Errs.join('|'));
+    }
+    await c23ctx.close();
+
+    const coldCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    await coldCtx.addInitScript(() => {
+      try { localStorage.setItem('map.filter.v1', JSON.stringify({ country: '中国', city: '全部城市', groups: [], done: 'all' })); } catch {}
+    });
+    const coldP = await coldCtx.newPage();
+    const coldErrs = [];
+    coldP.on('pageerror', (e) => coldErrs.push(String((e && e.message) || e)));
+    try {
+      await coldP.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded' });
+      await coldP.waitForSelector('[data-testid="map-mobile-top"] .mc-hu-input', { timeout: 30000 });
+      await coldP.waitForTimeout(1500);
+      const coldState = await coldP.evaluate(() => {
+        const dbg = window.__mapMarkerDebug__;
+        if (dbg && dbg.refresh) { dbg.refresh(); dbg.refresh(); }
+        const r = dbg && dbg.last ? dbg.last : null;
+        const sb = document.getElementById('sb-stats');
+        return {
+          mobileOn: document.documentElement.classList.contains('mc-mobile-on'),
+          topMounted: !!document.querySelector('.mc-top-root'),
+          sbErr: !!(sb && sb.textContent.includes('加载失败')),
+          refreshResult: r ? { a: r.added, rm: r.removed, mv: r.moved } : null,
+          datum: window.getMapProjector ? window.getMapProjector().getMapDatum() : '',
+        };
+      });
+      ok('C23b 预置中国滤镜冷启动（WGS→GCJ datum 翻转 + 聚合初始化）零 getAllChildMarkers 崩溃、移动壳完整挂载',
+        coldState.mobileOn && coldState.topMounted && !coldState.sbErr && coldErrs.length === 0
+        && (coldState.refreshResult && coldState.refreshResult.a === 0 && coldState.refreshResult.rm === 0 && coldState.refreshResult.mv === 0),
+        JSON.stringify({ coldState, coldErrs }));
+    } catch (e) {
+      ok('C23b 预置中国冷启动流程完整执行', false, String((e && e.message) || e) + ' | ' + coldErrs.join('|'));
+    }
+    await coldCtx.close();
+  }
+
+  // ===== C24 真机反馈回归：小红书瀑布流+全屏笔记阅读、点位全屏阅读页返回钮、今日页内行程管理、原生壳 ICP 收进关于 =====
+  {
+    const nctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    let patchedVis = '';
+    await nctx.route('**/api/v1/**', async (route) => {
+      const req = route.request();
+      const u = new URL(req.url());
+      const p = u.pathname;
+      const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(obj) });
+      if (p === '/api/v1/auth/me') return json({ user: { id: 'u-note', username: 'nana', display: '娜娜', role: 'member' } });
+      if (p === '/api/v1/posts' && req.method() === 'GET') {
+        return json({ posts: [
+          { id: 'n1', kind: 'note', visibility: 'public', ownerId: 'u-note', author: '娜娜', title: '莫斯科三日不踩雷路线',
+            body: '## 第一天 红场\n\n**克里姆林宫** 提前网上买票，别排现场队。\n\n![图1](https://julyyunna.art/api/v1/photos/photo-a/image?size=view)\n\n![图2](https://julyyunna.art/api/v1/photos/photo-b/image?size=view)',
+            pointId: 'p001', tags: ['莫斯科', '攻略'], createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z' },
+          { id: 'n2', kind: 'note', visibility: 'public', author: '阿杰', title: '',
+            body: '## 捷里别尔卡追极光\n\n晚上十一点出门，**风很大** 记得戴帽子。',
+            pointId: '', tags: [], createdAt: '2026-12-21T10:00:00Z', updatedAt: '2026-12-21T10:00:00Z' },
+        ], total: 2, limit: 50, offset: 0 });
+      }
+      if (p === '/api/v1/posts/n1' && req.method() === 'PATCH') {
+        const b = req.postDataJSON() || {};
+        patchedVis = b.visibility || '';
+        return json({ ok: true, post: { id: 'n1', visibility: patchedVis } });
+      }
+      if (p === '/api/v1/sync/v2/pull') return json({ changes: [], nextCursor: 0, hasMore: false, serverTimeMs: Date.now(), serverSchemaVersion: 1 });
+      if (p === '/api/v1/sync/v2/push') return json({ results: [], cursor: 0, serverTimeMs: Date.now(), serverSchemaVersion: 1 });
+      return json({ ok: true });
+    });
+    const np = await nctx.newPage();
+    const nErrs = [];
+    np.on('pageerror', (e) => nErrs.push(String((e && e.message) || e)));
+    try {
+      await np.addInitScript(() => {
+        try {
+          localStorage.setItem('niuma-token-v1', 'tok-note-1');
+          localStorage.setItem('niuma-user-v1', JSON.stringify({ id: 'u-note', username: 'nana', display: '娜娜', role: 'member' }));
+        } catch {}
+      });
+      await np.goto(BASE + '/notes.html', { waitUntil: 'domcontentloaded' });
+      await np.waitForSelector('[data-testid="notes-waterfall"]', { timeout: 20000 });
+      const listState = await np.evaluate(() => ({
+        cards: document.querySelectorAll('.xhs-note-card').length,
+        rawHashInCards: [...document.querySelectorAll('.xhs-note-card')].some((c) => c.textContent.includes('##') || c.textContent.includes('**')),
+        derivedTitle: document.querySelector('[data-note-card="n2"] .xhs-text-cover-line')?.textContent || '',
+        noDupTextTitle: !document.querySelector('[data-note-card="n2"] .xhs-card-title'),
+        coverImg: !!document.querySelector('.xhs-note-card img[src*="photos/photo-a"]'),
+        composeInitiallyHidden: document.getElementById('ps-compose-panel')?.hidden === true,
+      }));
+      await np.locator('[data-ps-compose-toggle]').click();
+      await np.waitForSelector('#ps-title', { state: 'visible', timeout: 5000 });
+      const composeOpened = await np.locator('#ps-compose-panel').isVisible();
+      await np.locator('[data-ps-compose-close]').click();
+
+      await np.locator('[data-note-card="n1"]').click();
+      await np.waitForSelector('[data-note-reader]', { timeout: 8000 });
+      await np.waitForTimeout(200);
+      const readerState = await np.evaluate(() => {
+        const r = document.querySelector('[data-note-reader]');
+        const rect = r.getBoundingClientRect();
+        const hitBottom = document.elementFromPoint(Math.floor(window.innerWidth / 2), window.innerHeight - 10);
+        const h2 = r.querySelector('.nr-md h2');
+        const strong = r.querySelector('.nr-md strong');
+        return {
+          modal: r.getAttribute('aria-modal') === 'true',
+          fullScreen: rect.height >= window.innerHeight * 0.95 && rect.width >= window.innerWidth * 0.95,
+          coversBottomTab: !!hitBottom && !hitBottom.closest('.mc-shell-dock') && !!hitBottom.closest('[data-note-reader]'),
+          h2Text: h2 ? h2.textContent : '',
+          strongText: strong ? strong.textContent : '',
+          rawStarsInBody: (r.querySelector('[data-nr-body]')?.innerText || '').includes('**'),
+          count: r.querySelector('.nr-count')?.textContent || '',
+          noInlineDupImg: r.querySelectorAll('.nr-md img').length === 0,
+        };
+      });
+      await np.locator('[data-nr-next]').click();
+      const count2 = await np.locator('.nr-count').textContent();
+      await np.locator('[data-nr-fav]').click();
+      const favStored = await np.evaluate(() => (localStorage.getItem('note.favs.v1') || '').includes('n1'));
+      await np.locator('[data-nr-vis="team"]').click();
+      await np.waitForTimeout(500);
+      await np.keyboard.press('Escape');
+      await np.waitForTimeout(300);
+      const readerClosed = await np.evaluate(() => !document.querySelector('[data-note-reader]') && !!document.querySelector('[data-testid="notes-waterfall"]'));
+
+      ok('C24a 小红书瀑布流（卡片无裸 Markdown、派生标题、封面、发布框默认收起）与全屏笔记阅读页（Markdown 渲染、轮播、收藏、三态、盖底栏）',
+        listState.cards === 2 && !listState.rawHashInCards && listState.derivedTitle.includes('捷里别尔卡追极光')
+        && listState.noDupTextTitle && listState.coverImg && listState.composeInitiallyHidden && composeOpened
+        && readerState.modal && readerState.fullScreen && readerState.coversBottomTab
+        && readerState.h2Text.includes('第一天 红场') && readerState.strongText.includes('克里姆林宫') && !readerState.rawStarsInBody
+        && readerState.count === '1/2' && readerState.noInlineDupImg && count2 === '2/2' && favStored && patchedVis === 'team' && readerClosed && nErrs.length === 0,
+        JSON.stringify({ listState, composeOpened, readerState, count2, favStored, patchedVis, readerClosed, nErrs }));
+    } catch (e) {
+      ok('C24a 笔记流与阅读器流程完整执行', false, String((e && e.message) || e) + ' | ' + nErrs.join('|'));
+    }
+    await nctx.close();
+  }
+
+  {
+    const tctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const tp = await tctx.newPage();
+    const tErrs = [];
+    tp.on('pageerror', (e) => tErrs.push(String((e && e.message) || e)));
+    tp.on('dialog', (d) => { d.accept().catch(() => {}); });
+    try {
+      // 点位库全屏阅读页 + 返回箭头关闭
+      await tp.goto(BASE + '/list.html', { waitUntil: 'domcontentloaded' });
+      await tp.waitForSelector('.lm-grid .place-tile', { timeout: 20000 });
+      await tp.locator('.lm-grid .place-tile').first().click();
+      await tp.waitForSelector('[data-place-detail].place-reader-page', { timeout: 10000 });
+      await tp.waitForTimeout(200);
+      const placeReader = await tp.evaluate(() => {
+        const d = document.querySelector('[data-place-detail]');
+        const r = d.getBoundingClientRect();
+        return { full: r.height >= window.innerHeight * 0.95, closeBtnHidden: getComputedStyle(d.querySelector('[data-pc-close]')).display === 'none' };
+      });
+      await tp.locator('[data-place-reader-back]').click();
+      await tp.waitForTimeout(300);
+      const placeClosedByBack = await tp.evaluate(() => !document.querySelector('[data-place-detail]') && location.pathname.endsWith('list.html'));
+
+      // 今日执行页：无返回首页、内嵌新建（按动线自动排天）、复制、删除
+      await tp.goto(BASE + '/today.html', { waitUntil: 'domcontentloaded' });
+      await tp.waitForSelector('[data-td-new-trip]', { timeout: 20000 });
+      const navClean = await tp.evaluate(() => !document.querySelector('.page-nav .back') && !(document.querySelector('.page-nav')?.textContent || '').includes('返回首页'));
+      await tp.locator('[data-td-new-trip]').first().click();
+      await tp.waitForSelector('#tdm-title', { state: 'visible', timeout: 5000 });
+      await tp.locator('#tdm-title').fill('莫斯科测试行程');
+      await tp.locator('[data-tdm-submit]').click();
+      await tp.waitForSelector('.td-toolbar #td-new-trip', { timeout: 10000 });
+      await tp.waitForSelector('.td-row', { timeout: 10000 });
+      const createdRows = await tp.locator('.td-row').count();
+
+      await tp.locator('#td-manage-trip').click();
+      await tp.waitForSelector('[data-overlay-id="today-trip-manage-sheet"] [data-tdm-dup]', { timeout: 5000 });
+      await tp.locator('[data-overlay-id="today-trip-manage-sheet"] [data-tdm-dup]').first().click();
+      await tp.waitForTimeout(600);
+      const dupInfo = await tp.evaluate(() => ({
+        rows: document.querySelectorAll('[data-overlay-id="today-trip-manage-sheet"] .tdm-trip-row').length,
+        hasCopy: (document.querySelector('[data-overlay-id="today-trip-manage-sheet"]')?.textContent || '').includes('副本'),
+      }));
+      await tp.locator('[data-overlay-id="today-trip-manage-sheet"] [data-tdm-del]').last().click();
+      await tp.waitForTimeout(600);
+      const afterDelCount = await tp.evaluate(() => document.querySelectorAll('[data-overlay-id="today-trip-manage-sheet"] .tdm-trip-row').length);
+      await tp.locator('[data-overlay-id="today-trip-manage-sheet"] [data-tdm-close]').click();
+      await tp.waitForTimeout(200);
+
+      ok('C24b 点位库全屏阅读页返回钮关闭 + 今日页去返回首页且页内新建（动线排天）/复制/删除行程可用',
+        placeReader.full && placeReader.closeBtnHidden && placeClosedByBack && navClean
+        && createdRows > 0 && dupInfo.rows === 2 && dupInfo.hasCopy && afterDelCount === 1 && tErrs.length === 0,
+        JSON.stringify({ placeReader, placeClosedByBack, navClean, createdRows, dupInfo, afterDelCount, tErrs }));
+    } catch (e) {
+      ok('C24b 点位全屏阅读与今日行程管理流程完整执行', false, String((e && e.message) || e) + ' | ' + tErrs.join('|'));
+    }
+    await tctx.close();
+  }
+
+  {
+    const ictx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    await ictx.addInitScript(() => {
+      const NS = {
+        getWindowInsets: async () => ({ topCssPx: 28, bottomCssPx: 16 }),
+        getRuntimeInfo: async () => ({ versionName: '2.0.1', versionCode: 7 }),
+      };
+      window.Capacitor = {
+        isNativePlatform: () => true,
+        Plugins: { NativeShell: NS },
+        nativePromise: async (plugin, method, opts) => {
+          if (plugin === 'NativeShell' && NS[method]) return NS[method](opts || {});
+          return {};
+        },
+      };
+    });
+    const ip = await ictx.newPage();
+    const iErrs = [];
+    ip.on('pageerror', (e) => iErrs.push(String((e && e.message) || e)));
+    try {
+      await ip.goto(BASE + '/account.html', { waitUntil: 'domcontentloaded' });
+      await ip.waitForSelector('.ef-dossier', { timeout: 20000 });
+      await ip.waitForTimeout(600);
+      const pageClean = await ip.evaluate(() => {
+        const f = document.querySelector('footer.site-footer');
+        const footerHidden = f ? getComputedStyle(f).display === 'none' : true;
+        return {
+          nativeShell: document.documentElement.classList.contains('is-native-shell'),
+          footerHidden,
+          noIcpText: !document.body.innerText.includes('ICP备'),
+        };
+      });
+      await ip.locator('[data-open-settings="appearance"]').first().click();
+      await ip.waitForSelector('#ac-body.ac-set-body', { timeout: 5000 });
+      await ip.locator('[data-set-tab="data"]').click();
+      await ip.waitForTimeout(200);
+      await ip.locator('#ac-about-details summary').click();
+      await ip.waitForTimeout(300);
+      const about = await ip.evaluate(() => {
+        const d = document.getElementById('ac-about-details');
+        return { open: !!(d && d.open), text: d ? d.textContent : '', link: d?.querySelector('[data-about-icp]')?.textContent || '' };
+      });
+      ok('C24c App 原生壳页面彻底隐藏备案号与页脚链接，收进设置→数据→深层「关于与备案」且含真实版本号',
+        pageClean.nativeShell && pageClean.footerHidden && pageClean.noIcpText
+        && about.open && about.text.includes('2.0.1') && about.text.includes('ICP 备案号') && about.link.length > 0 && iErrs.length === 0,
+        JSON.stringify({ pageClean, about, iErrs }));
+    } catch (e) {
+      ok('C24c 原生壳备案收纳流程完整执行', false, String((e && e.message) || e) + ' | ' + iErrs.join('|'));
+    }
+    await ictx.close();
   }
 
   // ===== C20 真实启用 Service Worker（不 block）：安装必须 activated 不能 redundant，离线深链命中对应壳 =====
