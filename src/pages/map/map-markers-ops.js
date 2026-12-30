@@ -1,20 +1,41 @@
-// 地图职责子模块（P3.3b 从 map.js 按职责拆分；所有共享状态与跨模块函数统一经 ctx 访问，工厂内部不重复 import 页面根模块）
+// 地图筛选与场景主控（统一图层与标记引擎适配层，P3.3b 子模块：跨模块读写经 ctx）
+// 架构红线：
+//  - 筛选唯一入口 applyMapFilter(action) → reduceMapFilter → 同步刷新一次场景 + 一次侧栏/HUD；D2 切国家/城市自动退出动线预览；
+//  - refreshMarkers 只负责按当前统一状态原子重算并提交场景，绝不在内部偷偷 fitBounds/移动地图（不自动挪画面）；
+//  - 所有 marker DOM 只经 ctx.sceneRenderer 写入，不碰 markercluster、不挂裸 marker、不维护 __parent 树。
 import * as L from 'leaflet';
 import { showUndoToast } from '../../shared/undo-toast.js';
-import { diffById, makePinSignature } from '../../domain/map/marker-diff.js';
+import { makePinSignature } from '../../domain/map/marker-diff.js';
 import { categoryIdForPoint, getCategoryNode } from '../../domain/taxonomy/registry.js';
 import { createLensPredicate } from '../../domain/map/lens-filter.js';
-import { buildPinStyle } from '../../domain/taxonomy/pin-style.js';
-import { beaconPinHtml } from './beacon-html.js';
-import { regionOf } from '../../shared/regions.js';
+import { ALL_COUNTRY, ALL_CITY, reduceMapFilter, computeMapView, pickLensPersist, countryOfCity } from '../../domain/map/layer-filter.js';
+import { sanitizeMarkerParams, saveMarkerParams, sanitizeLayerPrefs, saveLayerPrefs } from '../../domain/map/layer-registry.js';
+import { showRegionBoundary, clearRegionBoundary } from './boundaries.js';
+import { openClusterListSheet } from './cluster-list-sheet.js';
+import { stopPlay } from './player.js';
 
 export function createMarkersOps(ctx) {
-  function rebuildLensPred() {
+  let renderSeq = 0;
+  function groupOfPointFn(p) {
+    return getCategoryNode(ctx.taxRuntime ? ctx.taxRuntime.categoryIdOfPoint(p) : categoryIdForPoint(p))?.groupId || null;
+  }
+
+  // 单向镜像：mapFilterState 是唯一事实源；以下旧字段只在此派生写入，外部禁止私改
+  function syncFilterMirrors() {
+    const s = ctx.mapFilterState;
+    ctx.mapLensState = pickLensPersist(s);
     ctx.mapLensPred = createLensPredicate(ctx.mapLensState, {
-      groupOfPoint: (p) => getCategoryNode(ctx.taxRuntime ? ctx.taxRuntime.categoryIdOfPoint(p) : categoryIdForPoint(p))?.groupId || null,
+      groupOfPoint: groupOfPointFn,
       isVisited: (p) => ctx.state.checked.has(p.id),
     });
+    ctx.state.city = s.city === ALL_CITY ? '全部' : s.city;
+    ctx.state.routeId = s.routeId;
+    ctx.state.tab = s.lifeOnly ? 'life' : (s.mode === 'route' ? 'routes' : 'points');
+    ctx.state.catFilter = new Set(s.catFilter);
+    ctx.state.facetFilter = new Set(s.facetFilter);
   }
+
+  function rebuildLensPred() { syncFilterMirrors(); }
 
   function pinSigFor(p) {
     if (!p) return '';
@@ -23,51 +44,78 @@ export function createMarkersOps(ctx) {
     return makePinSignature([categoryId, ctx.state.checked.has(p.id), ctx.state.selected === p.id, ctx.isHighlighted(p), ctx.pinCoatingMode, color]);
   }
 
+  function iconSigForNode(n) {
+    if (n.type === 'cluster') return 'cl|' + n.count + '|' + n.clusterKind;
+    if (n.type === 'route-stop') return 'rt|' + n.n + '|' + (ctx.state.selected === n.pointId) + '|' + (n.point && n.point.city ? (ctx.meta.cityColors[n.point.city] || ctx.CITY_FALLBACK) : ctx.CITY_FALLBACK);
+    if (n.type === 'overlay-stop') return 'ov|' + (n.color || '');
+    return 'pt|' + pinSigFor(n.point);
+  }
+
   function onSelectionStoreChange(nextId) {
-    const prev = ctx.state.selected;
     ctx.state.selected = nextId;
-    if (prev && prev !== nextId) {
-      const pm = ctx.markerById.get(prev), pfn = ctx.iconMakerById.get(prev);
-      if (pm && pfn) pm.setIcon(pfn(false));
-      if (ctx.pointById) { const pr = ctx.markerRecords.get(prev); if (pr) pr.sig = ctx.pinSigFor(ctx.pointById.get(prev)); }
+    if (ctx.map) {
+      // 只原地换受影响节点 iconSig，渲染器对其它节点 0 重建、0 移动、0 改镜头
+      ctx.refreshMarkers();
+      ctx.renderSidebar();
     }
-    if (nextId) {
-      const m = ctx.markerById.get(nextId), fn = ctx.iconMakerById.get(nextId);
-      if (m && fn) m.setIcon(fn(true));
-      if (ctx.pointById) { const nr = ctx.markerRecords.get(nextId); if (nr) nr.sig = ctx.pinSigFor(ctx.pointById.get(nextId)); }
-    }
-    if (ctx.map) ctx.renderSidebar();
+  }
+
+  function viewportWgsBounds() {
+    if (!ctx.map) return null;
+    const b = ctx.map.getBounds().pad(0.2);
+    const sw = ctx.mapProjector.fromMap(b.getSouth(), b.getWest(), 'wgs84');
+    const ne = ctx.mapProjector.fromMap(b.getNorth(), b.getEast(), 'wgs84');
+    return { minLat: Math.min(sw[0], ne[0]), maxLat: Math.max(sw[0], ne[0]), minLon: Math.min(sw[1], ne[1]), maxLon: Math.max(sw[1], ne[1]) };
+  }
+
+  function mapBoundsInDatum() {
+    if (!ctx.map) return null;
+    const b = ctx.map.getBounds();
+    return { minLat: b.getSouth(), maxLat: b.getNorth(), minLon: b.getWest(), maxLon: b.getEast() };
+  }
+
+  function computeCurrentView(overrideFilterState = null) {
+    if (!overrideFilterState) syncFilterMirrors();
+    const view = computeMapView(overrideFilterState || ctx.mapFilterState, {
+      points: ctx.points,
+      pointById: ctx.pointById,
+      pointByName: ctx.pointByName,
+      routes: ctx.routes,
+      overlays: ctx.overlaysData || [],
+      viewportWgs: viewportWgsBounds(),
+    }, {
+      isVisited: (p) => ctx.state.checked.has(p.id),
+      groupOfPoint: groupOfPointFn,
+      matchesFacet: (p) => ctx.matchTags(p),
+      lifeCat: (p) => ctx.lifeCat(p),
+    });
+    return view;
   }
 
   function visiblePoints() {
-    if (ctx.state.tab === 'routes' && ctx.currentRoute()) return ctx.routePoints(ctx.currentRoute()).map(x => x.p);
-    const list = ctx.state.city === '全部' ? ctx.geoPoints() : ctx.geoPoints().filter(p => p.city === ctx.state.city);
-    const base = ctx.state.tab === 'life' ? list.filter(ctx.lifeCat) : list.filter(ctx.matchTags);
-    // 地图专属双鼓 Lens：只作用于上图/聚合/小卡共用的 visiblePoints，不改侧栏与点位库筛选
-    const lensOut = ctx.mapLensPred ? base.filter(ctx.mapLensPred) : base;
-    // ?pid= 深链临时豁免：目标点被当前本机 Lens 筛掉时仍强制并回显示（marker/cluster/小卡同源生效），详情关闭后清空豁免恢复
-    if (ctx.focusExemptPid && !lensOut.some((p) => p.id === ctx.focusExemptPid)) {
-      const fp = ctx.pointById && ctx.pointById.get(ctx.focusExemptPid);
-      if (fp && !fp.pending) return [...lensOut, fp];
-    }
-    return lensOut;
+    return computeCurrentView().placeItems.map((it) => it.p);
   }
 
-  function computeLensTargetPlan() {
-    const pts = ctx.visiblePoints().filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
-    if (!pts.length || !ctx.map) return null;
-    const bounds = L.latLngBounds(pts.map((p) => ctx.mapProjector.toMap(p.lat, p.lon)));
+  function computeLensTargetPlan(optionalView = null) {
+    if (!ctx.map) return null;
+    const view = optionalView || computeCurrentView();
+    const rawPts = view.routeFeatures
+      ? view.routeFeatures.stops.map((st) => [st.lat, st.lon])
+      : view.placeItems.map((it) => [it.lat, it.lon]);
+    if (!rawPts.length) return null;
+    const projected = rawPts.map(([la, lo]) => ctx.mapProjector.toMap(la, lo));
+    const bounds = L.latLngBounds(projected);
     if (!bounds || !bounds.isValid()) return null;
-    const st = ctx.mapLensState || {};
-    const isCity = !!(st.city && st.city !== '全部城市' && st.city !== '全部');
-    const isSpecificCountry = !!(st.country && st.country !== '全部');
+    const st = ctx.mapFilterState || {};
+    const isRoute = !!view.routeFeatures;
+    const isCity = !!(st.city && st.city !== ALL_CITY);
+    const isSpecificCountry = !!(st.country && st.country !== ALL_COUNTRY);
     const isMobile = typeof document !== 'undefined' && document.documentElement.classList.contains('mc-mobile-on');
-    // 按真实可见 DOM 矩形计算顶部遮挡下沿（.mc-lens-wrap 常驻 DOM 在收起时不可见，不能仅凭存在性当 228）
     let topBottom = 0;
     if (typeof document !== 'undefined') {
       for (const sel of ['.mc-top-root', '.mc-lens-wrap']) {
         const el = document.querySelector(sel);
-        if (el && el.getClientRects && el.getClientRects().length > 0 && !(el.hidden)) {
+        if (el && el.getClientRects && el.getClientRects().length > 0 && !el.hidden) {
           const r = el.getBoundingClientRect();
           if (r.height > 0 && r.bottom > 0) topBottom = Math.max(topBottom, r.bottom);
         }
@@ -77,56 +125,239 @@ export function createMarkersOps(ctx) {
     let bottomPad = isMobile ? 84 : 64;
     if (typeof document !== 'undefined') {
       const dock = document.querySelector('.mc-cap-dock');
-      if (dock && dock.getClientRects().length > 0 && typeof window !== 'undefined') {
+      if (dock && dock.getClientRects && dock.getClientRects().length > 0 && typeof window !== 'undefined') {
         const dr = dock.getBoundingClientRect();
         if (dr.height > 0 && dr.top < window.innerHeight) bottomPad = Math.max(bottomPad, Math.round(window.innerHeight - dr.top) + 12);
       }
     }
-    const leftPad = isMobile ? 24 : 88; // 桌面左侧 64px 工具轨避让
-    const padOpts = { paddingTopLeft: L.point(leftPad, topPad), paddingBottomRight: L.point(24, bottomPad), maxZoom: isCity ? 13 : 12 };
-    // Leaflet 原生非对称 padding 计算：会自动偏移目标中心补偿上下遮挡（修正此前只改 flyTo(center,z) 导致中心未上移的问题）
+    const leftPad = isMobile ? 24 : 88;
+    const padOpts = { paddingTopLeft: L.point(leftPad, topPad), paddingBottomRight: L.point(24, bottomPad), maxZoom: isCity ? 13 : (isRoute ? 13 : 12) };
     const target = ctx.map._getBoundsCenterZoom(bounds, padOpts);
-    const minZ = isCity ? 7 : (isSpecificCountry ? 3 : 2);
+    const minZ = isRoute ? 4 : (isCity ? 7 : (isSpecificCountry ? 3 : 2));
     const rawZ = Number.isFinite(target.zoom) ? target.zoom : minZ;
     const targetZ = Math.min(padOpts.maxZoom, Math.max(rawZ, minZ));
     return { bounds, center: target.center, zoom: targetZ };
   }
 
+  // 只在用户主动要求适应视野（切 Lens、点定位、点簇放大）时调用；refreshMarkers 本身永不移动相机
   function fitLensBounds() {
     const plan = computeLensTargetPlan();
     if (!plan || !ctx.map) return;
-    ctx.suppressFit = true;
-    ctx.map.flyTo(plan.center, plan.zoom, { duration: 0.55 });
+    ctx.map.flyTo(plan.center, plan.zoom, { duration: 0.5 });
   }
 
-  function regionKeyOf(p) {
-    return regionOf(p, ctx.regionIndex) || '__default';
+  function flyToBoundsPlan() {
+    const plan = computeLensTargetPlan();
+    if (!plan || !ctx.map) return;
+    ctx.map.flyTo(plan.center, plan.zoom, { duration: 0.6 });
   }
 
-  function markerGroupFor(rid) {
-    let g = ctx.regionGroups.get(rid);
-    if (!g) {
-      g = L.markerClusterGroup(ctx.CLUSTER_OPTS);
-      ctx.regionGroups.set(rid, g);
+  function syncRegionBoundaryLayer() {
+    if (!ctx.map) return;
+    const s = ctx.mapFilterState;
+    if (!ctx.layerPrefs.regionBounds || s.country === ALL_COUNTRY) { clearRegionBoundary(); return; }
+    const regions = (ctx.regionIndex && ctx.regionIndex.regions) || [];
+    const reg = regions.find((r) => r.id !== 'other' && countryOfCity('', r.country || '') === s.country) || null;
+    if (reg) showRegionBoundary(reg);
+    else clearRegionBoundary();
+  }
+
+  function applyMapFilter(action, { save = true, fit = false } = {}) {
+    const prev = ctx.mapFilterState;
+    const next = reduceMapFilter(prev, action);
+    const locChanged = prev.country !== next.country || prev.city !== next.city;
+    ctx.mapFilterState = next;
+    if (locChanged || prev.mode !== next.mode) stopPlay();
+    if (save) { try { saveLensFilterSafe(next); } catch { /* 隐私模式忽略 */ } }
+    syncFilterMirrors();
+    syncRegionBoundaryLayer();
+    ctx.refreshMarkers(); // 统一刷新一次场景 + 小卡 + HUD
+    ctx.renderSidebar();
+    ctx.renderChrome();
+    if (ctx.mapMobileShell && typeof ctx.mapMobileShell.syncLensState === 'function') {
+      ctx.mapMobileShell.syncLensState(pickLensPersist(next));
     }
-    return g;
+    if (fit) fitLensBounds();
+    return next;
   }
 
-  function syncRegionVisibility() {
-    for (const [rid, g] of ctx.regionGroups) {
-      const on = !ctx.state.region || rid === ctx.state.region;
-      if (on && !ctx.map.hasLayer(g)) g.addTo(ctx.map);
-      else if (!on && ctx.map.hasLayer(g)) ctx.map.removeLayer(g);
+  function saveLensFilterSafe(s) {
+    // saveLensFilter 由上层注入（map-boot-main 挂 ctx.saveLensFilter），避免在模型模块重复 import storage 封装
+    if (typeof ctx.saveLensFilter === 'function') ctx.saveLensFilter(pickLensPersist(s));
+  }
+
+  function openRouteById(rid) {
+    const r = ctx.routes.find((x) => x.id === rid);
+    if (!r || !ctx.map) return false;
+    ctx.state.sbTab = 'routes';
+    ctx.layerPrefs = saveLayerPrefs(safeStorage(), { ...ctx.layerPrefs, routes: true });
+    ctx.selectionStore.select(null);
+    applyMapFilter({ type: 'open-route', routeId: r.id }, { save: true, fit: true });
+    return true;
+  }
+
+  function setLayerEnabled(key, on) {
+    ctx.layerPrefs = saveLayerPrefs(safeStorage(), { ...ctx.layerPrefs, [key]: !!on });
+    if (key === 'regionBounds') syncRegionBoundaryLayer();
+    if (key === 'tracks' && ctx.gpxToolbox && typeof ctx.gpxToolbox.setLayerVisible === 'function') {
+      try { ctx.gpxToolbox.setLayerVisible(!!on); } catch { /* 忽略 */ }
     }
+    ctx.refreshMarkers();
+    ctx.renderSidebar();
+    ctx.renderChrome();
+    return ctx.layerPrefs;
+  }
+
+  function setMarkerParams(partial) {
+    ctx.markerParams = saveMarkerParams(safeStorage(), { ...ctx.markerParams, ...(partial || {}) });
+    ctx.refreshMarkers();
+    return ctx.markerParams;
+  }
+
+  function resetMarkerParams() {
+    ctx.markerParams = saveMarkerParams(safeStorage(), sanitizeMarkerParams(null));
+    ctx.refreshMarkers();
+    return ctx.markerParams;
+  }
+
+  function safeStorage() {
+    try { return localStorage; } catch { return null; }
+  }
+
+  // 兼容提交漏斗：波轮外壳与桌面波轮统一走这里（内部只刷一次）
+  function commitLensFilter(next, { save = true, fit = false } = {}) {
+    return applyMapFilter({ type: 'apply-lens', next }, { save, fit });
+  }
+
+  function selectMarkerOnMap(pid) {
+    ctx.selectionStore.select(pid);
+  }
+
+  // 点位图针唯一点击入口：选点打卡模式优先截获，否则原地弹唯一详情卡（绝不移动地图、不弹 Leaflet popup）
+  function onPointMarkerClick(pid, m) {
+    if (ctx.checkinArm && ctx.checkinArm.isArmed()) { void ctx.runArmedPick(pid); return; }
+    selectMarkerOnMap(pid, m);
+    const p = ctx.pointById.get(pid);
+    if (p && ctx.detailPresenter) ctx.detailPresenter.open(p);
+  }
+
+  function zoomClusterNode(node) {
+    if (!ctx.map || !node) return;
+    const params = ctx.markerParams;
+    const ez = Number.isFinite(node.expansionZoom) ? node.expansionZoom : null;
+    let z = ez !== null ? ez : Math.floor(ctx.map.getZoom()) + 2;
+    z = Math.max(Math.floor(ctx.map.getZoom()) + 1, Math.min(z, params.maxZoom + 1));
+    ctx.map.flyTo([node.lat, node.lon], z, { duration: 0.45 });
+  }
+
+  function onSceneNodeClick(node, marker) {
+    if (!node) return;
+    if (node.type === 'point') { onPointMarkerClick(node.itemId, marker); return; }
+    if (node.type === 'route-stop') { onPointMarkerClick(node.pointId, marker); return; }
+    if (node.type === 'overlay-stop') {
+      ctx.mapToast((node.label || '码头') + (node.lineTitle ? ' · ' + node.lineTitle : ''));
+      return;
+    }
+    if (node.type === 'cluster') {
+      if (node.clusterKind === 'city') {
+        ctx.map.flyTo([node.lat, node.lon], node.targetZoom || 9, { duration: 0.5 });
+        return;
+      }
+      const mode = ctx.markerParams.clusterClickMode || 'auto';
+      const ez = node.expansionZoom;
+      const canSplitWithinClusterZoom = Number.isFinite(ez) && ez < ctx.markerParams.maxZoom;
+      if (mode === 'list' || (mode === 'auto' && !canSplitWithinClusterZoom)) {
+        const items = (node.itemIds || []).map((id) => ctx.pointById.get(id)).filter(Boolean);
+        openClusterListSheet({
+          items,
+          title: '聚合点位',
+          onPickPoint: (p) => { ctx.selectionStore.select(p.id); if (ctx.detailPresenter) ctx.detailPresenter.open(p); },
+          onZoomCluster: () => zoomClusterNode(node),
+        });
+        return;
+      }
+      zoomClusterNode(node);
+    }
+  }
+
+  function refreshMarkers() {
+    if (!ctx.map || !ctx.sceneRenderer) return { added: 0, removed: 0, moved: 0, iconSet: 0, total: 0 };
+    syncFilterMirrors();
+    const view = computeCurrentView();
+    ctx.sceneView = view;
+    const res = ctx.clusterEngine.compute(view, {
+      params: ctx.markerParams,
+      layerEnabled: ctx.layerPrefs,
+      project: (lat, lon) => ctx.mapProjector.toMap(lat, lon),
+      datum: ctx.mapProjector.getMapDatum(),
+      zoom: ctx.map.getZoom(),
+      boundsMap: mapBoundsInDatum(),
+      routeColor: view.routeFeatures ? (ctx.meta.cityColors[view.routeFeatures.city] || ctx.CITY_FALLBACK) : ctx.CITY_FALLBACK,
+    });
+    for (const n of res.nodes) n.iconSig = iconSigForNode(n);
+    ctx.sceneData = res;
+
+    const stats = ctx.sceneRenderer.render(res.nodes, res.paths, { selectedId: ctx.selectionStore.getSelectedId() });
+    ctx.markerById.clear();
+    for (const n of res.nodes) {
+      if (n.type === 'point' && n.itemId) {
+        const m = ctx.sceneRenderer.getMarkerByKey(n.key);
+        if (m) ctx.markerById.set(n.itemId, m);
+      }
+    }
+    ctx.drawMyLoc();
+    renderSeq += 1;
+
+    window.__mapMarkerDebug__ = {
+      last: { ...stats, datum: ctx.mapProjector.getMapDatum(), total: stats.total },
+      refresh: ctx.refreshMarkers,
+    };
+    if (!window.__mapSceneDebug__) {
+      window.__mapSceneDebug__ = {
+        getNodes: () => (ctx.sceneData ? ctx.sceneData.nodes : []),
+        getPaths: () => (ctx.sceneData ? ctx.sceneData.paths : []),
+        getSummary: () => (ctx.sceneView ? ctx.sceneView.summary : null),
+        getStats: () => (ctx.sceneData ? ctx.sceneData.stats : null),
+        getRendererStats: () => ctx.sceneRenderer.getStats(),
+        getParams: () => ctx.markerParams,
+        getLayerPrefs: () => ctx.layerPrefs,
+        getFilter: () => ctx.mapFilterState,
+        refresh: () => ctx.refreshMarkers(),
+        applyFilter: (a, o) => ctx.applyMapFilter(a, o),
+        setParams: (part) => ctx.setMarkerParams(part),
+        setLayerEnabled: (k, on) => ctx.setLayerEnabled(k, on),
+        getRenderCount: () => renderSeq,
+        getDomIcons: () => (ctx.sceneRenderer ? ctx.sceneRenderer.getMarkerElements() : []),
+        getBasemap: () => (ctx.layersApi ? ctx.layersApi.getActiveBasemapInfo() : null),
+      };
+    }
+    if (ctx.miniCards) ctx.miniCards.refresh();
+    if (ctx.mapMobileShell) ctx.mapMobileShell.refresh();
+    return stats;
+  }
+
+  function drawMyLoc() {
+    if (!ctx.sceneRenderer) return;
+    const loc = ctx.state.myLoc;
+    if (!loc) { ctx.sceneRenderer.renderMyLocation(null, false); return; }
+    const [mLat, mLon] = ctx.mapProjector.toMap(loc.lat, loc.lng);
+    ctx.sceneRenderer.renderMyLocation({ lat: mLat, lon: mLon, accuracy: ctx.state.myAcc }, ctx.layerPrefs.myLocation !== false);
+  }
+
+  function flyToPoint(p) {
+    if (!p || !ctx.map) return;
+    ctx.selectionStore.select(p.id);
+    ctx.closeSidebarMobile();
+    const [mLat, mLon] = ctx.mapProjector.toMap(p.lat, p.lon);
+    ctx.map.flyTo([mLat, mLon], Math.max(ctx.map.getZoom(), 14), { duration: 0.6 });
   }
 
   async function toggleVisitById(id) {
     if (!id || !ctx.visitRepo) return false;
     let added = false;
-    try { added = await ctx.visitRepo.toggle(id); } catch { /* 存储层已广播配额横幅，这里只回读事实状态 */ }
+    try { added = await ctx.visitRepo.toggle(id); } catch { /* 存储层已广播配额横幅 */ }
     ctx.state.checked = new Set(Object.keys(ctx.visitRepo.getCheckins()));
     ctx.refreshMarkers(); ctx.renderSidebar(); ctx.renderChrome();
-    // 取消打卡只做软删除：给一次 5 分钟内的撤销机会（记录本身不会丢）
     if (!added && ctx.visitRepo.undoable()) {
       showUndoToast('已取消该点位打卡', () => ctx.visitRepo.undoDelete());
     }
@@ -148,236 +379,24 @@ export function createMarkersOps(ctx) {
     if (!wasDone) ctx.mapToast(`已打卡：${(ctx.pointById.get(pid) || {}).name || pid}`);
   }
 
-  function selectMarkerOnMap(pid, m) {
-    ctx.selectionStore.select(pid);
-  }
-
-  // 点位图针唯一点击入口：选点打卡模式下完成打卡不开详情；否则原地弹出唯一 PlaceCard（绝不移动地图、不弹 Leaflet 旧 popup）
-  function onPointMarkerClick(pid, m) {
-    if (ctx.checkinArm && ctx.checkinArm.isArmed()) { void ctx.runArmedPick(pid); return; }
-    selectMarkerOnMap(pid, m);
-    const p = ctx.pointById.get(pid);
-    if (p && ctx.detailPresenter) ctx.detailPresenter.open(p);
-  }
-
-  function refreshMarkers() {
-    if (!ctx.map || !L) return;
-    const datum = ctx.mapProjector.getMapDatum();
-    const datumChanged = datum !== ctx.lastMarkerDatum;
-    ctx.lastMarkerDatum = datum;
-    const stats = { added: 0, removed: 0, moved: 0, iconSet: 0, datum, total: 0 };
-    const route = ctx.state.tab === 'routes' ? ctx.currentRoute() : null;
-  
-    // 1) 路线折线与路线模式标记：只在路线 id/步骤数/底图 datum 变化时重建路线层（选中态由 onSelectionStoreChange 原地换 icon）
-    const routeKey = route ? [route.id, ctx.routePoints(route).length, datum].join(':') : null;
-    if (routeKey !== ctx.lastRouteLayerKey) {
-      ctx.routesGroup.clearLayers();
-      ctx.lastRouteLayerKey = routeKey;
-    }
-  
-    // 2) points/life 模式主图针：增量 diff（id diff + 轻量 sig），未变图针 0 新建、0 setIcon、0 DOM 重建
-    const pointMode = !route && (ctx.state.tab === 'points' || ctx.state.tab === 'life');
-    const nextItems = pointMode ? ctx.visiblePoints().map((p) => ({
-      id: p.id,
-      sig: ctx.pinSigFor(p),
-      groupKey: ctx.regionKeyOf(p),
-      p,
-      categoryId: ctx.taxRuntime ? ctx.taxRuntime.categoryIdOfPoint(p) : (p.categoryId || null),
-      color: ctx.meta.cityColors[p.city] || ctx.CITY_FALLBACK,
-      selected: ctx.state.selected === p.id,
-      highlighted: ctx.isHighlighted(p),
-    })) : [];
-  
-    const diff = diffById(ctx.markerRecords, nextItems);
-  
-    // 收集批量增删（markercluster 的 removeLayers/addLayers 只触发一次聚合重算，避免逐个进出导致的中间态 DOM 抖动）
-    const removeByGroup = new Map(); // group -> marker[]
-    const addByGroup = new Map(); // group -> marker[]
-    const pushToMapArr = (arr, k, v) => { if (!arr.has(k)) arr.set(k, []); arr.get(k).push(v); };
-  
-    for (const prev of diff.removed) {
-      if (prev.group) pushToMapArr(removeByGroup, prev.group, prev.marker);
-      ctx.markerRecords.delete(prev.id);
-      ctx.markerById.delete(prev.id);
-      ctx.groupByPoint.delete(prev.id);
-      ctx.iconMakerById.delete(prev.id);
-      stats.removed += 1;
-    }
-  
-    for (const item of diff.added) {
-      const p = item.p;
-      const makeIcon = (sel) => ctx.beaconDivIcon(beaconPinHtml(buildPinStyle({
-        categoryId: item.categoryId, visited: ctx.state.checked.has(p.id), selected: sel,
-        highlighted: item.highlighted, coatingMode: ctx.pinCoatingMode, cityColor: item.color,
-      })));
-      const m = L.marker(ctx.mapProjector.toMap(p.lat, p.lon), { icon: makeIcon(item.selected), autoPanOnFocus: false });
-      m.on('click', () => onPointMarkerClick(p.id, m));
-      const g = ctx.markerGroupFor(item.groupKey);
-      pushToMapArr(addByGroup, g, m); // 先收集，稍后统一批量 addLayers 入簇
-      ctx.markerRecords.set(item.id, { id: item.id, marker: m, group: g, sig: item.sig, groupKey: item.groupKey, lat: p.lat, lon: p.lon });
-      ctx.markerById.set(p.id, m);
-      ctx.groupByPoint.set(p.id, g);
-      ctx.iconMakerById.set(p.id, makeIcon);
-      stats.added += 1;
-    }
-  
-    for (const { next } of diff.moved) {
-      const prevRec = ctx.markerRecords.get(next.id);
-      if (!prevRec || !prevRec.marker) continue;
-      const nextG = ctx.markerGroupFor(next.groupKey);
-      if (prevRec.group !== nextG) {
-        if (prevRec.group) pushToMapArr(removeByGroup, prevRec.group, prevRec.marker);
-        pushToMapArr(addByGroup, nextG, prevRec.marker);
-        prevRec.group = nextG;
-      }
-      prevRec.groupKey = next.groupKey;
-      ctx.groupByPoint.set(next.id, nextG);
-      stats.moved += 1;
-    }
-  
-    // 统一批量提交移除与新增（有批量 API 走批量，无批量 API 回退逐个）
-    for (const [g, markers] of removeByGroup) {
-      if (typeof g.removeLayers === 'function') g.removeLayers(markers);
-      else markers.forEach((m) => g.removeLayer(m));
-    }
-    for (const [g, markers] of addByGroup) {
-      if (typeof g.addLayers === 'function') g.addLayers(markers);
-      else markers.forEach((m) => g.addLayer(m));
-    }
-  
-    // 原地更新图标：只 setIcon sig 变化的 marker（DOM 节点仍复用原对象）
-    for (const { next } of diff.updated) {
-      const p = next.p;
-      const prevRec = ctx.markerRecords.get(next.id);
-      if (prevRec && prevRec.marker) {
-        const makeIcon = (sel) => ctx.beaconDivIcon(beaconPinHtml(buildPinStyle({
-          categoryId: next.categoryId, visited: ctx.state.checked.has(p.id), selected: sel,
-          highlighted: next.highlighted, coatingMode: ctx.pinCoatingMode, cityColor: next.color,
-        })));
-        prevRec.marker.setIcon(makeIcon(next.selected));
-        prevRec.sig = next.sig;
-        ctx.iconMakerById.set(next.id, makeIcon);
-        stats.iconSet += 1;
-      }
-    }
-  
-    // 底图 datum 翻转（WGS↔GCJ）：所有存活 marker 实例原位 setLatLng 重投影，不销毁任何 marker 实例；
-    // 批量期间临时置 _ignoreMove 防止 markercluster 对每个 marker 的 move 逐个 remove/add 重算聚簇，结束后每组只 refreshClusters 一次。
-    if (datumChanged) {
-      // datum 翻转是全局坐标系切换：markercluster 必须按新坐标重建距离网格与簇树（_bounds/_latlng）。
-      // 不能用 _ignoreMove 冻结 _moveChild（会导致聚合圆盘与蜘蛛网中心滞留旧 WGS 坐标偏移数百米），
-      // 也不能依赖 refreshClusters（它只重画簇图标 HTML 不重建空间索引）。
-      // 做法：marker 业务实例与 icon 复用（不重新 new Marker），按组批量 removeLayers → 统一 setLatLng → 批量 addLayers。
-      const groupMarkers = new Map();
-      for (const rec of ctx.markerRecords.values()) {
-        if (!rec || !rec.marker) continue;
-        const g = rec.group;
-        if (g && typeof g.removeLayers === 'function' && typeof g.addLayers === 'function') {
-          if (!groupMarkers.has(g)) groupMarkers.set(g, []);
-          groupMarkers.get(g).push(rec.marker);
-        } else if (rec.marker) {
-          rec.marker.setLatLng(ctx.mapProjector.toMap(rec.lat, rec.lon));
-        }
-      }
-      const rebuildErrors = [];
-      for (const [g, markers] of groupMarkers) {
-        try { g.removeLayers(markers); } catch (err) { rebuildErrors.push(err); }
-      }
-      for (const rec of ctx.markerRecords.values()) {
-        if (rec && rec.marker) rec.marker.setLatLng(ctx.mapProjector.toMap(rec.lat, rec.lon));
-      }
-      for (const [g, markers] of groupMarkers) {
-        try { g.addLayers(markers); } catch (err) { rebuildErrors.push(err); }
-      }
-      if (rebuildErrors.length) console.warn('datum 聚合索引重建部分异常', rebuildErrors[0]);
-    }
-  
-    // 3) 路线模式下的数字标记（路线模式点位数少，且路线层独立）
-    const bounds = [];
-    const curMarkersMode = route ? 'routes' : 'points';
-    if (curMarkersMode !== ctx.lastMarkersMode) { ctx.markerById.clear(); ctx.iconMakerById.clear(); ctx.lastMarkersMode = curMarkersMode; }
-    if (ctx.routePolyline) { ctx.routesGroup.removeLayer(ctx.routePolyline); ctx.routePolyline = null; }
-    if (route) {
-      // 清空 points 模式在 markerById 的索引后写入路线标记索引（route marker 本身复用 routesGroup 内已有实例或新建）
-      const existingByPid = new Map();
-      for (const layer of ctx.routesGroup.getLayers()) {
-        if (layer && layer._placeId) existingByPid.set(layer._placeId, layer);
-      }
-      const color = ctx.meta.cityColors[route.city] || ctx.CITY_FALLBACK;
-      const pts = [];
-      for (const { p, n } of ctx.routePoints(route)) {
-        const makeIcon = (sel) => ctx.numberIcon(color, n, sel);
-        let m = existingByPid.get(p.id);
-        if (!m) {
-          m = L.marker(ctx.mapProjector.toMap(p.lat, p.lon), { icon: makeIcon(ctx.state.selected === p.id), autoPanOnFocus: false });
-          m._placeId = p.id;
-              m.on('click', () => onPointMarkerClick(p.id, m));
-          m.addTo(ctx.routesGroup);
-        }
-        ctx.iconMakerById.set(p.id, makeIcon);
-        ctx.markerById.set(p.id, m);
-        pts.push(ctx.mapProjector.toMap(p.lat, p.lon));
-        bounds.push(ctx.mapProjector.toMap(p.lat, p.lon));
-      }
-      if (!route.branch && pts.length > 1) {
-        ctx.routePolyline = L.polyline(pts, { color, weight: 3, opacity: 0.75, dashArray: '8 6' }).addTo(ctx.routesGroup);
-      }
+  function focusRegionAction(rid) {
+    const r = ctx.regionIndex && ctx.regionIndex.byId ? ctx.regionIndex.byId.get(rid) : null;
+    if (!r || !ctx.map) return;
+    const targetCountry = countryOfCity('', r.country || '') || r.country;
+    const nextCountry = targetCountry === ALL_COUNTRY || rid === 'other' ? ALL_COUNTRY : targetCountry;
+    applyMapFilter({ type: 'set-country', country: nextCountry }, { save: true, fit: false });
+    if (Array.isArray(r.center) && r.center.length === 2) {
+      const [fy, fx] = ctx.mapProjector.toMap(r.center[0], r.center[1]);
+      ctx.map.flyTo([fy, fx], r.defaultZoom || 5, { duration: 0.5 });
     } else {
-      for (const item of nextItems) {
-        if (!ctx.state.region || regionOf(item.p, ctx.regionIndex) === ctx.state.region) bounds.push(ctx.mapProjector.toMap(item.p.lat, item.p.lon));
-      }
+      fitLensBounds();
     }
-  
-    ctx.syncRegionVisibility();
-    // 视图钥匙变化时才 fitBounds（筛选/切换页签/选动线），点选/高亮/打卡不移动地图
-    const key = ctx.state.tab + '|' + ctx.state.city + '|' + ctx.state.region + '|' + (route ? route.id : '');
-    if (bounds.length && !ctx.suppressFit && key !== ctx.lastFitKey) {
-      ctx.map.fitBounds(L.latLngBounds(bounds).pad(0.15), { animate: false });
-      ctx.lastFitKey = key;
-    }
-    ctx.suppressFit = false;
-    stats.total = ctx.markerRecords.size;
-    window.__mapMarkerDebug__ = { last: stats, refresh: ctx.refreshMarkers }; // 增量行为断言钩子（供 C12 行为门读取）
-    ctx.drawMyLoc();
-    if (ctx.miniCards) ctx.miniCards.refresh();
-    if (ctx.mapMobileShell) ctx.mapMobileShell.refresh();
   }
 
-  function drawMyLoc() {
-    (window.__myLocLayers__ || []).forEach((l) => ctx.map.removeLayer(l));
-    window.__myLocLayers__ = [];
-    if (!ctx.state.myLoc || !ctx.map) return;
-    const c = ctx.mapProjector.toMap(ctx.state.myLoc.lat, ctx.state.myLoc.lng);
-    const layers = [];
-    if (ctx.state.myAcc) {
-      layers.push(L.circle(c, {
-        radius: ctx.state.myAcc, color: '#2A7AE2', weight: 1, opacity: 0.5,
-        fillColor: '#2A7AE2', fillOpacity: 0.12, interactive: false,
-      }));
-    }
-    layers.push(L.circleMarker(c, { radius: 7, color: '#fff', weight: 2.5, fillColor: '#2A7AE2', fillOpacity: 1, interactive: false }));
-    layers.forEach((l) => l.addTo(ctx.map));
-    window.__myLocLayers__ = layers;
-  }
-
-  function flyToPoint(p) {
-    ctx.suppressFit = true;
-    ctx.selectionStore.select(p.id);
-    ctx.closeSidebarMobile();
-    ctx.refreshMarkers();
-    ctx.renderSidebar();
-    ctx.map.flyTo(ctx.mapProjector.toMap(p.lat, p.lon), 14, { duration: 0.8 });
-    setTimeout(() => {
-      const m = ctx.markerById.get(p.id);
-      if (!m) return;
-      if (ctx.state.tab === 'routes') m.openPopup();
-      else {
-        const g = ctx.groupByPoint.get(p.id);
-        if (g && ctx.map.hasLayer(g)) g.zoomToShowLayer(m, () => m.openPopup());
-      }
-    }, 850);
-  }
-
-  return { rebuildLensPred, pinSigFor, onSelectionStoreChange, visiblePoints, fitLensBounds, computeLensTargetPlan, regionKeyOf, markerGroupFor, syncRegionVisibility, toggleVisitById, runArmedPick, selectMarkerOnMap, onPointMarkerClick, refreshMarkers, drawMyLoc, flyToPoint };
+  return {
+    rebuildLensPred, syncFilterMirrors, pinSigFor, onSelectionStoreChange, visiblePoints, computeCurrentView,
+    fitLensBounds, computeLensTargetPlan, toggleVisitById, runArmedPick, selectMarkerOnMap, onPointMarkerClick,
+    onSceneNodeClick, refreshMarkers, drawMyLoc, flyToPoint, applyMapFilter, commitLensFilter,
+    setLayerEnabled, setMarkerParams, resetMarkerParams, openRouteById, focusRegionAction, syncRegionBoundaryLayer,
+  };
 }
-

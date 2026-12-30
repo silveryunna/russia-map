@@ -1,13 +1,15 @@
-// 地图初始化职责子模块（V2 收口：只初始化 Leaflet 实例、底图/边界/覆盖层与定位事件；界面按钮统一由顶头/底图小图标/底部工具栏承担）
+// 地图初始化职责子模块：创建 Leaflet 实例、初始底图、统一场景渲染器 sceneRenderer 与定位事件
+// 所有场景 marker 由 sceneRenderer 唯一写入，不再裸建 routesGroup 或直接 drawOverlays 上图。
 import * as L from 'leaflet';
-import { drawOverlays } from './overlays.js';
 import { initLayers } from './layers.js';
 import { initBoundaries } from './boundaries.js';
+import { createSceneRenderer } from './scene-renderer.js';
+import { createNodeIconFactory } from './scene-icons.js';
 
 export function createMapInit(ctx) {
   async function initMap() {
     ctx.map = L.map('map', { zoomControl: false, attributionControl: false }).setView([56.5, 37.6], 5);
-    window.__map__ = ctx.map; // 调试/自动化测试入口
+    window.__map__ = ctx.map; // 调试与自动化测试入口
 
     const esriTopo = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
       attribution: '&copy; Esri &mdash; Source: Esri, USGS, NOAA, Garmin, OpenStreetMap contributors', maxZoom: 19,
@@ -24,7 +26,7 @@ export function createMapInit(ctx) {
     window.__esriStreetLayer__ = esriStreet;
     window.__esriTopoLayer__ = esriTopo;
 
-    // OSM 瓦片偶发加载失败：连续出错自动切换 Esri 备用图层
+    // OSM 瓦片连续加载失败兜底切 Esri 街道（只作用于世界组初始 OSM；用户已切走底图则不抢切）
     let osmErrors = 0;
     osm.on('tileerror', () => {
       if (++osmErrors >= 6 && ctx.map.hasLayer(osm)) {
@@ -35,21 +37,23 @@ export function createMapInit(ctx) {
       }
     });
 
-    // 点位聚合层按板块拆分为多个 markerClusterGroup（见 refreshMarkers），这里只建路线层
-    ctx.routesGroup = L.layerGroup().addTo(ctx.map);
+    // 统一场景渲染器（全站点位/簇/动线站标/码头小标唯一 marker 写入口）
+    ctx.sceneRenderer = createSceneRenderer({
+      map: ctx.map,
+      L,
+      iconForNode: createNodeIconFactory(ctx),
+      onNodeClick: (node, marker) => ctx.onSceneNodeClick(node, marker),
+    });
+
     initBoundaries({ L, map: ctx.map });
 
-    // 数据驱动覆盖层（水上巴士航线等，来自 data/overlays.json）
-    drawOverlays(L, ctx.map);
-
-    // 图层方案（世界/中国，无感底图小图标展开栏；波轮国家与自动规则联动）
     ctx.layersApi = initLayers({
       L, map: ctx.map, toast: ctx.mapToast, refreshMarkers: ctx.refreshMarkers,
       meta: ctx.meta, geoPoints: ctx.geoPoints, regionIndex: ctx.regionIndex,
-      getLensCountry: () => (ctx.mapLensState && ctx.mapLensState.country) || '全部',
+      getLensCountry: () => (ctx.mapFilterState && ctx.mapFilterState.country) || '全部',
+      isAutoBasemapOnPanEnabled: () => !!(ctx.markerParams && ctx.markerParams.autoBasemapOnPan),
     });
 
-    // 定位成功：记住位置（WGS 原始值），自绘标记过 mapProjector.toMap() 补偿，侧栏显示"距我 X"并可按距离排序
     ctx.map.on('locationfound', (e) => {
       const first = !ctx.state.myLoc;
       ctx.state.myLoc = e.latlng;

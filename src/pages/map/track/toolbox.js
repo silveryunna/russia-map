@@ -584,6 +584,12 @@ export function mountGpxToolboxPanel({ map, LRef, host, onClose }) {
 
   return {
     getLayerStats: () => layer.stats(),
+    setLayerVisible: (on) => {
+      const v = !!on;
+      layer.setVisible(v);
+      if (v && !map.hasLayer(zoneCircleGroup)) map.addLayer(zoneCircleGroup);
+      else if (!v && map.hasLayer(zoneCircleGroup)) map.removeLayer(zoneCircleGroup);
+    },
     destroy: () => {
       disposed = true;
       if (recTimer) { clearInterval(recTimer); recTimer = null; }

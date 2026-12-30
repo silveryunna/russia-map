@@ -55,7 +55,12 @@ export const FIELD_SPECS = [
   {
     key: 'estimatedDuration', label: '建议停留', type: 'integer', owner: 'base', editable: true, placements: ['meta'], minValue: 1, maxValue: 720,
     value: (p) => formatDurationText(p),
-    format: (v) => ({ label: '停留', text: v ? String(v).replace(/^建议停留约\s*/, '').replace(/\s*分钟$/, ' 分钟') : '', hidden: !v }),
+    // 5A+5B：仅 durationBasis === 'measured' 视为人工实证；estimate/缺省未实证统一附小字后缀 subText（数据经 points.base.json 维护）
+    format: (v, p) => {
+      const text = v ? String(v).replace(/^建议停留约\s*/, '').replace(/\s*分钟$/, ' 分钟') : '';
+      const unverified = !p || p.durationBasis !== 'measured';
+      return { label: '停留', text, subText: text && unverified ? '（未核实）' : '', hidden: !v };
+    },
   },
   {
     key: 'ticket', label: '票价', type: 'text', owner: 'facts', editable: true, placements: ['meta'],
@@ -82,7 +87,9 @@ export function pickFieldsForPlacement(placement, point = {}, ctx = {}) {
     const raw = f.value(point, ctx);
     const fmt = f.format(raw, point, ctx);
     if (!fmt || fmt.hidden || fmt.text === '') continue;
-    out.push({ key: f.key, label: fmt.label !== undefined ? fmt.label : f.label, text: String(fmt.text), muted: !!fmt.muted, tags: fmt.tags || null });
+    const item = { key: f.key, label: fmt.label !== undefined ? fmt.label : f.label, text: String(fmt.text), muted: !!fmt.muted, tags: fmt.tags || null };
+    if (fmt.subText) item.subText = String(fmt.subText);
+    out.push(item);
   }
   return out;
 }

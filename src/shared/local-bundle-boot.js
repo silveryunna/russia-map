@@ -1,5 +1,5 @@
-// 原生壳冷启动开屏跳地图（只被 src/entries/home.js 第一行引入）：
-// sessionStorage 一次性标记保证只在冷启动首次进入 index 时跳 ./map.html；用户在 App 内主动点「首页」仍可正常看首页。
+// 旧远程壳 v1.0.4 冷启动开屏跳地图（只被 src/entries/home.js 引入；新本地包原生 appStartPath 已直达 map.html，不再 JS 跳转）：
+// sessionStorage 一次性标记保证旧远程壳首次进 index 时跳 ./map.html，且不挡用户后续主动进首页。
 import { shouldRedirectHomeToMap, bootMapTargetUrl } from './native-env.js';
 
 if (shouldRedirectHomeToMap(globalThis.window)) {

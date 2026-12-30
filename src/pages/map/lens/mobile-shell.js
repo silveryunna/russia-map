@@ -57,7 +57,8 @@ export function mountMapMobileShell(opts) {
     const scope = lensState.city !== ALL_CITY ? `${lensState.country} · ${lensState.city}`
       : lensState.country !== ALL_COUNTRY ? lensState.country : '全部范围';
     const scopeEl = stackEl.querySelector('[data-hud-scope]');
-    if (scopeEl) { scopeEl.textContent = scope; scopeEl.title = scope; }
+    const scopeText = typeof opts.getScopeLabel === 'function' && opts.getScopeLabel() ? opts.getScopeLabel() : scope;
+    if (scopeEl) { scopeEl.textContent = scopeText; scopeEl.title = scopeText; }
     const cntEl = stackEl.querySelector('[data-hud-count]');
     if (cntEl && opts.getVisibleCount) cntEl.textContent = `${opts.getVisibleCount()} 枚`;
   }
@@ -99,6 +100,7 @@ export function mountMapMobileShell(opts) {
     onPlayRoute: opts.onPlayRoute,
     onOpenGpx: (o) => openGpx(o),
     onOpenCalendar: () => openCalendar(),
+    onOpenLayerPrefs: opts.onOpenLayerPrefs,
     onOpenLens: () => openLens(),
     onOpenOffline: () => { if (opts.onOpenOffline) opts.onOpenOffline(); else win.location.href = './today.html#offline-pack'; },
     onSetCollapsed: (v) => setCollapsed(v),
@@ -372,6 +374,12 @@ export function mountMapMobileShell(opts) {
     get isActive() { return active; },
     openLens, closeLens, setCollapsed, isSearchFocused, exitSearchFocus,
     applyLens: (next, o) => commitLens(next, o),
+    syncLensState: (nextLens) => {
+      if (nextLens) lensState = nextLens;
+      renderHud();
+      renderLensBadge();
+      if (lensOpen) drums.renderDrums();
+    },
     refresh: () => { renderHud(); },
     resetStorageKey: LENS_STORAGE_KEY,
   };

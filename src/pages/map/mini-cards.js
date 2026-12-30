@@ -1,11 +1,11 @@
-// 地图「点位简要小卡」场景呈现控制器（消费 CalloutSceneEngine 场景图，未来可整体替换为 Canvas/SVG 渲染器）
-// 事件驱动同步：只订阅 map 视口事件与聚合组原生 animationend/spiderfied/unspiderfied，零 setTimeout 补刷。
-// 点击行为通过回调交给 map.js 的 SelectionStore / DetailPresenter：控制器自身绝不碰 marker 重建或视野。
+// 地图「点位简要小卡」呈现控制器（统一图层与标记引擎的只读消费者）
+// 不再自己用 map.hasLayer 猜单针/聚合或按城市算平均重心：点位小卡只对应引擎当前输出的 type==='point' 单针节点；
+// 如显式开启簇摘要文字卡，则直接取引擎 type==='cluster' 节点（与地图簇圆盘同位置、同数量、同子项）。
 import { categoryBadgeHtml } from '../../shared/category-badge.js';
 import { categoryIdForPoint, getCategoryNode } from '../../domain/taxonomy/registry.js';
 import { resolveSubline, scoreFromRatings } from '../../domain/map/callout.js';
 import { buildCalloutScene } from '../../domain/map/scene-engine.js';
-import { loadTheme, getMiniCardsEnabled, setMiniCardsEnabled, subscribeMiniCards, subscribePrefs, getClusterSummary } from '../../shared/theme/runtime.js';
+import { loadTheme, getMiniCardsEnabled, setMiniCardsEnabled, subscribeMiniCards, subscribePrefs, getClusterSummary as defaultGetClusterSummary } from '../../shared/theme/runtime.js';
 import { createLayoutArbiter } from './layout-arbiter.js';
 import { getShellProfile } from '../../shared/shell-profile.js';
 
@@ -14,8 +14,10 @@ const CARD_H = 52;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function installMiniCards({
-  map, L, getMarkers, getSelectedId, getDistanceMeters, onOpenPoint, onSummaryActivate, onToggleToast, openSettings, getClusterGroups,
+  map, getSceneNodes, getSelectedId, getDistanceMeters, onOpenPoint, onSummaryActivate,
+  openSettings, getClusterSummary: getClusterSummaryOpt, getClusterRects,
 }) {
+  const getClusterSummaryFn = typeof getClusterSummaryOpt === 'function' ? getClusterSummaryOpt : defaultGetClusterSummary;
   const mapWrap = map.getContainer().parentElement || map.getContainer();
   const layer = document.createElement('div');
   layer.className = 'ef-mc-layer';
@@ -28,17 +30,15 @@ export function installMiniCards({
   mapWrap.appendChild(layer);
 
   const arbiter = createLayoutArbiter({ mapWrap });
-  // 把当前可见的聚合圆盘位置也声明为保留区，摘要卡不会压住聚合图标本身
-  const unregClusters = arbiter.registerZone('cluster-icons', () =>
-    Array.from(mapWrap.querySelectorAll('.marker-cluster')).map((el) => el.getBoundingClientRect()));
+  // 簇圆盘禁压区直接取渲染器当前簇 marker 的真实矩形（零 DOM querySelector 扫描，坐标精确）
+  const unregClusters = arbiter.registerZone('cluster-icons', () => (typeof getClusterRects === 'function' ? getClusterRects() : []));
 
-  const cardEls = new Map(); // node.id -> { btn, sig }
+  const cardEls = new Map();
   let lastScene = { nodes: [], stats: { candidateCount: 0, placedCount: 0, droppedCount: 0 } };
-  let lastInput = new Map(); // node.id -> 原始候选（供点击回查）
+  let lastInput = new Map();
   let enabled = getMiniCardsEnabled();
   let modalOpen = false;
   let rafId = 0;
-  const boundGroups = new Map(); // clusterGroup -> handler（精确退订，零延迟猜时器）
 
   function renderSceneDom(scene) {
     const keep = new Set(scene.nodes.map((n) => n.id));
@@ -91,63 +91,52 @@ export function installMiniCards({
     layer.style.display = '';
     const w = mapWrap.clientWidth, h = mapWrap.clientHeight;
     if (!w || !h) return lastScene;
-    syncClusterSubscriptions();
 
+    const allSceneNodes = typeof getSceneNodes === 'function' ? (getSceneNodes() || []) : [];
     const ratings = (window.__ratings__ && window.__ratings__.items) || {};
     const subMode = loadTheme().sublineMode;
     const selectedId = getSelectedId ? getSelectedId() : null;
-    const onMap = [];
-    const clusteredOrOff = [];
-    for (const item of getMarkers() || []) {
-      if (!item || !item.p || !item.m) continue;
-      const p = item.p;
-      const ll = item.m.getLatLng();
-      const pt = map.latLngToContainerPoint(ll);
-      const rec = { p, m: item.m, pt, ll };
-      if (map.hasLayer(item.m)) onMap.push(rec);
-      else clusteredOrOff.push(rec);
+
+    const singleItems = [];
+    const clusterItems = [];
+    for (const n of allSceneNodes) {
+      if (!n || n.layerKey !== 'places') continue;
+      if (n.type === 'point' && n.point) singleItems.push(n);
+      else if (n.type === 'cluster') clusterItems.push(n);
     }
 
-    const obstacles = onMap.map((r) => ({ id: r.p.id, x: r.pt.x, y: r.pt.y, half: 19 }));
+    const obstacles = singleItems.map((n) => ({ id: n.itemId, x: map.latLngToContainerPoint([n.lat, n.lon]).x, y: map.latLngToContainerPoint([n.lat, n.lon]).y, half: 19 }));
     const candidates = [];
     const profile = getShellProfile().get();
-    for (const r of onMap) {
-      const catId = categoryIdForPoint(r.p);
-      const node = getCategoryNode(catId);
-      const sub = resolveSubline(r.p, subMode, { rating: scoreFromRatings(ratings[r.p.id]), distanceMeters: getDistanceMeters ? getDistanceMeters(r.p) : null, categoryLabel: node ? node.label : r.p.type });
+    for (const n of singleItems) {
+      const p = n.point;
+      const pt = map.latLngToContainerPoint([n.lat, n.lon]);
+      const catId = categoryIdForPoint(p);
+      const nodeInfo = getCategoryNode(catId);
+      const sub = resolveSubline(p, subMode, { rating: scoreFromRatings(ratings[p.id]), distanceMeters: getDistanceMeters ? getDistanceMeters(p) : null, categoryLabel: nodeInfo ? nodeInfo.label : p.type });
       candidates.push({
-        id: r.p.id, kind: 'point', pointId: r.p.id, pointRef: r.p, anchor: { x: r.pt.x, y: r.pt.y },
-        title: r.p.shortLabel || r.p.name, subline: sub, categoryId: catId,
-        priority: (r.p.shortNote ? 4 : 0) + (r.p.highlight ? 1 : 0),
+        id: p.id, kind: 'point', pointId: p.id, pointRef: p, anchor: { x: pt.x, y: pt.y },
+        title: p.shortLabel || p.name, subline: sub, categoryId: catId,
+        priority: (p.shortNote ? 4 : 0) + (p.highlight ? 1 : 0),
       });
     }
 
-    // 低缩放/聚合占主导时：按城市聚合可见未展开点位生成摘要卡候选（可在设置关闭）
-    if (getClusterSummary() && (map.getZoom() <= 6 || onMap.length < 3) && clusteredOrOff.length > 0) {
-      const groups = new Map();
-      for (const r of clusteredOrOff) {
-        if (!map.getBounds().contains(r.ll)) continue;
-        const key = r.p.city || r.p.cluster || '周边点位';
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(r);
-      }
+    // 显式开启时才给簇画摘要文字卡：直接消费同一批引擎簇节点，位置与数量与地图簇完全一致
+    if (getClusterSummaryFn()) {
       let gi = 0;
-      for (const [city, list] of groups) {
+      for (const n of clusterItems) {
         gi++;
-        const avgLat = list.reduce((s, r) => s + r.ll.lat, 0) / list.length;
-        const avgLng = list.reduce((s, r) => s + r.ll.lng, 0) / list.length;
-        const pt = map.latLngToContainerPoint([avgLat, avgLng]);
-        const obstacleId = 'sum:' + city;
-        // 摘要卡自己的锚点不作为邻针禁压（占位障碍用唯一 id 区分，且不进 point 障碍表）
+        const pt = map.latLngToContainerPoint([n.lat, n.lon]);
+        const label = n.cityName || (n.point && (n.point.city || n.point.cluster)) || '聚合点位';
         candidates.push({
-          id: obstacleId, kind: 'cluster', pointId: null, pointRef: null,
+          id: 'csum:' + n.key, kind: 'cluster', pointId: null, pointRef: null,
           anchor: { x: pt.x, y: pt.y },
-          title: `${city}`,
-          subline: `${list.length} 个信标聚合 · 点击放大`,
-          count: list.length,
-          priority: 8 - gi * 0.05,
-          summaryInfo: { lat: avgLat, lng: avgLng, count: list.length },
-          meta: { city },
+          title: String(label),
+          subline: `${n.count} 个点位 · 点击放大`,
+          count: n.count,
+          priority: 6 - gi * 0.01,
+          summaryInfo: { lat: n.lat, lng: n.lon, count: n.count },
+          meta: { city: label },
         });
       }
     }
@@ -164,19 +153,6 @@ export function installMiniCards({
     return scene;
   }
 
-  function syncClusterSubscriptions() {
-    if (!getClusterGroups) return;
-    const current = new Set(getClusterGroups());
-    for (const g of current) {
-      if (boundGroups.has(g)) continue;
-      const fn = () => scheduleFrame();
-      g.on('animationend', fn);
-      g.on('spiderfied', fn);
-      g.on('unspiderfied', fn);
-      boundGroups.set(g, fn);
-    }
-  }
-
   function scheduleFrame() {
     if (rafId) return;
     rafId = window.requestAnimationFrame(() => { rafId = 0; computeScene(); });
@@ -186,7 +162,6 @@ export function installMiniCards({
   cardsHost.addEventListener('click', (e) => e.stopPropagation());
   map.on('move zoom', scheduleFrame);
   map.on('moveend zoomend resize layeradd layerremove', scheduleFrame);
-  map.on('popupopen popupclose', scheduleFrame);
 
   const unsubMini = subscribeMiniCards((on) => { enabled = !!on; scheduleFrame(); });
   const unsubPrefs = subscribePrefs(() => { if (enabled) scheduleFrame(); });
@@ -199,9 +174,6 @@ export function installMiniCards({
       if (rafId) window.cancelAnimationFrame(rafId);
       map.off('move zoom', scheduleFrame);
       map.off('moveend zoomend resize layeradd layerremove', scheduleFrame);
-      map.off('popupopen popupclose', scheduleFrame);
-      for (const [g, fn] of boundGroups) { g.off('animationend', fn); g.off('spiderfied', fn); g.off('unspiderfied', fn); }
-      boundGroups.clear();
       unsubMini();
       unsubPrefs();
       unregClusters();

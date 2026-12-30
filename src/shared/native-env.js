@@ -66,10 +66,10 @@ export function evaluateHandshake(health, { clientNativeApi = CLIENT_NATIVE_API 
   return { ok: true, version: String(health.version || ''), nativeApi: maxApi };
 }
 
-/** 开屏默认进地图（sessionStorage 一次性标记：仅冷启动首次 index 跳转一次，App 内再主动点「首页」可正常看首页） */
+/** 旧远程壳 v1.0.4 开屏 JS 跳地图（新本地包由原生 server.appStartPath=/map.html 直接加载地图，本地包内手动点「首页」必须能正常停留首页） */
 export function shouldRedirectHomeToMap(win = globalThis.window) {
   try {
-    if (!isCapacitorNative(win) || !win.location) return false;
+    if (!isLegacyRemoteShell(win)) return false;
     const path = String(win.location.pathname || '');
     if (!(path === '/' || path.endsWith('/index.html'))) return false;
     const KEY = 'niuma-boot-map-redirected';

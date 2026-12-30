@@ -1,68 +1,50 @@
-// 动线播放：按落点顺序自动推进镜头 + 高亮当前点（拖动/缩放地图即停止）
+// 动线播放：显式镜头跟随 + 统一选中态（走 selectionStore，不写 state.selected、不调 openPopup、不留孤儿定时器）
+// 拖动/缩放/切换筛选（外部调用 stopPlay）立即停止并清理 interval。
 import { getMapProjector } from '../../domain/map/projector.js';
 
 window.__playTimer__ = null;
-window.__playEl__ = null;
 
-let ctx = null; // { map, state, markerById, routePoints, currentRoute, renderSidebar }
+let ctx = null;
+let playSeq = 0;
 
 export function initPlayer(deps) {
   ctx = deps;
 }
 
 export function stopPlay() {
+  playSeq += 1;
   if (window.__playTimer__) {
     clearInterval(window.__playTimer__);
     window.__playTimer__ = null;
   }
-  if (window.__playEl__) {
-    window.__playEl__.classList.remove('mp');
-    window.__playEl__ = null;
-  }
-  ctx?.map.off('dragstart zoomstart', stopPlay);
+  if (ctx && ctx.map) ctx.map.off('dragstart zoomstart', stopPlay);
+  if (ctx && ctx.renderSidebar) { try { ctx.renderSidebar(); } catch { /* ignore */ } }
 }
 
 export function playRoute() {
-  const { map, state, markerById, routePoints, currentRoute, renderSidebar } = ctx;
-  if (window.__playTimer__) {
-    stopPlay();
-    renderSidebar();
-    return;
-  }
+  if (!ctx || !ctx.map) return;
+  const { map, routePoints, currentRoute, onHighlight, renderSidebar } = ctx;
+  if (window.__playTimer__) { stopPlay(); return; }
   const route = currentRoute();
   if (!route) return;
   const pts = routePoints(route);
   if (!pts.length) return;
-  stopPlay();
+
+  const mySeq = ++playSeq;
   map.on('dragstart zoomstart', stopPlay);
-  renderSidebar();
   let n = 0;
+
   const step = () => {
-    if (!window.__playTimer__) return;
-    if (n >= pts.length) {
-      stopPlay();
-      renderSidebar();
-      return;
-    }
-    const p = pts[n++].p;
-    state.selected = p.id;
-    map.flyTo(getMapProjector().toMap(p.lat, p.lon), 15, { duration: 1.2 });
-    setTimeout(() => {
-      if (!window.__playTimer__) return;
-      const m = markerById.get(p.id);
-      if (!m) return;
-      m.openPopup();
-      if (window.__playEl__) window.__playEl__.classList.remove('mp');
-      const el = m.getElement && m.getElement();
-      if (el) {
-        el.classList.add('mp');
-        window.__playEl__ = el;
-      }
-      const row = document.querySelector(`.route-step[data-pid="${p.id}"]`);
-      if (row) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }, 1000);
+    if (!window.__playTimer__ || mySeq !== playSeq) return;
+    if (n >= pts.length) { stopPlay(); return; }
+    const item = pts[n++];
+    const p = item.p;
+    if (onHighlight) onHighlight(p.id); // 走统一 selectionStore（订阅自动刷新高亮图标与侧栏）
+    const [la, ln] = getMapProjector().toMap(p.lat, p.lon);
+    map.flyTo([la, ln], Math.max(map.getZoom(), 13), { duration: 0.8 });
   };
+
   window.__playTimer__ = setInterval(step, 2600);
   step();
-  renderSidebar();
+  if (renderSidebar) renderSidebar();
 }

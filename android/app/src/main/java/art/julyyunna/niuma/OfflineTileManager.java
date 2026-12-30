@@ -15,6 +15,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -37,6 +39,7 @@ public final class OfflineTileManager {
     });
     private final Map<String, String> desired = new HashMap<>(); // packId -> running | paused
     private final Object dbLock = new Object();
+    private final Semaphore browseFetchPermits = new Semaphore(4); // 浏览在线拉流并发闸（天地图双层同时请求时最多 4 路并发拉上游）
     private long autoCacheMb = 300L; // 浏览自动缓存上限（MB）
     private long packCacheMb = 2048L; // 离线包瓦片库总容量上限（MB）
     private boolean autoCacheEnabled = true;
@@ -87,35 +90,66 @@ public final class OfflineTileManager {
 
     /**
      * 瓦片缓存格式一次性迁移（CACHE_FORMAT_VERSION 升级时执行）：
-     * v2 引入高德样式分桶 amap:s7 —— 旧无样式桶 'amap'（含 style=8 简化样式/低缩放空白瓦片）全部作废清除；
-     * 引用旧桶的离线包清空关联与进度并置为 outdated（提示用户一键重下，绝不假装 100% 已缓存旧样式瓦片）。
+     * v2 引入高德样式分桶 amap:s7；v3 引入瓦片魔数/完整性双闸校验并一次性清除旧 tdt:vec_w / tdt:cva_w 桶（历史上可能粘住 200 错误页或占位坏图）：
+     *  - 旧天地图离线包清空关联与进度并置为 outdated（UI 按钮显示「重新缓存新版底图」，点 resume 重新拉取真图，绝不假报 100%）；
+     *  - 顺带清扫无主浏览缓存中所有非图片魔数/截断/退化像素行；迁移成功才推进版本号。
      */
     private void migrateCacheFormat(Context ctx) {
-        final int CACHE_FORMAT_VERSION = 2;
+        final int CACHE_FORMAT_VERSION = 3;
+        android.content.SharedPreferences prefs = ctx.getSharedPreferences("niuma_offline_cfg", Context.MODE_PRIVATE);
+        int ver = prefs.getInt("cache_format_version", 1);
+        if (ver >= CACHE_FORMAT_VERSION) return;
+        boolean migrated = false;
         try {
-            android.content.SharedPreferences prefs = ctx.getSharedPreferences("niuma_offline_cfg", Context.MODE_PRIVATE);
-            int ver = prefs.getInt("cache_format_version", 1);
-            if (ver >= CACHE_FORMAT_VERSION) return;
             synchronized (dbLock) {
                 SQLiteDatabase d = db();
                 d.beginTransaction();
                 try {
-                    d.execSQL("DELETE FROM pack_tiles WHERE layer_key='amap' OR pack_id IN (SELECT id FROM packs WHERE provider='amap')");
-                    ContentValues pv = new ContentValues();
-                    pv.put("done", 0);
-                    pv.put("bytes", 0);
-                    pv.put("status", "outdated");
-                    pv.put("error", "底图已升级为高德标准地图，旧缓存样式不再使用，请点「重新缓存新版底图」");
-                    pv.put("updated_at", System.currentTimeMillis());
-                    d.update("packs", pv, "provider='amap'", null);
-                    d.execSQL("DELETE FROM tiles WHERE layer_key='amap'");
+                    if (ver < 2) {
+                        d.execSQL("DELETE FROM pack_tiles WHERE layer_key='amap' OR pack_id IN (SELECT id FROM packs WHERE provider='amap')");
+                        ContentValues pv = new ContentValues();
+                        pv.put("done", 0);
+                        pv.put("bytes", 0);
+                        pv.put("status", "outdated");
+                        pv.put("error", "底图已升级为高德标准地图，旧缓存样式不再使用，请点「重新缓存新版底图」");
+                        pv.put("updated_at", System.currentTimeMillis());
+                        d.update("packs", pv, "provider='amap'", null);
+                        d.execSQL("DELETE FROM tiles WHERE layer_key='amap'");
+                    }
+                    if (ver < 3) {
+                        d.execSQL("DELETE FROM pack_tiles WHERE layer_key IN ('tdt:vec_w','tdt:cva_w') OR pack_id IN (SELECT id FROM packs WHERE provider='tianditu')");
+                        d.execSQL("DELETE FROM tiles WHERE layer_key IN ('tdt:vec_w','tdt:cva_w')");
+                        ContentValues tv = new ContentValues();
+                        tv.put("done", 0);
+                        tv.put("bytes", 0);
+                        tv.put("status", "outdated");
+                        tv.put("error", "天地图缓存已升级并清理旧坏数据，请点击「重新缓存新版底图」下载真图");
+                        tv.put("updated_at", System.currentTimeMillis());
+                        d.update("packs", tv, "provider='tianditu'", null);
+                    }
                     d.setTransactionSuccessful();
                 } finally {
                     d.endTransaction();
                 }
+
+                // 清扫无离线包引用的自动缓存中非图片/截断/1×1 占位坏行（游标关闭后再删行）
+                List<String[]> badRows = new ArrayList<>();
+                try (Cursor c = d.rawQuery("SELECT t.layer_key, t.z, t.x, t.y, t.data FROM tiles t WHERE NOT EXISTS (" +
+                        "SELECT 1 FROM pack_tiles pt WHERE pt.layer_key=t.layer_key AND pt.z=t.z AND pt.x=t.x AND pt.y=t.y)", null)) {
+                    while (c.moveToNext()) {
+                        byte[] blob = c.getBlob(4);
+                        if (!TileImageValidator.isValidTileBytes(blob)) {
+                            badRows.add(new String[]{ c.getString(0), String.valueOf(c.getInt(1)), String.valueOf(c.getInt(2)), String.valueOf(c.getInt(3)) });
+                        }
+                    }
+                }
+                for (String[] r : badRows) {
+                    try { d.delete("tiles", "layer_key=? AND z=? AND x=? AND y=?", r); } catch (Exception ignored) { }
+                }
             }
-            prefs.edit().putInt("cache_format_version", CACHE_FORMAT_VERSION).apply();
+            migrated = true;
         } catch (Exception ignored) { }
+        if (migrated) prefs.edit().putInt("cache_format_version", CACHE_FORMAT_VERSION).apply();
     }
 
     public static synchronized OfflineTileManager get() {
@@ -145,31 +179,55 @@ public final class OfflineTileManager {
     private SQLiteDatabase db() { return helper.getWritableDatabase(); }
 
     private byte[] queryTile(SQLiteDatabase db, String layerKey, int z, int x, int y, boolean touch) {
+        byte[] found = null;
         try (Cursor c = db.rawQuery("SELECT data FROM tiles WHERE layer_key=? AND z=? AND x=? AND y=?",
                 new String[]{ layerKey, String.valueOf(z), String.valueOf(x), String.valueOf(y) })) {
-            if (c.moveToFirst()) {
-                byte[] data = c.getBlob(0);
-                if (touch && data != null) {
-                    ContentValues cv = new ContentValues();
-                    cv.put("last_access", System.currentTimeMillis());
-                    db.update("tiles", cv, "layer_key=? AND z=? AND x=? AND y=?",
-                        new String[]{ layerKey, String.valueOf(z), String.valueOf(x), String.valueOf(y) });
-                }
-                return data;
-            }
+            if (c.moveToFirst()) found = c.getBlob(0);
         } catch (Exception ignored) { }
-        return null;
+        if (found == null) return null;
+        // 命中校验：坏行当场清除并联动重算关联离线包进度，按 miss 返回交由上层联网重拉
+        if (!TileImageValidator.isValidTileBytes(found)) {
+            purgeInvalidTile(db, layerKey, z, x, y);
+            return null;
+        }
+        if (touch) {
+            try {
+                ContentValues cv = new ContentValues();
+                cv.put("last_access", System.currentTimeMillis());
+                db.update("tiles", cv, "layer_key=? AND z=? AND x=? AND y=?",
+                    new String[]{ layerKey, String.valueOf(z), String.valueOf(x), String.valueOf(y) });
+            } catch (Exception ignored) { }
+        }
+        return found;
     }
 
-    private boolean hasTile(SQLiteDatabase db, String layerKey, int z, int x, int y) {
-        try (Cursor c = db.rawQuery("SELECT 1 FROM tiles WHERE layer_key=? AND z=? AND x=? AND y=? LIMIT 1",
-                new String[]{ layerKey, String.valueOf(z), String.valueOf(x), String.valueOf(y) })) {
-            return c.moveToFirst();
+    private void purgeInvalidTile(SQLiteDatabase d, String layerKey, int z, int x, int y) {
+        List<String> affectedPacks = new ArrayList<>();
+        String[] args = new String[]{ layerKey, String.valueOf(z), String.valueOf(x), String.valueOf(y) };
+        try (Cursor c = d.rawQuery("SELECT DISTINCT pack_id FROM pack_tiles WHERE layer_key=? AND z=? AND x=? AND y=?", args)) {
+            while (c.moveToNext()) affectedPacks.add(c.getString(0));
+        } catch (Exception ignored) { }
+        try {
+            d.delete("tiles", "layer_key=? AND z=? AND x=? AND y=?", args);
+            d.delete("pack_tiles", "layer_key=? AND z=? AND x=? AND y=?", args);
+        } catch (Exception ignored) { }
+        for (String pid : affectedPacks) {
+            refreshPackProgress(pid);
+            try {
+                d.execSQL("UPDATE packs SET status='partial', error='部分瓦片缓存损坏已自动清理，请点「继续补齐」重新下载' WHERE id=? AND status='done' AND done < total",
+                    new Object[]{ pid });
+            } catch (Exception ignored) { }
         }
     }
 
+    private boolean hasTile(SQLiteDatabase db, String layerKey, int z, int x, int y) {
+        // 用统一魔数校验入口判断存在性：已损坏的库内瓦片不会被当作「已下载」跳过补齐
+        return queryTile(db, layerKey, z, x, y, false) != null;
+    }
+
     private boolean putTile(String layerKey, int z, int x, int y, byte[] data) {
-        if (data == null || data.length < 16 || data.length > 2_000_000) return false;
+        // 写入闸：非 PNG/JPEG/WebP、截断图或 1×1 占位像素一律拒绝入库
+        if (!TileImageValidator.isValidTileBytes(data)) return false;
         synchronized (dbLock) {
             try {
                 SQLiteDatabase d = db();
@@ -195,7 +253,12 @@ public final class OfflineTileManager {
             byte[] hit = queryTile(db(), layerKey, z, x, y, true);
             if (hit != null) return hit;
         }
-        byte[] fetched = fetchUpstream(layerKey, z, x, y);
+        // 浏览在线拉流走并发闸（最多 4 路并发拉上游，排队最多等 10s，超时返回 null 交上层处理）
+        boolean acquired = false;
+        try { acquired = browseFetchPermits.tryAcquire(10, TimeUnit.SECONDS); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+        if (!acquired) return null;
+        byte[] fetched = null;
+        try { fetched = fetchUpstream(layerKey, z, x, y); } finally { browseFetchPermits.release(); }
         if (fetched != null && autoCacheEnabled) {
             putTile(layerKey, z, x, y, fetched);
             worker.execute(this::trimAutoCache);
@@ -205,22 +268,29 @@ public final class OfflineTileManager {
 
     /** 上游瓦片拉取（防盗链：天地图 /tdt/ 走服务器 nginx 反代，补 Referer 本站头，Key 由服务器端追加；不在客户端接触 Key） */
     private byte[] fetchUpstream(String layerKey, int z, int x, int y) {
-        String url = TileGridMath.buildUpstreamUrl(AppRuntime.getServerOrigin(), layerKey, z, x, y, (x + y) & 7);
-        HttpURLConnection conn = null;
-        try {
-            Map<String, String> h = new HashMap<>();
-            h.put("Accept", "image/avif,image/webp,image/png,image/*,*/*;q=0.8");
-            if (url.contains("/tdt/")) h.put("Referer", "https://julyyunna.art/");
-            conn = AppRuntime.openConnection(url, "GET", h, 8000, 12000);
-            int code = conn.getResponseCode();
-            if (code != 200) return null;
-            byte[] b = AppRuntime.readAll(conn.getInputStream(), 2_000_000);
-            return b.length >= 16 ? b : null;
-        } catch (Exception e) {
-            return null;
-        } finally {
-            if (conn != null) conn.disconnect();
+        // 收紧超时 connect 5s / read 8s，失败重试 1 次（换子域序号），入库前必须过图片魔数与结构校验
+        for (int attempt = 0; attempt < 2; attempt++) {
+            String url = TileGridMath.buildUpstreamUrl(AppRuntime.getServerOrigin(), layerKey, z, x, y, (x + y + attempt) & 7);
+            HttpURLConnection conn = null;
+            try {
+                Map<String, String> h = new HashMap<>();
+                h.put("Accept", "image/avif,image/webp,image/png,image/*,*/*;q=0.8");
+                if (url.contains("/tdt/")) h.put("Referer", "https://julyyunna.art/");
+                conn = AppRuntime.openConnection(url, "GET", h, 5000, 8000);
+                int code = conn.getResponseCode();
+                if (code == 200) {
+                    byte[] b = AppRuntime.readAll(conn.getInputStream(), 2_000_000);
+                    if (TileImageValidator.isValidTileBytes(b)) return b;
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+            if (attempt == 0) {
+                try { Thread.sleep(200L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); return null; }
+            }
         }
+        return null;
     }
 
     private void trimAutoCache() {
@@ -258,6 +328,34 @@ public final class OfflineTileManager {
                     }
                 }
             } catch (Exception ignored) { }
+        }
+    }
+
+    /** 手动清理指定图层桶的全部瓦片缓存（自动缓存+离线包内该层瓦片），复用 refreshPackProgress 精确回写受影响离线包进度 */
+    public long clearLayerTileCache(String layerKey) {
+        if (layerKey == null) return 0L;
+        switch (layerKey) {
+            case "amap:s7": case "tencent": case "tdt:vec_w": case "tdt:cva_w":
+            case "osm": case "esri-street": case "esri-topo": break;
+            default: return 0L;
+        }
+        synchronized (dbLock) {
+            SQLiteDatabase d = db();
+            long freed = queryLong("SELECT COALESCE(SUM(LENGTH(data)),0) FROM tiles WHERE layer_key=?", layerKey);
+            List<String> affectedPacks = new ArrayList<>();
+            try (Cursor c = d.rawQuery("SELECT DISTINCT pack_id FROM pack_tiles WHERE layer_key=?", new String[]{ layerKey })) {
+                while (c.moveToNext()) affectedPacks.add(c.getString(0));
+            } catch (Exception ignored) { }
+            d.delete("pack_tiles", "layer_key=?", new String[]{ layerKey });
+            d.delete("tiles", "layer_key=?", new String[]{ layerKey });
+            for (String pid : affectedPacks) {
+                refreshPackProgress(pid);
+                try {
+                    d.execSQL("UPDATE packs SET status='partial', error='该图层缓存已手动清理，可点「继续补齐」补齐缺少瓦片' WHERE id=? AND status='done' AND done < total",
+                        new Object[]{ pid });
+                } catch (Exception ignored) { }
+            }
+            return freed;
         }
     }
 
@@ -408,7 +506,7 @@ public final class OfflineTileManager {
                 int code = conn.getResponseCode();
                 if (code == 200) {
                     byte[] b = AppRuntime.readAll(conn.getInputStream(), 2_000_000);
-                    if (b.length >= 16) return b;
+                    if (TileImageValidator.isValidTileBytes(b)) return b;
                 }
             } catch (Exception ignored) {
             } finally {

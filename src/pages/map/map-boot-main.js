@@ -1,4 +1,4 @@
-// 地图职责子模块（P3.3b 从 map.js 按职责拆分；所有共享状态与跨模块函数统一经 ctx 访问，工厂内部不重复 import 页面根模块）
+// 地图启动主流程（组装各业务模块、唯一筛选提交漏斗 commitLensFilter/applyMapFilter、7A 空白关详情、图层与聚合面板入口）
 import * as L from 'leaflet';
 import { installShortcuts } from '../../shared/shortcuts.js';
 import { installAppNav } from '../../shared/app-nav.js';
@@ -7,6 +7,7 @@ import { createCheckinArmView } from './checkin-arm-view.js';
 import { createDetailPresenter } from '../../client/ui/detail-presenter.js';
 import { mountMapMobileShell } from './lens/mobile-shell.js';
 import { loadLensFilter, saveLensFilter, reduceLensFilter } from '../../domain/map/lens-filter.js';
+import { sanitizeMapFilter } from '../../domain/map/layer-filter.js';
 import { readToken } from '../../shared/auth-session.js';
 import { getAppOverlayStack, installAppBackHandlers } from '../../shared/ui/back-manager.js';
 import { bootstrapTaxonomySync } from '../../shared/taxonomy/cloud-bootstrap.js';
@@ -14,6 +15,7 @@ import { installGpxToolboxEntry } from './track/entry-control.js';
 import { installTrackCalendarEntry } from './track/calendar-entry.js';
 import { installMiniCards } from './mini-cards.js';
 import { initTheme } from '../../shared/theme/runtime.js';
+import { getMiniCardsEnabled, setMiniCardsEnabled } from '../../shared/prefs/service.js';
 import { navLinks, navHref } from './nav.js';
 import { initPlayer, playRoute } from './player.js';
 import { pushRecentId, sanitizeRecentIds, RECENT_POINTS_STORAGE_KEY } from '../../domain/map/tools-registry.js';
@@ -24,30 +26,38 @@ import { loadRegions, visiblePoints as filterVisiblePoints } from '../../shared/
 import { getPlaceDirectory } from '../../shared/place-directory.js';
 import { mountMapBottomTools } from './map-bottom-tools.js';
 import { openOfflineMapManager } from '../../client/offline/native-offline-service.js';
+import { openLayerPrefsSheet } from './layer-prefs-sheet.js';
+
+const DETAIL_BLANK_CLOSE_GUARD_MS = 250;
+// 7A 点地图空白关闭详情时的 DOM 排除区（卡片自身/各工具弹层/图针簇/交互路线均不视为空白）
+const DETAIL_BLANK_EXCLUDE_SEL = [
+  '.place-bottom-sheet', '.ov-panel-root', '.ov-scrim', '.ov-host', '.ef-mc-layer',
+  '.mc-top-root', '.mc-lens-wrap', '.mc-cap-dock', '.mbt-wrap', '.bm-fab-wrap', '.map-desk-rail',
+  '.page-nav', '.app-nav-bar', '.app-nav-sidebar', '#sidebar', '.sb-header', '.leaflet-marker-icon', '.leaflet-interactive',
+].join(', ');
 
 export function createMapBoot(ctx) {
   async function main() {
-    L.Marker.mergeOptions({ autoPanOnFocus: false }); // 关闭 Leaflet 默认聚焦平移（否则点击图针先触发 _panOnFocus -> panInside 移地图）
+    L.Marker.mergeOptions({ autoPanOnFocus: false }); // 关闭 Leaflet Marker focus 自动平移（点圆点不移地图双保险之一）
     if (typeof window === 'undefined' || !document.getElementById('map')) {
       throw new Error('当前页面不存在 #map 容器，拒绝启动地图模块');
     }
     window.L = L;
-    try { ctx.mapLensState = loadLensFilter(localStorage); } catch { ctx.mapLensState = loadLensFilter(null); }
+    try {
+      ctx.mapFilterState = sanitizeMapFilter({ ...ctx.mapFilterState, ...loadLensFilter(localStorage) });
+    } catch { ctx.mapFilterState = sanitizeMapFilter(ctx.mapFilterState); }
     try { ctx.sbViewMode = localStorage.getItem('map.sb.view.v1') === 'cards' ? 'cards' : 'tree'; } catch { ctx.sbViewMode = 'tree'; }
+    ctx.saveLensFilter = (lensObj) => saveLensFilter(localStorage, lensObj);
     ctx.selectionStore.subscribe(ctx.onSelectionStoreChange);
-    // 旧轨迹分享链接 ?trackShare=<token> 统一重定向到 SharePack 只读页 /s/<token>（token 同一，旧查看器已退役）
+
     const legacyTrackShareToken = new URLSearchParams(location.search).get('trackShare');
     if (legacyTrackShareToken) {
       window.location.replace('./s/' + encodeURIComponent(legacyTrackShareToken));
       return;
     }
-    // markercluster 的 UMD 引用全局 L，须在设置 window.L 后动态加载
-    await import('leaflet.markercluster');
-    initTheme(); // 先应用本机保存的信号黄/纯黄主题变量，再渲染地图壳
-  
-    // Visit repository 启动时会通过 legacy-import 做一次性迁移；之后打卡只读 IndexedDB 分区库内存投影
-    let overlays = [];
-    // 全命名解构（不用跳逗号，避免漏项错位白屏）；所有页面离线预缓存由 SW 负责
+
+    initTheme();
+
     const placeDir = getPlaceDirectory();
     const [rVisitRepo, rPoints, rRoutes, rMeta, rOverlays, chinaBoundaryData, ratingsData, rRegionIndex, rGitCategoryOverrides] = await Promise.all([
       openVisitRepository({
@@ -65,11 +75,10 @@ export function createMapBoot(ctx) {
       loadRegions(),
       placeDir.getCategoryOverrides().catch(() => ({})),
     ]);
-    ctx.visitRepo = rVisitRepo; ctx.points = rPoints; ctx.routes = rRoutes; ctx.meta = rMeta; overlays = rOverlays;
+    ctx.visitRepo = rVisitRepo; ctx.points = rPoints; ctx.routes = rRoutes; ctx.meta = rMeta;
     ctx.regionIndex = rRegionIndex;
     window.__chinaBoundary__ = chinaBoundaryData;
     window.__ratings__ = ratingsData;
-    // 关闭板块（enabled=false）的点位不进地图、不计入统计；数据文件本身保留（当前全部板块含中国 cn 均已启用）
     ctx.points = filterVisiblePoints(ctx.points, ctx.regionIndex);
     const taxMainStore = ctx.visitRepo && ctx.visitRepo.store ? ctx.visitRepo.store : null;
     const personalDraftsInit = taxMainStore ? await taxMainStore.listPersonalTaxonomyDrafts().catch(() => ({})) : {};
@@ -78,66 +87,66 @@ export function createMapBoot(ctx) {
       gitCategoryOverrides: rGitCategoryOverrides || {},
       personalDrafts: personalDraftsInit,
       store: taxMainStore,
-    }); ctx.taxRuntime = ctx.taxCloud.index;
+    });
+    ctx.taxRuntime = ctx.taxCloud.index;
     if (placeDir && placeDir.attachTaxonomy) placeDir.attachTaxonomy(ctx.taxCloud.index);
     if (ctx.meta && Array.isArray(ctx.meta.cities)) ctx.meta.cities = ctx.meta.cities.filter(c => ctx.points.some(p => p.city === c));
     ctx.state.checked = new Set(Object.keys(ctx.visitRepo.getCheckins()));
     if (ctx.visitRepo.degraded) showDegradedBanner('IndexedDB 不可用，打卡改动只会留在内存、刷新即丢；请关闭隐私模式或检查浏览器存储权限');
     else void initDataSafety({ store: ctx.visitRepo.store }).catch(() => {});
-    window.__overlaysData__ = overlays || [];
+    ctx.overlaysData = rOverlays || [];
     ctx.pointByName = new Map(ctx.points.map(p => [p.name, p]));
     ctx.pointById = new Map(ctx.points.map(p => [p.id, p]));
-  
+    ctx.syncFilterMirrors();
+
     installAppNav({ variant: 'sidebar' });
     await ctx.initMap();
-    // 个人云端拉取或公共覆盖刷新时：只原地换受影响 marker 图标并刷新一次侧栏，不重建 marker、不关弹窗
-    ctx.taxRuntime.onChange((ids) => {
-      for (const id of ids || []) {
-        const m = ctx.markerById.get(id);
-        const maker = ctx.iconMakerById.get(id);
-        if (m && maker) m.setIcon(maker(ctx.state.selected === id));
-      }
+
+    // 统一场景引擎重建后，分类/覆盖变更只需重算一次场景（iconSig diff 原地换图标，0 抖动）
+    ctx.taxRuntime.onChange(() => {
+      ctx.refreshMarkers();
       ctx.renderSidebar();
     });
-    // 信标配色持久化（本机 localStorage；外观设置面板切换时经事件即时重绘，不再渲染左上角常驻拨钮）
     window.addEventListener('niuma-pin-coating-change', (e) => {
       ctx.pinCoatingMode = (e && e.detail && e.detail.mode) || 'category';
       ctx.refreshMarkers();
     });
 
-    initPlayer({ map: ctx.map, state: ctx.state, markerById: ctx.markerById, routePoints: ctx.routePoints, currentRoute: ctx.currentRoute, renderSidebar: ctx.renderSidebar });
-    // 地图页唯一共享 OverlayStack：详情、Lens、工具栈全部进同一栈，Esc 与安卓返回由这一处 installBackHandlers 统一按 LIFO 消费
+    initPlayer({
+      map: ctx.map,
+      routePoints: ctx.routePoints,
+      currentRoute: () => (ctx.mapFilterState.mode === 'route' ? ctx.routes.find(r => r.id === ctx.mapFilterState.routeId) : null),
+      onHighlight: (id) => ctx.selectionStore.select(id),
+      renderSidebar: ctx.renderSidebar,
+    });
+
     ctx.mapOverlayStack = getAppOverlayStack(document);
     ctx.gpxToolbox = installGpxToolboxEntry({ map: ctx.map, LRef: L, overlayStack: ctx.mapOverlayStack });
     ctx.trackCalendar = installTrackCalendarEntry({ map: ctx.map, LRef: L, overlayStack: ctx.mapOverlayStack });
     installAppBackHandlers({
       doc: document,
-      onBeforeClose: (reason) => {
+      onBeforeClose: () => {
         if (ctx.mapMobileShell && typeof ctx.mapMobileShell.isSearchFocused === 'function' && ctx.mapMobileShell.isSearchFocused()) {
           ctx.mapMobileShell.exitSearchFocus();
-          return true; // 专注搜索态优先于详情/波轮等一切浮层退出，且绝不误删搜索根 DOM
+          return true;
         }
-        if (ctx.mapOverlayStack.count() > 0) return false; // 有浮层在栈内时优先关栈顶浮层（closeTop）
-        if (ctx.checkinArm && ctx.checkinArm.isArmed()) { ctx.checkinArm.disarm(reason === 'escape' ? 'escape' : 'back'); return true; }
+        if (ctx.mapOverlayStack.count() > 0) return false;
+        if (ctx.checkinArm && ctx.checkinArm.isArmed()) { ctx.checkinArm.disarm('back'); return true; }
         return false;
       },
     });
+
     ctx.detailPresenter = createDetailPresenter({
       map: ctx.map,
       overlayStack: ctx.mapOverlayStack,
       getNavTarget: (p) => navHref(p, navLinks(p)),
       getTaxonomy: () => ctx.taxCloud,
       getEffectiveCategoryId: (p) => (ctx.taxRuntime ? ctx.taxRuntime.categoryIdOfPoint(p) : (p.categoryId || '')),
-      onTaxonomyChanged: (pid) => {
-        const m = ctx.markerById.get(pid), mk = ctx.iconMakerById.get(pid);
-        if (m && mk) m.setIcon(mk(ctx.state.selected === pid));
-        ctx.renderSidebar();
-      },
+      onTaxonomyChanged: () => { ctx.refreshMarkers(); ctx.renderSidebar(); },
       placeNameFor: (pid) => { const pt = ctx.pointById.get(pid); return pt ? pt.name : pid; },
       getPoints: () => ctx.points || [],
       onLocateOnMap: (p) => { if (ctx.map) ctx.map.flyTo(ctx.mapProjector.toMap(p.lat, p.lon), Math.max(ctx.map.getZoom(), 14), { duration: 0.4 }); },
       showToast: (m) => ctx.mapToast(m),
-
       onModalChange: (open) => { if (ctx.miniCards) ctx.miniCards.setModalOpen(open); },
       onLayoutChange: () => { if (ctx.miniCards) ctx.miniCards.refresh(); },
       isVisited: (p) => ctx.state.checked.has(p.id),
@@ -151,36 +160,35 @@ export function createMapBoot(ctx) {
       },
       onDetailClosed: () => {
         if (ctx.selectionStore && typeof ctx.selectionStore.getSelectedId === 'function' && ctx.selectionStore.getSelectedId()) ctx.selectionStore.select(null);
-        // ?pid= 深链临时豁免在详情关闭时解除，恢复本机 Lens 过滤视野（绝不改写 map.filter.v1）
-        if (ctx.focusExemptPid) {
-          ctx.focusExemptPid = null;
-          ctx.refreshMarkers();
-        }
+        if (ctx.mapFilterState.exemptPid) ctx.applyMapFilter({ type: 'set-exempt', pid: null });
       },
     });
-    // 一次选点打卡模式：纯状态机 + 底部悬浮提示；Esc 与返回键统一由上方共享 OverlayStack 的 onBeforeClose 处理
+
+    // 记录详情打开时间（7A 250ms 保护窗，防同一次触摸序列误关）
+    let detailOpenedAt = 0;
+    const origDetailOpen = ctx.detailPresenter.open.bind(ctx.detailPresenter);
+    ctx.detailPresenter.open = (point) => { detailOpenedAt = performance.now(); return origDetailOpen(point); };
+
     ctx.checkinArm = createCheckinArmMachine();
     ctx.checkinArmView = createCheckinArmView({ map: ctx.map, mapWrap: document.querySelector('.map-wrap'), onCancel: () => ctx.checkinArm.disarm('cancel-btn') });
     ctx.checkinArm.subscribe((armed) => ctx.checkinArmView.sync(armed));
-  
+
     ctx.miniCards = installMiniCards({
-      map: ctx.map, L,
-      getMarkers: () => Array.from(ctx.markerById.entries()).map(([id, m]) => ({ p: ctx.pointById.get(id), m })).filter((x) => x.p),
+      map: ctx.map,
+      getSceneNodes: () => (ctx.sceneData ? ctx.sceneData.nodes : []),
       getSelectedId: () => ctx.selectionStore.getSelectedId(),
       getDistanceMeters: (p) => ctx.myDist(p),
-      onOpenPoint: (pid) => { if (ctx.checkinArm && ctx.checkinArm.isArmed()) { void ctx.runArmedPick(pid); return; } const p = ctx.pointById.get(pid); if (p && ctx.detailPresenter) ctx.detailPresenter.open(p); },
-      onSummaryActivate: (info) => { // 用户显式点击聚合摘要卡才主动放大到该群组中心
+      onOpenPoint: (pid) => {
+        if (ctx.checkinArm && ctx.checkinArm.isArmed()) { void ctx.runArmedPick(pid); return; }
+        const p = ctx.pointById.get(pid);
+        if (p && ctx.detailPresenter) ctx.detailPresenter.open(p);
+      },
+      onSummaryActivate: (info) => {
         if (info && Number.isFinite(info.lat) && Number.isFinite(info.lng)) ctx.map.flyTo([info.lat, info.lng], Math.min(ctx.map.getZoom() + 2, 13));
       },
-      onToggleToast: (on) => ctx.mapToast(on ? '点位简要小卡已开启（仅本机记忆）' : '点位简要小卡已关闭'),
-      openSettings: async () => {
-        const { openThemeDialog } = await import('../../shared/theme/dialog.js');
-        ctx.miniCards?.setModalOpen(true);
-        openThemeDialog({ onClose: () => ctx.miniCards?.setModalOpen(false) });
-      },
-      getClusterGroups: () => Array.from(ctx.regionGroups.values()),
+      getClusterSummary: () => !!ctx.markerParams.showClusterCards,
+      getClusterRects: () => (ctx.sceneRenderer ? ctx.sceneRenderer.getClusterRects() : []),
     });
-    // 详情 BottomSheet 挂在外部 OverlayStack host 下（不在 mapWrap 内），通过 LayoutArbiter registerZone 注册保留区让小卡避让
     if (ctx.miniCards && typeof ctx.miniCards.registerZone === 'function') {
       ctx.miniCards.registerZone('place-detail-sheet', () => {
         const el = document.querySelector('[data-place-detail]');
@@ -189,45 +197,61 @@ export function createMapBoot(ctx) {
         return r.width > 0 && r.height > 0 ? r : null;
       });
     }
-    ctx.rebuildLensPred();
+
+    ctx.openLayerPrefsSheet = () => openLayerPrefsSheet({
+      overlayStack: ctx.mapOverlayStack,
+      getParams: () => ctx.markerParams,
+      setParams: (part) => ctx.setMarkerParams(part),
+      resetParams: () => ctx.resetMarkerParams(),
+      getLayerPrefs: () => ctx.layerPrefs,
+      setLayerEnabled: (k, on) => ctx.setLayerEnabled(k, on),
+      getMiniCards: () => getMiniCardsEnabled(),
+      setMiniCards: (on) => setMiniCardsEnabled(on),
+      getLiveSummary: () => {
+        const sum = ctx.sceneView && ctx.sceneView.summary;
+        const st = ctx.sceneData && ctx.sceneData.stats;
+        return sum && st ? `${sum.scopeLabel} · 点位 ${sum.visiblePointCount} · 显示节点 ${st.totalNodes}（含簇 ${st.clusterCount}）` : '';
+      },
+    });
+    window.addEventListener('niuma-open-layer-prefs', () => { if (ctx.openLayerPrefsSheet) ctx.openLayerPrefsSheet(); });
+
+    // 统一筛选提交漏斗：先收敛底图区域与 datum（循环内不渲染图针），再一次 applyMapFilter 原子提交场景，最后按需飞行一次
     ctx.commitLensFilter = (next, { save = true, fit = false } = {}) => {
-      ctx.mapLensState = next;
-      if (save) { try { saveLensFilter(localStorage, next); } catch { /* ignore */ } }
-      ctx.rebuildLensPred();
-      // 先定底图再飞行（避免飞行结束 setView 改中心打断 flyTo）：
-      // 但区域判定必须用「目标飞行中心」而非旧中心——否则切回「全部」会按旧中心选底图、落地后 moveend 再二次切底图闪跳。
-      // 投影切换一次后用目标中心重算 plan 中心复核一次即收敛，保证落地中心 pointInChina 与所切底图区域一致。
-      if (fit && typeof ctx.computeLensTargetPlan === 'function') {
-        const lc = next.country || '全部';
-        for (let pass = 0; pass < 3; pass += 1) {
-          const plan = ctx.computeLensTargetPlan();
-          const switched = ctx.layersApi ? !!ctx.layersApi.autoRegionForLens(lc, plan ? plan.center : null) : false;
-          if (!switched) { ctx.refreshMarkers(); break; }
+      const lc = (next && next.country) || '全部';
+      if (ctx.map && ctx.layersApi) {
+        if (fit) {
+          const previewFilter = sanitizeMapFilter({ ...ctx.mapFilterState, ...next });
+          for (let pass = 0; pass < 3; pass += 1) {
+            const plan = ctx.computeLensTargetPlan(ctx.computeCurrentView(previewFilter));
+            const switched = ctx.layersApi.autoRegionForLens(lc, plan ? plan.center : null, { renderMarkers: false });
+            if (!switched) break;
+          }
+        } else {
+          ctx.layersApi.autoRegionForLens(lc, null, { renderMarkers: false });
         }
-        ctx.fitLensBounds();
-      } else {
-        const switched = ctx.layersApi ? !!ctx.layersApi.autoRegionForLens(next.country || '全部', null) : false;
-        if (!switched) ctx.refreshMarkers();
       }
+      ctx.applyMapFilter({ type: 'apply-lens', next }, { save, fit });
     };
+
     ctx.mapMobileShell = mountMapMobileShell({
       overlayStack: ctx.mapOverlayStack,
       map: ctx.map,
       mapWrap: document.querySelector('.map-wrap'),
       points: ctx.points,
       isMember: () => !!readToken(),
-      getVisibleCount: () => ctx.visiblePoints().length,
+      getVisibleCount: () => (ctx.sceneView && ctx.sceneView.summary ? ctx.sceneView.summary.countLabel : ctx.visiblePoints().length),
+      getScopeLabel: () => (ctx.sceneView && ctx.sceneView.summary ? ctx.sceneView.summary.scopeLabel : undefined),
       onFilterApplied: (lens, lensMeta) => {
-        // 手机外壳 commitLens 已负责本机 saveLensFilter 持久化，这里只同步地图状态并联动底图区域
         ctx.commitLensFilter(lens, { save: false, fit: !!(lensMeta && lensMeta.fitView) });
       },
+      onOpenLayerPrefs: () => { if (ctx.openLayerPrefsSheet) ctx.openLayerPrefsSheet(); },
       onSearch: (q) => ctx.matchPoints(q).map((x) => x.p),
       onPickPoint: (p) => {
-        // 搜索命中 Lens 之外的点位时先放开地图筛选（applyLens 内部统一刷新一次），再飞行，避免多重刷新抖动
         const reset = reduceLensFilter(ctx.mapLensState, { type: 'reset' });
-        if (ctx.mapMobileShell) { ctx.mapMobileShell.applyLens(reset, { save: true, fit: false }); ctx.mapMobileShell.closeLens('pick'); }
-        else { ctx.commitLensFilter(reset, { save: true, fit: false }); }
+        ctx.commitLensFilter(reset, { save: true, fit: false });
+        if (ctx.mapMobileShell) ctx.mapMobileShell.closeLens('pick');
         ctx.flyToPoint(p);
+        if (p && ctx.detailPresenter) ctx.detailPresenter.open(p);
       },
       onOpenTheme: async () => {
         const { openThemeDialog } = await import('../../shared/theme/dialog.js');
@@ -239,28 +263,15 @@ export function createMapBoot(ctx) {
       openCalendar: () => { if (ctx.trackCalendar) void ctx.trackCalendar.open(); },
       onToast: (s) => ctx.mapToast(s),
       getRoutes: () => ctx.routes || [],
-      onSelectRoute: (rid) => {
-        const r = (ctx.routes || []).find((x) => x.id === rid);
-        if (!r || !ctx.map) return;
-        ctx.state.tab = 'routes'; ctx.state.routeId = r.id; ctx.selectionStore.select(null);
-        ctx.suppressFit = true;
-        ctx.refreshMarkers(); ctx.renderSidebar(); ctx.renderChrome();
-        const pts = ctx.routePoints(r).map((x) => ctx.mapProjector.toMap(x.p.lat, x.p.lon));
-        if (pts.length) ctx.map.flyToBounds(L.latLngBounds(pts), { padding: [56, 56], maxZoom: 13, duration: 0.6 });
-      },
-      onPlayRoute: (rid) => {
-        const r = (ctx.routes || []).find((x) => x.id === rid);
-        if (!r || !ctx.map) return;
-        ctx.state.tab = 'routes'; ctx.state.routeId = r.id;
-        ctx.refreshMarkers(); ctx.renderSidebar(); ctx.renderChrome();
-        setTimeout(() => { try { playRoute(); } catch { /* 播放异常不阻塞浏览 */ } }, 250);
-      },
+      onSelectRoute: (rid) => { ctx.openRouteById(rid); },
+      onPlayRoute: (rid) => { if (ctx.openRouteById(rid)) playRoute(); },
       onArmCheckin: () => { if (ctx.detailPresenter) ctx.detailPresenter.close(); if (ctx.checkinArm) ctx.checkinArm.arm(); },
       isCheckinArmed: () => !!(ctx.checkinArm && ctx.checkinArm.isArmed()),
       onDisarmCheckin: (reason) => { if (ctx.checkinArm) ctx.checkinArm.disarm(reason || 'back'); },
       isDetailOpen: () => !!(ctx.detailPresenter && ctx.detailPresenter.isOpen()),
       onDetailClose: () => { if (ctx.detailPresenter) ctx.detailPresenter.close(); },
     });
+
     ctx.mapBottomTools = mountMapBottomTools({
       map: ctx.map, mapWrap: document.querySelector('.map-wrap'), overlayStack: ctx.mapOverlayStack, layersApi: ctx.layersApi,
       onOpenOffline: () => { void openOfflineMapManager({ map: ctx.map, points: ctx.points, onToast: ctx.mapToast }); },
@@ -271,37 +282,50 @@ export function createMapBoot(ctx) {
       openCalendar: () => ctx.trackCalendar && ctx.trackCalendar.open(),
       closeCalendar: () => ctx.trackCalendar && ctx.trackCalendar.close('api'),
     };
-    // 非地图页展开式工具栈「GPX 与跑步」跨页直达：消费一次 ?tool=gpx 参数（直接函数 API，不再查旧文字按钮）
     if (new URLSearchParams(location.search).get('tool') === 'gpx') {
       try { history.replaceState(null, '', location.pathname); } catch { /* ignore */ }
       setTimeout(() => { if (ctx.gpxToolbox) void ctx.gpxToolbox.open(); }, 450);
     }
-  
+
     ctx.bindEvents();
     if (typeof ctx.mountDeskRail === 'function') ctx.mountDeskRail();
+
+    // 视口变化（缩放/平移结束/尺寸变化）→ 同步原子重算一次场景节点（同级 zoom 分簇稳定，未变节点零 churn）
+    ctx.map.on('moveend zoomend resize', () => { ctx.refreshMarkers(); });
+
+    // 7A：点击地图纯空白关闭详情悬浮卡（与 ×/返回键同一关闭链；拖地图、点针、点簇、点路线不触发 map.click）
+    ctx.map.on('click', (e) => {
+      if (!ctx.detailPresenter || !ctx.detailPresenter.isOpen()) return;
+      if (performance.now() - detailOpenedAt < DETAIL_BLANK_CLOSE_GUARD_MS) return;
+      const t = e && e.originalEvent && e.originalEvent.target;
+      if (t && typeof t.closest === 'function' && t.closest(DETAIL_BLANK_EXCLUDE_SEL)) return;
+      ctx.detailPresenter.close('map-blank');
+    });
+
+    const deepPid = new URLSearchParams(location.search).get('pid');
+    if (!deepPid) {
+      // 冷启动首次视野一次成形：setView 直接落在当前筛选目标中心，不做从莫斯科飞向目标的跳帧动画
+      const plan = ctx.computeLensTargetPlan();
+      if (plan) ctx.map.setView(plan.center, plan.zoom, { animate: false });
+    }
+
     ctx.refreshMarkers();
     ctx.renderSidebar();
     ctx.renderChrome();
-    // ?pid= 深链：只消费显式点位 id 定位一次，不改写用户 map.filter.v1；临时豁免穿透当前 Lens，关闭详情恢复
+
+    // ?pid= 深链：reveal-point 临时豁免穿透当前 Lens（不改 map.filter.v1），关闭详情解除豁免恢复
     try {
-      const deepPid = new URLSearchParams(location.search).get('pid');
       if (deepPid) {
         const clean = new URL(location.href);
         clean.searchParams.delete('pid');
         try { history.replaceState(null, '', clean.pathname + clean.search + clean.hash); } catch { /* ignore */ }
         const target = ctx.pointById.get(deepPid);
         if (target && !target.pending) {
-          ctx.focusExemptPid = target.id;
-          if (ctx.state.tab !== 'points') { ctx.state.tab = 'points'; ctx.state.routeId = null; }
-          if (ctx.state.city !== '全部' && target.city !== ctx.state.city) ctx.state.city = '全部';
-          ctx.state.region = '';
-          if (typeof ctx.syncRegionVisibility === 'function') ctx.syncRegionVisibility();
-          ctx.refreshMarkers();
-          ctx.renderSidebar();
-          ctx.renderChrome();
-          if (ctx.map) ctx.map.flyTo(ctx.mapProjector.toMap(target.lat, target.lon), Math.max(ctx.map.getZoom(), 14), { duration: 0.5 });
+          ctx.state.sbTab = 'points';
+          ctx.applyMapFilter({ type: 'reveal-point', pid: target.id }, { save: true, fit: false });
+          ctx.map.flyTo(ctx.mapProjector.toMap(target.lat, target.lon), Math.max(ctx.map.getZoom(), 14), { duration: 0.5 });
           ctx.selectionStore.select(target.id);
-          if (ctx.detailPresenter) ctx.detailPresenter.open(target);
+          ctx.detailPresenter.open(target);
           try { localStorage.setItem(RECENT_POINTS_STORAGE_KEY, JSON.stringify(pushRecentId(sanitizeRecentIds(JSON.parse(localStorage.getItem(RECENT_POINTS_STORAGE_KEY) || '[]')), target.id))); } catch { /* ignore */ }
           ctx.mapToast('已定位「' + target.name + '」（关闭详情恢复筛选）');
         } else {
@@ -309,6 +333,7 @@ export function createMapBoot(ctx) {
         }
       }
     } catch (e) { console.warn('deep-link pid handle failed', e); }
+
     installShortcuts({
       search: ctx.focusSidebarSearch,
       region: ctx.cycleRegion,
@@ -322,4 +347,3 @@ export function createMapBoot(ctx) {
 
   return { main };
 }
-

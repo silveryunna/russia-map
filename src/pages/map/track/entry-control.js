@@ -10,8 +10,11 @@ export function installGpxToolboxEntry({ map, LRef, overlayStack = null } = {}) 
   let panelHost = null;
   let cleanupPanel = null;
   let loading = false;
+  let activeInst = null;
+  let layerVisible = true;
 
   const destroyLocal = () => {
+    activeInst = null;
     if (cleanupPanel) { try { cleanupPanel(); } catch { /* ignore */ } cleanupPanel = null; }
     if (panelHost) { try { panelHost.remove(); } catch { /* ignore */ } panelHost = null; }
   };
@@ -40,7 +43,9 @@ export function installGpxToolboxEntry({ map, LRef, overlayStack = null } = {}) 
       panelHost.style.pointerEvents = 'auto';
       panelHost.addEventListener('click', (ev) => ev.stopPropagation());
       const inst = mod.mountGpxToolboxPanel({ map, LRef, host: panelHost, onClose: () => close('panel-x') });
+      activeInst = inst || null;
       cleanupPanel = inst && inst.destroy ? inst.destroy : null;
+      if (!layerVisible && activeInst && typeof activeInst.setLayerVisible === 'function') { try { activeInst.setLayerVisible(false); } catch { /* ignore */ } }
       stack.open({
         id: PANEL_STACK_ID, modal: false, el: panelHost,
         onClose: () => destroyLocal(),
@@ -60,5 +65,5 @@ export function installGpxToolboxEntry({ map, LRef, overlayStack = null } = {}) 
     return open();
   }
 
-  return { open, close, toggle, isOpen: () => stack.isOpen(PANEL_STACK_ID) || !!panelHost };
+  return { open, close, toggle, isOpen: () => stack.isOpen(PANEL_STACK_ID) || !!panelHost, setLayerVisible: (on) => { layerVisible = !!on; if (activeInst && typeof activeInst.setLayerVisible === 'function') { try { activeInst.setLayerVisible(layerVisible); } catch { /* ignore */ } } } };
 }

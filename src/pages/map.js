@@ -1,8 +1,8 @@
 // 地图页纯组装根（P3.3b 收口：只负责装配各职责子模块工厂与挂载入口；不含业务实现，<300 行硬指标）
 import 'leaflet/dist/leaflet.css';
-import 'leaflet.markercluster/dist/MarkerCluster.css';
 import '../shared/base.css';
 import './map.css';
+import './map/scene-ui.css';
 import '../shared/layout-wide.css';
 import '../shared/leaflet-default-icon.js';
 import { createMapContext } from './map/map-context.js';

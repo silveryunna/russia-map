@@ -183,4 +183,50 @@ public class NativePureLogicTest {
         assertTrue(new String(body, StandardCharsets.ISO_8859_1).contains("name=\"clientId\""));
         assertTrue(tail.contains("--" + boundary + "--"));
     }
+
+    @Test
+    public void tileImageValidatorRejectsBadBytesAndPlaceholder() throws Exception {
+        // 合成合法 256x256 PNG（含 IHDR 宽高与 IEND 尾）
+        byte[] png = new byte[256];
+        byte[] sig = { (byte)0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+        System.arraycopy(sig, 0, png, 0, 8);
+        png[11] = 13; png[12] = 'I'; png[13] = 'H'; png[14] = 'D'; png[15] = 'R';
+        png[18] = 1; png[22] = 1; // width/height 大端第 3 字节 = 1 即 0x00000100 = 256
+        int n = png.length;
+        png[n - 8] = 'I'; png[n - 7] = 'E'; png[n - 6] = 'N'; png[n - 5] = 'D';
+        assertTrue(TileImageValidator.isValidTileBytes(png));
+
+        // 1×1 透明占位 PNG（与 NiumaWebViewClient 原占位 base64 完全一致）：必须被拒
+        byte[] oneByOne = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+        assertFalse(TileImageValidator.isValidTileBytes(oneByOne));
+
+        // 200 状态码返回的 HTML/JSON 错误页、截断 PNG、null/过短、随机字节必须全被拒
+        assertFalse(TileImageValidator.isValidTileBytes("<html><body>403 forbidden or quota error page</body></html>".getBytes(StandardCharsets.UTF_8)));
+        assertFalse(TileImageValidator.isValidTileBytes("{\"error\":\"Invalid tk or key quota exceeded message\"}".getBytes(StandardCharsets.UTF_8)));
+        byte[] truncated = Arrays.copyOf(png, 200); // 去掉 IEND 尾
+        assertFalse(TileImageValidator.isValidTileBytes(truncated));
+        assertFalse(TileImageValidator.isValidTileBytes(null));
+        assertFalse(TileImageValidator.isValidTileBytes(new byte[10]));
+
+        // 合法 JPEG 与 WebP 结构头可过
+        byte[] jpg = new byte[128]; jpg[0] = (byte)0xFF; jpg[1] = (byte)0xD8; jpg[126] = (byte)0xFF; jpg[127] = (byte)0xD9;
+        assertTrue(TileImageValidator.isValidTileBytes(jpg));
+        byte[] webp = new byte[64];
+        webp[0] = 'R'; webp[1] = 'I'; webp[2] = 'F'; webp[3] = 'F'; webp[4] = 56;
+        webp[8] = 'W'; webp[9] = 'E'; webp[10] = 'B'; webp[11] = 'P';
+        assertTrue(TileImageValidator.isValidTileBytes(webp));
+    }
+
+    @Test
+    public void uiBundleSwitchKeepsCurrentPageAndRetryQueryKeepsBucket() {
+        assertEquals("https://localhost/notes.html", UiBundleManager.resolveTargetAfterSwitch("https://localhost/notes.html"));
+        assertEquals("https://localhost/map.html?pid=p001", UiBundleManager.resolveTargetAfterSwitch("https://localhost/map.html?pid=p001"));
+        assertEquals("https://localhost/map.html", UiBundleManager.resolveTargetAfterSwitch(null));
+        assertEquals("https://localhost/map.html", UiBundleManager.resolveTargetAfterSwitch("https://evil.example.com/"));
+
+        // 前端 tdt 重试追加的 _r 参数不影响 TileUrlMatcher 分桶
+        assertArrayEquals(new String[]{ "tdt:vec_w", "5", "26", "12" },
+            TileUrlMatcher.match("https://localhost/tdt/DataServer?T=vec_w&x=26&y=12&l=5&_r=1"));
+    }
+
 }

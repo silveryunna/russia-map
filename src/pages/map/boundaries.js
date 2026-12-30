@@ -47,6 +47,10 @@ async function load(file) {
   return doc;
 }
 
+function lineColor() {
+  try { return getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || undefined; } catch { return undefined; }
+}
+
 function makeGeo(doc) {
   const okType = doc && (doc.type === 'FeatureCollection' || doc.type === 'Feature' ||
     doc.type === 'Polygon' || doc.type === 'MultiPolygon');
@@ -55,6 +59,8 @@ function makeGeo(doc) {
     className: 'region-boundary',
     interactive: false,
     pane: 'region-boundary-pane',
+    // 纯描边辅助轮廓：绝不给区域内部铺半透明色块盖住地图（修旧默认蓝色 fillOpacity 0.2 蒙版）
+    style: { color: lineColor(), weight: 1.6, opacity: 0.8, fill: false },
     // GeoJSON 坐标为 [lon,lat]（WGS84），按当前底图 datum（wgs84/gcj02）投影
     coordsToLatLng: (coords) => { const [y, x] = toMap(coords[1], coords[0]); return ctx.L.latLng(y, x); },
   });
@@ -68,6 +74,7 @@ function makeRect(region) {
     className: 'region-boundary',
     interactive: false,
     pane: 'region-boundary-pane',
+    style: { color: lineColor(), weight: 1.5, opacity: 0.75, dashArray: '6 4', fill: false },
   });
 }
 

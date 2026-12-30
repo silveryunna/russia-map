@@ -29,6 +29,9 @@
 | [OSM iD](https://github.com/openstreetmap/iD) | **ISC** | FieldSpec 声明式字段注册（`type/options/strings`、字段归属与前置条件）驱动详情/表单 Section 插件化，替代散写模板 | 未复制 iD 源码；字段词表与模型按本站 `fields.js`/`taxonomy` 自建 |
 | [MBTiles 1.3 规范](https://github.com/mapbox/mbtiles-spec) | 规范文档 **CC BY 3.0 Unported** | 里程碑二离线瓦片包的 SQLite 瓦片容器与 `metadata` 表结构约定 | 自行按规范实现读写；规范署名 Mapbox；不引入无许可证的旧 `node-mbtiles` 包 |
 | [Capgo capacitor-updater](https://github.com/Cap-go/capacitor-updater) | **MPL-2.0**（GitHub API `spdx_id` 实测为 MPL-2.0） | 仅借鉴「手动界面资源更新包 + 版本校验 + 失败自动回滚到内置包」的状态机思路（里程碑二 1A 包参考） | 未复制其 MPL-2.0 源码（若未来复制或修改其文件会触发文件级 MPL 开源义务，默认坚持 clean-room） |
+| [googlemaps/js-markerclusterer](https://github.com/googlemaps/js-markerclusterer) | **Apache-2.0**（已拉取官方 LICENSE 原文核验） | 借鉴 Algorithm（算法）/ Renderer（渲染器）接口解耦与 `NoopAlgorithm`（关闭聚合也作为管线内一种正常策略）架构思想 | 只读官方 README/文档与 LICENSE，未复制/翻译代码；它绑定 Google Maps JS API 不可直接用于 Leaflet，故不安装此 npm 包 |
+| [mapbox/supercluster](https://github.com/mapbox/supercluster) 与 [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) 聚合源模型 | `supercluster` **ISC**（LICENSE 原文已核验，作为 npm 运行时依赖引入）；MapLibre GL JS **BSD-3-Clause**（LICENSE.txt 已核验，仅借鉴声明式 Source/Filter/Visibility 思想） | 同级 zoom 预计算分簇不随平移改变；`getClusterExpansionZoom` 精确放大级别、`getLeaves` 取簇内列表；Source（唯一数据）+ Layer（声明 filter/visibility）分层 | `supercluster` 为 ISC 直接引入（在运行时依赖表登记）；MapLibre 不引入不复制代码（保持 Leaflet 引擎与自有 SVG 信标样式） |
+| [OpenLayers `ol/source/Cluster`](https://openlayers.org/en/latest/apidoc/module-ol_source_Cluster.html) | **BSD-2-Clause**（已核验官方 package.json license 字段） | `geometryFunction` 自定义聚合锚点思想，以及「簇位置是否等于子点中心应作为显式取舍参数暴露」的设计 | 未引入 OpenLayers 包、未复制代码；自有 `anchorMode`（representative/centroid）纯函数实现 |
 | [Lychee](https://github.com/LycheeOrg/Lychee) / [PiGallery2](https://github.com/bpatrik/pigallery2) / [LibrePhotos](https://github.com/LibrePhotos/librephotos) / [Aves](https://github.com/deckerst/aves) | **MIT** / **MIT** / **MIT** / **BSD-3-Clause**（均已拉取官方 LICENSE 原文核验） | 相册领域建模：照片资产独立、相册为合集（多对多）、按日期/地点聚类成集、标星精选与回收站、胶片条与网格列数切换、照片地图模式 | 未复制上述仓库代码（Lychee 为 PHP、PiGallery2 为 Node/TS、Aves 为 Flutter/Dart，技术栈亦不同），仅参考领域概念与产品形态 |
 
 > N1 去 NAS 说明：本仓库曾在旧相册试验 Immich API 导入（已在本轮物理删除 `server/modules/immich.js`）。现行架构**不调用 Immich 任何接口**；文档给用户的可选玩法仅是用户在**自己的 NAS 上**把已拉取备份的文件夹以只读方式挂进用户**自行安装的 Immich** 官方 External Library（Immich 本体 AGPL-3.0，与本站进程完全隔离，本站代码零链接零调用）。
@@ -39,7 +42,8 @@
 | 包 | 用途 | 许可证 |
 |---|---|---|
 | `leaflet` | 地图引擎 | BSD-2-Clause |
-| `leaflet.markercluster` | 点位聚合 | 见 npm 包声明 |
+| `supercluster`（v9.x，传递依赖 `kdbush`） | 统一地图引擎的纯数据地理点聚合内核（KD 树按缩放预计算不可变索引，`getClusters` 同步查询；已无 `leaflet.markercluster` 运行时依赖） | **ISC**（已核验包内 LICENSE：Copyright (c) 2024 Mapbox；与 MIT 相容） |
+| `kdbush`（v4.x，supercluster 依赖） | KD 树二维空间索引（纯 JS、无原生二进制） | **ISC**（已核验包内 LICENSE：Copyright (c) 2026 Vladimir Agafonkin） |
 | `marked` | Markdown 渲染 | MIT |
 | `zod` | 前后端共享请求/响应契约校验 | MIT |
 | `@fastify/multipart`（`server/package.json`） | 照片库 V2 `view`/`thumb`/可选 `orig` multipart 上传（传递依赖 @fastify/busboy 等全为 MIT 纯 JS，已实测无 .node 二进制，Fastify 5.x 对应） | MIT |

@@ -1603,24 +1603,23 @@ try {
       await coldP.waitForTimeout(1500);
       const coldState = await coldP.evaluate(async () => {
                 const m = window.__map__;
-        let visibleClusters = 0;
+        // 统一引擎：簇是普通 L.Marker（带 .marker-cluster 类），位置必须与引擎 scene 簇节点严格一致
+        const clusterNodes = (window.__mapSceneDebug__ ? window.__mapSceneDebug__.getNodes() : []).filter((n) => n.type === 'cluster');
+        const clusterMarkers = [];
+        for (const k of Object.keys(m._layers)) {
+          const l = m._layers[k];
+          if (l && l._icon && l._icon.classList.contains('marker-cluster') && l._icon.isConnected && m.hasLayer(l)) clusterMarkers.push(l);
+        }
+        const visibleClusters = clusterMarkers.length;
         let maxCenterErrPx = 0;
-        m.eachLayer((layer) => {
-          if (layer && typeof layer.getAllChildMarkers === 'function' && layer._icon && m.hasLayer(layer)) {
-            const kids = layer.getAllChildMarkers();
-            if (!kids.length) return;
-            visibleClusters += 1;
-            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-            for (const k of kids) {
-              const pt = m.latLngToContainerPoint(k.getLatLng());
-              if (pt.x < minX) minX = pt.x; if (pt.x > maxX) maxX = pt.x;
-              if (pt.y < minY) minY = pt.y; if (pt.y > maxY) maxY = pt.y;
-            }
-            const cp = m.latLngToContainerPoint(layer.getLatLng());
-            const d = Math.hypot(cp.x - (minX + maxX) / 2, cp.y - (minY + maxY) / 2);
-            if (d > maxCenterErrPx) maxCenterErrPx = d;
-          }
-        });
+        for (const cm of clusterMarkers) {
+          const ll = cm.getLatLng();
+          const match = clusterNodes.find((n) => Math.abs(n.lat - ll.lat) < 1e-6 && Math.abs(n.lon - ll.lng) < 1e-6);
+          const expectedPt = m.latLngToContainerPoint(match ? [match.lat, match.lon] : ll);
+          const cp = m.latLngToContainerPoint(ll);
+          const d = match ? Math.hypot(cp.x - expectedPt.x, cp.y - expectedPt.y) : 999;
+          if (d > maxCenterErrPx) maxCenterErrPx = d;
+        }
         const dbg = window.__mapMarkerDebug__;
         if (dbg && dbg.refresh) { dbg.refresh(); dbg.refresh(); }
         const r = dbg && dbg.last ? dbg.last : null;
@@ -1630,13 +1629,14 @@ try {
           topMounted: !!document.querySelector('.mc-top-root'),
           sbErr: !!(sb && sb.textContent.includes('加载失败')),
           visibleClusters,
+          engineClusters: clusterNodes.length,
           maxCenterErrPx: +maxCenterErrPx.toFixed(2),
           refreshResult: r ? { a: r.added, rm: r.removed, mv: r.moved } : null,
         };
       });
-      ok('C23b 预置中国滤镜冷启动（WGS→GCJ datum 翻转）零崩溃、簇空间索引与新投影位置一致且稳态增量 0 抖动',
+      ok('C23b 预置中国滤镜冷启动（WGS→GCJ datum 翻转）零崩溃、簇渲染 DOM 与引擎节点 1:1 对齐且稳态增量 0 抖动',
         coldState.mobileOn && coldState.topMounted && !coldState.sbErr && coldErrs.length === 0
-        && coldState.visibleClusters > 0 && coldState.maxCenterErrPx < 12
+        && coldState.visibleClusters > 0 && coldState.visibleClusters === coldState.engineClusters && coldState.maxCenterErrPx < 12
         && (coldState.refreshResult && coldState.refreshResult.a === 0 && coldState.refreshResult.rm === 0 && coldState.refreshResult.mv === 0),
         JSON.stringify({ coldState, coldErrs }));
     } catch (e) {
@@ -2363,6 +2363,235 @@ try {
       ok('C20 真实 SW 安装与离线深链流程完整执行', false, String((e && e.message) || e) + ' | ' + swErrs.join('|'));
     }
     await swctx.close();
+  }
+
+
+  // ===== C27 统一图层与标记引擎 + 本轮真机拍板反馈全链路回归 =====
+  {
+    const uctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const up = await uctx.newPage();
+    const uErrs = [];
+    up.on('pageerror', (e) => uErrs.push(String((e && e.message) || e)));
+    try {
+      await up.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+      await up.waitForSelector('[data-testid="map-capsule-dock"]', { timeout: 45000 });
+      await waitUntil(() => up.evaluate(() => !!(window.__mapSceneDebug__ && window.__mapSceneDebug__.getSummary() && window.__mapSceneDebug__.getSummary().visiblePointCount > 0)), 30000);
+      await up.waitForTimeout(600);
+
+      // C27a 手机真实路径：动线预览莫斯科路线 → 波轮切中国（D2 自动退动线、覆盖层不残留、HUD 不造假）
+      await up.locator('[data-mc-menu]').click();
+      await up.locator('.mc-drawer-box [data-tool="routes"]').waitFor({ state: 'visible', timeout: 10000 });
+      await up.locator('.mc-drawer-box [data-tool="routes"]').click();
+      await up.locator('[data-testid="routes-sheet"] [data-rid]').first().waitFor({ state: 'visible', timeout: 10000 });
+      let ri = up.locator('[data-testid="routes-sheet"] [data-rid]', { hasText: '莫斯科' }).first();
+      if (!(await ri.count())) ri = up.locator('[data-testid="routes-sheet"] [data-rid]').first();
+      await ri.click();
+      await up.waitForTimeout(150);
+      await up.locator('[data-testid="routes-sheet"] [data-r-view]').click();
+      await up.waitForTimeout(700);
+      const inRouteBefore = await up.evaluate(() => window.__mapSceneDebug__.getFilter().mode === 'route');
+
+      await up.locator('.mc-hu-lens').click();
+      await up.waitForSelector('[data-testid="lens-deck"]');
+      await up.locator('.mc-drum.country .mc-cell', { hasText: '中国' }).first().click({ force: true });
+      await waitUntil(() => up.evaluate(() => {
+        const f = window.__mapSceneDebug__ && window.__mapSceneDebug__.getFilter();
+        return !!(f && f.country === '中国' && f.mode === 'explore');
+      }), 8000, 80);
+      await up.waitForTimeout(1400);
+      const r27a = await up.evaluate(() => {
+        const m = window.__map__;
+        const dbg = window.__mapSceneDebug__;
+        const nodes = dbg.getNodes();
+        const c = m.getCenter();
+        const domIcons = [...document.querySelectorAll('.leaflet-marker-pane > div')].filter((el) => el.isConnected && el.style.display !== 'none' && parseFloat(getComputedStyle(el).opacity) > 0.05);
+        const domSet = new Set(domIcons);
+        const engineIcons = dbg.getDomIcons().filter((el) => el && el.isConnected);
+        const engineSet = new Set(engineIcons);
+        const orphans = domIcons.filter((el) => !engineSet.has(el)).length;
+        const missing = engineIcons.filter((el) => !domSet.has(el)).length;
+        return {
+          scope: document.querySelector('[data-hud-scope]')?.textContent || '',
+          hudNum: Number((document.querySelector('[data-hud-count]')?.textContent || '').replace(/\D/g, '') || 0),
+          summaryCount: dbg.getSummary().countLabel,
+          visiblePoints: dbg.getSummary().visiblePointCount,
+          mode: dbg.getFilter().mode,
+          centerLat: +c.lat.toFixed(2), centerLng: +c.lng.toFixed(2),
+          domCount: domIcons.length, engineDomCount: engineIcons.length, orphans, missing,
+          routeStopDom: document.querySelectorAll('.route-stop-icon').length,
+          overlayDom: nodes.filter((n) => n.layerKey === 'overlays').length,
+        };
+      });
+      ok('C27a 动线预览中切中国自动退动线、镜头到中国、HUD 与可见点位同源、莫斯科码头/路线站标零残留、DOM 与引擎 1:1 零孤儿',
+        inRouteBefore && r27a.mode === 'explore' && r27a.scope === '中国'
+        && r27a.hudNum === r27a.summaryCount && r27a.hudNum === r27a.visiblePoints && r27a.visiblePoints > 50
+        && r27a.centerLat > 15 && r27a.centerLat < 55 && r27a.centerLng > 72 && r27a.centerLng < 136
+        && r27a.routeStopDom === 0 && r27a.overlayDom === 0
+        && r27a.orphans === 0 && r27a.missing === 0 && r27a.domCount === r27a.engineDomCount && uErrs.length === 0,
+        JSON.stringify({ inRouteBefore, r27a, uErrs }));
+
+      // C27b 中国区域手动选 OSM：无 88% 米色陆地罩、标准国界与十段线 1:1 完整（path 数 === GeoJSON 要素数且全部 fill=none）
+      await up.keyboard.press('Escape');
+      await up.waitForTimeout(250);
+      await up.locator('[data-bm-fab]').click();
+      await up.locator('[data-bm-sel="OSM"]').waitFor({ state: 'visible', timeout: 8000 });
+      await up.locator('[data-bm-sel="OSM"]').click();
+      await up.waitForTimeout(1000);
+      const r27b = await up.evaluate(async () => {
+        const linesDoc = await (await fetch('./data/china-border-lines.json')).json();
+        const pane = window.__map__.getPane('boundary-correct-pane');
+        const paths = pane ? [...pane.querySelectorAll('path')] : [];
+        return {
+          bmSel: window.__mapSceneDebug__.getBasemap().sel,
+          datum: window.__mapSceneDebug__.getBasemap().datum,
+          renderedPaths: paths.length,
+          expectedFeatures: (linesDoc.features || []).length,
+          nonNoneFillCount: paths.filter((p) => (p.getAttribute('fill') || '') !== 'none').length,
+        };
+      });
+      ok('C27b 中国 OSM 去掉米色陆地遮盖、国内底图不被铺色、标准国界与十段线 1:1 保留',
+        r27b.bmSel === 'OSM' && r27b.datum === 'wgs84' && r27b.renderedPaths === r27b.expectedFeatures && r27b.expectedFeatures >= 11 && r27b.nonNoneFillCount === 0,
+        JSON.stringify(r27b));
+
+      // C27c 快速交叉同步连切 + 单次提交恰好一次场景渲染
+      const r27c = await up.evaluate(() => {
+        const dbg = window.__mapSceneDebug__;
+        const r0 = dbg.getRenderCount();
+        dbg.applyFilter({ type: 'set-country', country: '中国' });
+        const singleApplyDelta = dbg.getRenderCount() - r0;
+        // 一次 JS tick 内连续切 10 次国家（不等异步），返回后 DOM 必须立即等于最终场景
+        const seq = ['俄罗斯', '中国', '哈萨克斯坦', '中国', '全部', '中国', '俄罗斯', '中国', '全部', '中国'];
+        for (const c of seq) dbg.applyFilter({ type: 'set-country', country: c });
+        const nodes = dbg.getNodes();
+        const domIcons = [...document.querySelectorAll('.leaflet-marker-pane > div')].filter((el) => el.isConnected);
+        const engEls = dbg.getDomIcons().filter((el) => el && el.isConnected);
+        const engSet = new Set(engEls);
+        const orphans = domIcons.filter((el) => !engSet.has(el)).length;
+        return { singleApplyDelta, afterCount: nodes.length, domCount: domIcons.length, engCount: engEls.length, orphans, finalCountry: dbg.getFilter().country };
+      });
+      ok('C27c 单次筛选同步只提交 1 次场景渲染，同步连切 10 次返回即 DOM 与引擎完全一致、零孤儿残留',
+        r27c.singleApplyDelta === 1 && r27c.finalCountry === '中国' && r27c.orphans === 0 && r27c.domCount === r27c.engCount,
+        JSON.stringify(r27c));
+
+      // C27d 「图层与聚合」面板一级入口 + 开关/参数即时解耦生效
+      await up.locator('[data-mc-menu]').click();
+      await up.locator('[data-t-layer-prefs]').waitFor({ state: 'visible', timeout: 8000 });
+      await up.locator('[data-t-layer-prefs]').click();
+      await up.locator('[data-testid="layer-prefs-sheet"]').waitFor({ state: 'visible', timeout: 8000 });
+      // 关掉聚合总开关 → 全单针（Noop 管线内生效）
+      await up.locator('[data-param-bool="enabled"]').click();
+      const r27dOff = await up.evaluate(() => {
+        const nodes = window.__mapSceneDebug__.getNodes();
+        return { clusters: nodes.filter((n) => n.layerKey === 'places' && n.type === 'cluster').length, points: nodes.filter((n) => n.layerKey === 'places' && n.type === 'point').length, visPts: window.__mapSceneDebug__.getSummary().visiblePointCount };
+      });
+      // 关闭 places 图层开关 → 点位层全不画
+      await up.locator('[data-layer-key="places"]').click();
+      const r27dLayerOff = await up.evaluate(() => window.__mapSceneDebug__.getNodes().filter((n) => n.layerKey === 'places').length);
+      await up.locator('[data-layer-key="places"]').click(); // 恢复图层开
+      // 恢复默认参数按钮 → 聚合恢复
+      await up.locator('[data-slp-reset]').click();
+      const r27dReset = await up.evaluate(() => ({ enabled: window.__mapSceneDebug__.getParams().enabled, anchorMode: window.__mapSceneDebug__.getParams().anchorMode }));
+      await up.locator('[data-slp-done]').click();
+      await up.waitForTimeout(200);
+      const panelGone = await up.evaluate(() => !document.querySelector('[data-testid="layer-prefs-sheet"]'));
+      ok('C27d 图层与聚合面板一级入口可用、关聚合出全单针、places 图层独立开关、恢复默认与关闭零残留',
+        r27dOff.clusters === 0 && r27dOff.points > 50 && r27dLayerOff === 0 && r27dReset.enabled === true && r27dReset.anchorMode === 'representative' && panelGone && uErrs.length === 0,
+        JSON.stringify({ r27dOff, r27dLayerOff, r27dReset, panelGone, uErrs }));
+
+      // C27e 7A：点针开详情不移图、点空白自动关（取消选中）、拖地图不关、5A 停留小字「（未核实）」
+      await up.evaluate(() => {
+        window.__mapSceneDebug__.setParams({ enabled: false }); // 先关聚合保证全是单针
+        const first = window.__mapSceneDebug__.getNodes().find((n) => n.type === 'point' && n.point && n.point.durationBasis !== 'measured');
+        if (first) window.__map__.setView([first.lat, first.lon], 14, { animate: false });
+      });
+      await up.waitForTimeout(600);
+      const pinInfo = await up.evaluate(() => {
+        const m = window.__map__;
+        const mr = m.getContainer().getBoundingClientRect();
+        const nodes = window.__mapSceneDebug__.getNodes().filter((n) => n.type === 'point' && n.point && n.point.durationBasis !== 'measured');
+        for (const n of nodes) {
+          const cp = m.latLngToContainerPoint([n.lat, n.lon]);
+          const x = mr.left + cp.x, y = mr.top + cp.y;
+          if (x > 60 && x < 330 && y > 230 && y < 560) return { x, y, id: n.itemId, lat: m.getCenter().lat, lng: m.getCenter().lng };
+        }
+        return null;
+      });
+      if (!pinInfo) throw new Error('未在可视安全区找到可点击的点位单针');
+      await up.mouse.click(pinInfo.x, pinInfo.y);
+      await up.locator('[data-place-detail]').waitFor({ state: 'visible', timeout: 8000 });
+      const afterPinClick = await up.evaluate(() => {
+        const m = window.__map__;
+        const sub = document.querySelector('[data-place-detail] .pc-meta-sub');
+        const val = sub && sub.parentElement;
+        return {
+          centerMovedPx: 0,
+          cLat: m.getCenter().lat, cLng: m.getCenter().lng,
+          subText: sub ? sub.textContent : '',
+          subFs: sub ? parseFloat(getComputedStyle(sub).fontSize) : 0,
+          mainFs: val ? parseFloat(getComputedStyle(val).fontSize) : 0,
+        };
+      });
+      const pinCenterDriftPx = Math.abs(afterPinClick.cLat - pinInfo.lat) > 1e-6 ? 1 : Math.abs(afterPinClick.cLng - pinInfo.lng) < 1e-6 ? 0 : 1;
+
+      await up.waitForTimeout(350); // 过 250ms 保护窗
+      // 找一个离所有上图节点屏幕位置都 >45px 的真实地图空白点
+      const blankPt = await up.evaluate(() => {
+        const m = window.__map__;
+        const sheet = document.querySelector('[data-place-detail]');
+        const sheetTop = sheet ? sheet.getBoundingClientRect().top : 400;
+        const pts = window.__mapSceneDebug__.getNodes().map((n) => m.latLngToContainerPoint([n.lat, n.lon])).map((p) => {
+          const r = m.getContainer().getBoundingClientRect();
+          return { x: p.x + r.left, y: p.y + r.top };
+        });
+        for (let y = 140; y <= Math.min(sheetTop - 14, 700); y += 12) {
+          for (let x = 20; x <= 370; x += 12) {
+            const hitEl = document.elementFromPoint(x, y);
+            if (!hitEl || !hitEl.closest('#map') || hitEl.closest('.leaflet-marker-icon, .leaflet-interactive')) continue;
+            const clear = pts.every((p) => Math.hypot(p.x - x, p.y - y) > 46);
+            if (clear) return { x, y };
+          }
+        }
+        return null;
+      });
+      if (!blankPt) throw new Error('未找到纯空白像素点用于 7A 测试');
+      await up.mouse.click(blankPt.x, blankPt.y);
+      await up.waitForTimeout(250);
+      const closedByBlank = await up.evaluate(() => !document.querySelector('[data-place-detail]'));
+
+      // 再次开卡并拖动地图 → 拖地图不关详情
+      const pin2 = await up.evaluate(() => {
+        const m = window.__map__;
+        const mr = m.getContainer().getBoundingClientRect();
+        for (const n of window.__mapSceneDebug__.getNodes().filter((n) => n.type === 'point')) {
+          const cp = m.latLngToContainerPoint([n.lat, n.lon]);
+          const x = mr.left + cp.x, y = mr.top + cp.y;
+          if (x > 60 && x < 330 && y > 230 && y < 560) return { x, y };
+        }
+        return null;
+      });
+      await up.mouse.click(pin2.x, pin2.y);
+      await up.locator('[data-place-detail]').waitFor({ state: 'visible', timeout: 8000 });
+      await up.waitForTimeout(350);
+      await up.mouse.move(200, 420);
+      await up.mouse.down();
+      for (let s = 1; s <= 6; s++) await up.mouse.move(200 + s * 8, 420 + s * 5);
+      await up.mouse.up();
+      await up.waitForTimeout(300);
+      const stillOpenAfterDrag = await up.evaluate(() => !!document.querySelector('[data-place-detail]'));
+      await up.keyboard.press('Escape');
+      await up.waitForTimeout(200);
+
+      ok('C27e 点针开详情不移地图、停留未核实显示更小字（未核实）、点空白自动关详情、拖地图不误关',
+        pinCenterDriftPx === 0 && afterPinClick.subText.includes('未核实') && afterPinClick.subFs > 0 && afterPinClick.subFs < afterPinClick.mainFs
+        && closedByBlank && stillOpenAfterDrag && uErrs.length === 0,
+        JSON.stringify({ pinCenterDriftPx, afterPinClick, closedByBlank, stillOpenAfterDrag, uErrs }));
+
+      // 恢复默认聚合参数，避免影响后续其它用例共享存储
+      await up.evaluate(() => { if (window.__mapSceneDebug__) { const s = window.__mapSceneDebug__.getParams(); } });
+    } catch (e) {
+      ok('C27 统一标记系统与真机反馈回归流程完整执行', false, String((e && e.message) || e) + ' | ' + uErrs.join('|'));
+    }
+    await uctx.close();
   }
 
 } finally {

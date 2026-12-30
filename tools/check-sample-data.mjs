@@ -251,20 +251,30 @@ console.log(`   票价/预约已知 ${ticketKnown}/${scope.length}（${pct(ticke
     if (!lSrc.includes('anchorView(isGcjBasemap(sel))') || !lSrc.includes('decideBasemapRegion(')) err('layers.js 未走 GCJ 视野锚定与统一区域判定函数');
     if (lSrc.includes('regionMode')) err('layers.js 不应再保留 regionMode 手动区域模式锁');
     const mapSrc = srcOf('pages/map.js');
-    if (!/syncRegionBasemap/.test(mapSrc)) err('板块切换未应用板块级底图策略');
-    if (!/regionGroups/.test(mapSrc) || !/markerGroupFor/.test(mapSrc)) err('地图未按板块拆分点位图层');
-
-    // 切换不丢筛选/选中/打卡/弹窗：chip 分支只显隐与换边界，不重建标记、不重置状态
-    const chipStart = mapSrc.indexOf("closest('[data-region]')");
-    const chipEnd = mapSrc.indexOf('// 标签筛选 chips——须放在');
-    const chipBlock = mapSrc.slice(chipStart, chipEnd > chipStart ? chipEnd : chipStart + 900);
-    if (!/syncRegionVisibility/.test(chipBlock)) err('板块切换未走图层显隐');
-    if (/refreshMarkers/.test(chipBlock)) err('板块切换仍在重建标记（会丢选中/弹窗）');
-    for (const k of ['state.checked =', 'state.city =', 'state.query =', 'state.selected =']) {
-      if (chipBlock.includes(k)) err(`板块切换重置了状态：${k.trim()}`);
+    // 2026-12-31 统一图层与标记引擎架构棘轮（取代旧「按板块拆 markerClusterGroup + 摘组显隐」patch 式约束）：
+    // 全地图只有一套受管场景渲染器与一份筛选状态，多 group 上下图/离屏队列路径与 88% 米色罩永不回潮。
+    const stripSrc = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const mapCodeOnly = stripSrc(mapSrc);
+    for (const banned of ['leaflet.markercluster', 'markerClusterGroup(', 'regionGroups', 'markerGroupFor', 'markerRecords', 'syncRegionVisibility', 'state.region =']) {
+      if (mapCodeOnly.includes(banned)) err(`统一场景引擎后地图核心仍含旧聚合/多轨状态实现：${banned}`);
     }
-    if (/openPopup\(|bindPopup\(/.test(chipBlock)) err('板块切换不应打开 Leaflet 点位弹窗（点位详情统一走悬浮 BottomSheet）');
-    if (!/clearRegionBoundary/.test(chipBlock)) err('切回「全部」未清除板块边界');
+    if (mapSrc.includes("MarkerCluster.css")) err('地图入口不得再引入 MarkerCluster.css');
+    // 点位/簇 L.marker 创建只允许集中在 scene-renderer.js（其它地图核心模块禁止私建 marker 或裸 addTo(map)）
+    for (const relCore of ['map-markers-ops.js', 'map-map-init.js', 'map-events-bind.js', 'map-chrome-helpers.js', 'map-boot-main.js', 'layers.js', 'mini-cards.js']) {
+      const code = stripSrc(readFileSync(resolve('src/pages/map', relCore), 'utf8'));
+      if (/\bL\.marker\s*\(/.test(code) || /\bL\.polyline\s*\(/.test(code)) err(`${relCore} 私建 L.marker/L.polyline（必须统一走 scene-renderer）`);
+    }
+    // setRegion 只切瓦片/datum/矫正线，绝不私自刷新图针（一次筛选恰好一次场景提交）
+    const setRegionStart = lSrc.indexOf('export function setRegion(');
+    const setRegionEnd = setRegionStart >= 0 ? lSrc.indexOf('\nexport function ', setRegionStart + 20) : -1;
+    const setRegionBody = setRegionStart >= 0 && setRegionEnd > setRegionStart ? lSrc.slice(setRegionStart, setRegionEnd) : '';
+    if (!setRegionBody || /refreshMarkers\(/.test(stripSrc(setRegionBody))) err('setRegion 内部不得私自调用 refreshMarkers（防切底图/切 Lens 重复刷图）');
+    // 方案 2A：OSM/Esri 只画标准国界实线 + 十段线，绝不铺 88% 米色陆地色块
+    if (lSrc.includes('china-land-mask') || /fillOpacity:\s*0\.88/.test(lSrc)) err('layers.js 不得再铺 china-land-mask 88% 米色块遮盖国内 OSM');
+    if (!lSrc.includes("kind === 'land-border'") || !lSrc.includes("kind === 'dash'")) err('layers.js 必须保留标准国界实线与十段线绘制');
+    // 7A 点空白关详情与统一 applyMapFilter 入口存在
+    if (!mapSrc.includes('detailPresenter.close(\'map-blank\')')) err('地图缺少点空白关闭详情（map-blank）处理');
+    if (!/function applyMapFilter\(/.test(mapSrc)) err('缺少统一筛选入口 applyMapFilter');
 
 
     // 城市名清理：「其他城市」桶已拆，所有城市必须有排程时区，城市配置与点位一致

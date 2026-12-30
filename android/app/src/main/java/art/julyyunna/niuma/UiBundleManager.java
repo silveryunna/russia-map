@@ -255,11 +255,10 @@ public final class UiBundleManager {
                 main.post(() -> {
                     try {
                         String currentUrl = bridge.getWebView().getUrl();
-                        bridge.setServerBasePath(finalPath);
-                        bridge.getWebView().post(() -> {
-                            String target = (currentUrl != null && currentUrl.startsWith("https://localhost/")) ? currentUrl : "https://localhost/map.html";
-                            bridge.getWebView().loadUrl(target);
-                        });
+                        // 不调 bridge.setServerBasePath（它内部固定 loadUrl(appUrl) 会先跳 appStartPath 首页再加载一次）；
+                        // 直接调公开 localServer.hostFiles 后只 loadUrl 一次当前页地址
+                        bridge.getLocalServer().hostFiles(finalPath);
+                        bridge.getWebView().loadUrl(resolveTargetAfterSwitch(currentUrl));
                     } catch (Exception ignored) { }
                     // 原生独立看门狗：10 秒内前端未确认健康（JS 崩溃/死循环/报错页都不会再误确认），原生自动回退内置界面
                     new Handler(Looper.getMainLooper()).postDelayed(() -> {
@@ -290,6 +289,12 @@ public final class UiBundleManager {
         ownPrefs(ctx).edit().putBoolean("pending_confirm", false).apply();
     }
 
+    /** 切目录/回退后原地保持的目标地址纯函数（纯 JVM 可测）：当前本地页原样保留，非本地异常地址回 map.html */
+    public static String resolveTargetAfterSwitch(String currentUrl) {
+        if (currentUrl != null && (currentUrl.startsWith("https://localhost/") || currentUrl.startsWith("http://localhost/"))) return currentUrl;
+        return "https://localhost/map.html";
+    }
+
     /** 回滚重载判定纯函数（终极防闪烁保险丝，纯 JVM 可测）：已是内置（capPath 空）绝不重载；60 秒内重复回滚不重载防死循环。 */
     public static boolean shouldReloadOnRollback(String capServerPath, long lastRollbackMs, long nowMs) {
         if (capServerPath == null || capServerPath.trim().isEmpty()) return false;
@@ -313,11 +318,8 @@ public final class UiBundleManager {
         main.post(() -> {
             try {
                 String currentUrl = bridge.getWebView().getUrl();
-                bridge.setServerAssetPath("public");
-                bridge.getWebView().post(() -> {
-                    String target = (currentUrl != null && currentUrl.startsWith("https://localhost/")) ? currentUrl : "https://localhost/map.html";
-                    bridge.getWebView().loadUrl(target);
-                });
+                bridge.getLocalServer().hostAssets("public");
+                bridge.getWebView().loadUrl(resolveTargetAfterSwitch(currentUrl)); // 单次加载回原当前页，不闪跳 appStartPath
             } catch (Exception ignored) { }
         });
     }

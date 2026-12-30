@@ -6,6 +6,7 @@
   "server": {
     "allowNavigation": [],
     "cleartext": false,
-    "resolveServiceWorkerRequests": false
+    "resolveServiceWorkerRequests": false,
+    "appStartPath": "/map.html"
   }
 }

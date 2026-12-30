@@ -1,6 +1,6 @@
 {
   "name": "niuma-travel",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "牛马打工人的旅行笔记 —— 单仓源码 + 构建 + 部署",
   "scripts": {
     "dev": "vite",
@@ -26,8 +26,8 @@
     "@capacitor/preferences": "7.0.4",
     "@capacitor/share": "7.0.4",
     "leaflet": "^1.9.4",
-    "leaflet.markercluster": "^1.5.3",
-    "marked": "^18.0.12"
+    "marked": "^18.0.12",
+    "supercluster": "^9.1.0"
   },
   "devDependencies": {
     "@capacitor/android": "7.6.11",

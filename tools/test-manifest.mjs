@@ -40,6 +40,7 @@ export const MANIFEST = [
   { cmd: ["tools/test-place-profile-vm.mjs"] },
   { cmd: ["tools/test-place-directory.mjs"] },
   { cmd: ["tools/test-map-incremental.mjs"] },
+  { cmd: ["tools/test-map-scene-engine.mjs"] },
   { cmd: ["tools/test-back-stack.mjs"] },
   { cmd: ["tools/test-page-lifecycle.mjs"] },
   { cmd: ["tools/test-track-calendar.mjs"] },

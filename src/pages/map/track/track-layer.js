@@ -132,6 +132,7 @@ export function createTrackLayerPlugin({ LRef, map, palette = null } = {}) {
     activeIds: () => [...bySession.keys()],
     stats: () => ({ sessions: bySession.size, polylines: [...bySession.values()].reduce((sum, v) => sum + (v.lineCount || 0), 0) }),
     onSelect: (fn) => { selectListeners.add(fn); return () => selectListeners.delete(fn); },
+    setVisible: (on) => { const want = !!on; if (want && !map.hasLayer(rootGroup)) map.addLayer(rootGroup); else if (!want && map.hasLayer(rootGroup)) map.removeLayer(rootGroup); },
     destroy: () => { if (typeof window !== 'undefined') window.removeEventListener('niuma-basemap-changed', onBasemapChange); clear(); map.removeLayer(rootGroup); selectListeners.clear(); },
     LOD_TOLERANCES,
   };

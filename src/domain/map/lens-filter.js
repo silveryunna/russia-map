@@ -14,15 +14,18 @@ const CITY_COUNTRY = {
 
 export function countryOfPoint(point) {
   const p = point || {};
-  const byCity = CITY_COUNTRY[p.city];
+  return countryOfCity(p.city, p.country);
+}
+
+// 全站唯一「城市/国家字段 → 标准国家中文名」判定（layers.js 旧 countryOf 也委托到这里，禁止第二份映射表漂移）
+export function countryOfCity(city, fallbackCountry = '') {
+  const byCity = CITY_COUNTRY[city];
   if (byCity) return byCity;
-  const c = String(p.country || '').trim();
+  const c = String(fallbackCountry || '').trim();
   if (CODE_COUNTRY[c]) return CODE_COUNTRY[c];
-  if (['中国', '俄罗斯', '哈萨克斯坦', '格鲁吉亚'].includes(c)) return c;
-  if (countryMapFallback[c]) return countryMapFallback[c];
+  if (['中国', '俄罗斯', '哈萨克斯坦', '格鲁吉亚', '土耳其'].includes(c)) return c;
   return c || '其他';
 }
-const countryMapFallback = {};
 
 export function sanitizeLensFilter(raw) {
   const base = { country: ALL_COUNTRY, city: ALL_CITY, groups: [], done: 'all' };

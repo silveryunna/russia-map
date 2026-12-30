@@ -125,7 +125,9 @@ export function metaSection() {
       grid.innerHTML = '';
       for (const item of vm.metaItems || []) {
         const cell = el('div', 'pc-meta-cell');
-        cell.append(el('span', 'pc-meta-k', item.label), el('span', 'pc-meta-v' + (item.muted ? ' is-muted' : ''), item.text));
+        const valEl = el('span', 'pc-meta-v' + (item.muted ? ' is-muted' : ''), item.text);
+        if (item.subText) valEl.appendChild(el('span', 'pc-meta-sub', item.subText));
+        cell.append(el('span', 'pc-meta-k', item.label), valEl);
         grid.appendChild(cell);
       }
       grid.hidden = !(vm.metaItems && vm.metaItems.length);

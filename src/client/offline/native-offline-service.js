@@ -29,6 +29,7 @@ export function resumeOfflinePack(id) { return callNative('NativeShell', 'resume
 export function deleteOfflinePack(id) { return callNative('NativeShell', 'deleteOfflinePack', { id }); }
 export function setOfflineTileSettings(s) { return callNative('NativeShell', 'setOfflineTileSettings', s); }
 export function clearUnreferencedTiles() { return callNative('NativeShell', 'clearUnreferencedTiles', {}); }
+export function clearLayerTileCache(layerKey) { return callNative('NativeShell', 'clearLayerTileCache', { layerKey: String(layerKey || '') }); }
 export function clearPhotoCache() { return callNative('NativeShell', 'clearPhotoCache', {}); }
 
 /** 原生选图并后台上传（HEIC 原图原生解码，后台队列持续上传；返回后通过轮询 getNativeUploadStatus 或 nativeUploadChanged 事件看进度） */

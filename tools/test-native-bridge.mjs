@@ -129,14 +129,16 @@ const fail = (m) => { console.error('❌ ' + m); bad++; };
     if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
   }
   assert.equal(isLegacyRemoteShell(localWin), false);
-  assert.equal(shouldRedirectHomeToMap(localWin), true, '冷启动首次 index 跳地图');
-  assert.equal(shouldRedirectHomeToMap(localWin), false, 'App 内再次进入首页不再强制跳地图');
+  assert.equal(shouldRedirectHomeToMap(localWin), false, '新本地包原生 appStartPath 直进地图，JS 不跳转 index（手动进首页不被弹回地图）');
+  assert.equal(shouldRedirectHomeToMap(localWin), false, '本地包多次进入首页均不强制跳地图');
+  assert.equal(localWin.sessionStorage.getItem('niuma-boot-map-redirected'), null, '本地包不应写入跳转标记');
 
   const legacyRemoteWin = { location: { origin: 'https://julyyunna.art', pathname: '/index.html', search: '' }, sessionStorage: { _v: '', getItem() { return this._v; }, setItem(k, v) { this._v = v; } } };
   legacyRemoteWin.Capacitor = { isNativePlatform: () => true };
   assert.equal(isLocalBundleOrigin(legacyRemoteWin), false, '旧远程壳在公网源下不判为本地包');
   assert.equal(isLegacyRemoteShell(legacyRemoteWin), true);
-  assert.equal(shouldRedirectHomeToMap(legacyRemoteWin), true, '旧远程壳开屏也默认进地图（公网源不触本地拦截）');
+  assert.equal(shouldRedirectHomeToMap(legacyRemoteWin), true, '旧远程壳开屏默认进地图（公网源不触本地拦截）');
+  assert.equal(shouldRedirectHomeToMap(legacyRemoteWin), false, '旧远程壳 session 内再次进首页不重复强制跳');
   assert.equal(isLocalBundleOrigin({ Capacitor: { isNativePlatform: () => false } }), false);
 
   // syncNativeAuthToken 把 localStorage token 传给原生 setAuthSession
@@ -175,4 +177,35 @@ console.log('\n原生壳桥接质量门通过');
   assert.equal(calls.filter((c) => c.method === 'setServerUrl').length, 1, '相同源重复同步幂等只调一次原生 setServerUrl');
   assert.equal(calls[0].opts.url, 'https://mirror.example.com');
   ok('双版本轴分别对账（HTTP CLIENT_NATIVE_API↔后端 health、原生桥 NATIVE_BRIDGE_API↔Java RUNTIME_NATIVE_API）+ localStorage 服务器源幂等同步到原生 Preferences');
+}
+
+// 1A / 4A 原生防回归契约（Node 静态层与 JVM NativePureLogicTest 互补）
+{
+  const capCfg = JSON.parse(readFileSync(new URL('../capacitor.config.json', import.meta.url), 'utf8'));
+  assert.equal(capCfg.server && capCfg.server.appStartPath, '/map.html', 'capacitor.config.json 必须配置 server.appStartPath="/map.html"（带前导斜杠）');
+  const stripJava = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const mainAct = stripJava(readFileSync(new URL('../android/app/src/main/java/art/julyyunna/niuma/MainActivity.java', import.meta.url), 'utf8'));
+  assert.ok(!mainAct.includes('.reload()'), 'MainActivity 冷启动不得再调 bridge.reload() 二次加载');
+
+  const ub = stripJava(readFileSync(new URL('../android/app/src/main/java/art/julyyunna/niuma/UiBundleManager.java', import.meta.url), 'utf8'));
+  assert.ok(!ub.includes('bridge.setServerBasePath(') && !ub.includes('bridge.setServerAssetPath('), 'UiBundleManager 不得再调内部自带 loadUrl(appUrl) 的 setServerBasePath/setServerAssetPath');
+  assert.ok(ub.includes('getLocalServer().hostFiles(') && ub.includes('getLocalServer().hostAssets('), 'UiBundleManager 直接操作 localServer hostFiles/hostAssets 并单次 loadUrl 保持当前页');
+  assert.ok(ub.includes('resolveTargetAfterSwitch(currentUrl)'), 'UiBundleManager 原地切换保持当前页 URL');
+
+  const wv = stripJava(readFileSync(new URL('../android/app/src/main/java/art/julyyunna/niuma/NiumaWebViewClient.java', import.meta.url), 'utf8'));
+  assert.ok(wv.includes('tile[0].startsWith("tdt:")') && wv.includes('502, "Bad Gateway"'), 'NiumaWebViewClient 天地图失败必须返回 HTTP 502 而非 200 透明假图');
+
+  const otm = stripJava(readFileSync(new URL('../android/app/src/main/java/art/julyyunna/niuma/OfflineTileManager.java', import.meta.url), 'utf8'));
+  assert.ok(otm.includes('CACHE_FORMAT_VERSION = 3'), 'OfflineTileManager 缓存迁移版本必须为 3（一次性清 tdt 旧坏桶）');
+  assert.ok(otm.includes('clearLayerTileCache(') && otm.includes('browseFetchPermits'), 'OfflineTileManager 必须带单层清缓存与浏览并发闸');
+  const putStart = otm.indexOf('private boolean putTile(');
+  const putEnd = putStart >= 0 ? otm.indexOf('\n    }', putStart) : -1;
+  assert.ok(putStart >= 0 && putEnd > putStart && otm.slice(putStart, putEnd).includes('TileImageValidator.isValidTileBytes'), 'putTile 必须接入魔数写入闸');
+  const qtStart = otm.indexOf('private byte[] queryTile(');
+  const qtEnd = qtStart >= 0 ? otm.indexOf('\n    }', qtStart) : -1;
+  assert.ok(qtStart >= 0 && qtEnd > qtStart && otm.slice(qtStart, qtEnd).includes('TileImageValidator.isValidTileBytes'), 'queryTile 必须接入命中校验与坏行清除');
+
+  const nsp = readFileSync(new URL('../android/app/src/main/java/art/julyyunna/niuma/NativeShellPlugin.java', import.meta.url), 'utf8');
+  assert.ok(nsp.includes('public void clearLayerTileCache(PluginCall call)'), 'NativeShellPlugin 必须暴露 clearLayerTileCache 原生桥方法');
+  ok('1A/4A 原生单加载、appStartPath、tdt 502、v3 迁移与魔数双闸静态契约通过');
 }

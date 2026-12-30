@@ -545,15 +545,15 @@ tail -c 25 data/points.json | od -c
 
 **现行原则（站主拍板）**：
 - **按当前瓦片供应商分流，不按 cn/world 区域模式分流**：国产持证底图（`高德`/`腾讯`/`天地图`）自带审图号与标准国界，**零遮罩零矫正线**；境外源瓦片（`OSM`/Esri，包括中国区域下手动选 OSM）才画矫正层（`layers.js` `boundaryOverlayMode` / `renderBoundaryOverlay`）。
-- **境外底图三层矫正（只在 WGS84 底图上出现）**：
-  1. `data/china-land-mask.json`：纯陆地国土多边形（外环 CCW、洞 CW，`nonzero`），铺柔和浅色底 `fillOpacity: 0.88`（色值读 `--surface-sunken` 计算值）盖住 OSM 瓦片内画错的陆地国界像素，**只盖陆地、不盖海水**；
-  2. `data/china-border-lines.json` 里 `kind === 'land-border'` 的要素：画清晰的标准国界/海岸线实线（色值读 `--brand`）；
-  3. 同文件里 `kind === 'dash'` 的要素：**恰好 10 段**南海十段线原始 `LineString`，逐段画短实线（官方画法就是 10 段短实线，**不连成闭合圈、不用 `dashArray` 切虚线**）。海水保持底图原本的蓝色、国外不涂灰。
+- **境外底图标准线矫正（方案 2A，2026-12-31 站主拍板：只在 WGS84 底图上出现）**：
+  1. **不再铺 `china-land-mask.json` 米色色块**：旧方案 `fillOpacity: 0.88` 的陆地罩会把国内 OSM 道路、地名与地形 88% 糊成米色（用户反馈「国外清楚、国内被遮盖」），已退役且 `check-sample-data.mjs` 有静态棘轮禁止回潮；
+  2. `data/china-border-lines.json` 里 `kind === 'land-border'` 的要素：画清晰的标准国界/海岸线实线（色值读 `--brand`，weight 2，`fill: false`）；
+  3. 同文件里 `kind === 'dash'` 的要素：**恰好 10 段**南海十段线原始 `LineString`，逐段画短实线（官方画法就是 10 段短实线，**不连成闭合圈、不用 `dashArray` 切虚线**）。海水保持底图原本的蓝色、国外不涂灰，国内 OSM 道路地名原样清晰显示。`china-land-mask.json` 文件与 `check-china-boundary.mjs` 几何校验仍保留（数据完整性守护与快照接口），但 UI 不再用它铺色。
 - **三个 JSON 的职责不要混淆**：
   - `data/china-boundary.json`：**主权判定多边形**（含渤海/黄海/东海/十段线内海域、台湾、钓鱼岛、藏南、阿克赛钦），供 `pointInChina(lat,lng)` 与 `decideBasemapRegion` 判定是否自动切中国底图。此文件**保持既有字节不动**。
-  - `data/china-land-mask.json`：纯陆地多边形（`level: 'land-only'`），不含海域（南海中心 `(113,15)`、渤海中心 `(120.8,39)` 必须在外，台湾本岛/藏南/阿克赛钦/钓鱼岛陆地必须在内）。**`china-land.json`（旧灰罩实验文件）与此无关且早已删除**。
+  - `data/china-land-mask.json`：纯陆地多边形（`level: 'land-only'`），不含海域（南海中心 `(113,15)`、渤海中心 `(120.8,39)` 必须在外，台湾本岛/藏南/阿克赛钦/钓鱼岛陆地必须在内）；当前仅作边界数据资产与离线校验保留，前端不画铺色层。**`china-land.json`（旧灰罩实验文件）与此无关且早已删除**。
   - `data/china-border-lines.json`：`land-border` 线段集合 + `dash` 10 段线段。
-- **底图与波轮规则**：中国默认 `高德`（GCJ-02），中国组可选 `高德/腾讯/天地图/OSM`，世界组可选原文 OSM / Esri English / Esri 地形。波轮选具体国家 → 锁定 `cn` 或 `world`；波轮「全部」→ 按地图中心点（GCJ 底图下先 `projector.fromMap` 换回 WGS）`pointInChina` 自动判定。切底图时 `anchorView(isGcjBasemap(sel))` 调 `Projector.setMapDatum` 并平移视野保持地面中心不动，所有 marker/折线/边界/轨迹经 `toMap` 重投影；datum 翻转批量 `setLatLng` 时给 `markerClusterGroup._ignoreMove = true` 最后每组一次 `refreshClusters()`（否则逐 marker `_childMarkerMoved` 走 remove/add 会造成上千节点 DOM 抖动，C 门 churn 门会红）。
+- **底图与波轮规则**：中国默认 `高德`（GCJ-02），中国组可选 `高德/腾讯/天地图/OSM`，世界组可选原文 OSM / Esri English / Esri 地形。波轮选具体国家 → 锁定 `cn` 或 `world`；波轮「全部」→ 按地图中心点（GCJ 底图下先 `projector.fromMap` 换回 WGS）`pointInChina` 自动判定。切底图时 `anchorView(isGcjBasemap(sel))` 调 `Projector.setMapDatum` 并平移视野保持地面中心不动，所有 marker/折线/边界/轨迹经 `toMap` 重投影；datum 翻转后由统一场景渲染器 `scene-renderer.js` 对存活节点原地 `setLatLng`（普通 `L.marker` 无 markercluster `_childMarkerMoved` 拆树/队列连锁，DOM 复用、增量同步完成，无需 `_ignoreMove`/`refreshClusters` 补丁）。
 
 **构建与离线质量门（不装全局依赖）**：
 - 生成脚本：`tools/build_boundary.py`（frykit `config.data_source = 'tianditu'` + shapely）。本机使用**仓库外隔离 venv** `D:\KIMI\MAP\.boundary-venv`（命令 `D:/KIMI/MAP/.boundary-venv/Scripts/python tools/build_boundary.py`；旧 `/tmp/fryenv` 路径作废）。默认只写 `china-land-mask.json` 与 `china-border-lines.json` 两个辅助文件，并先校验既有 `china-boundary.json` 通过 45 项主权断言；只有显式加 `--sovereign` 才允许重算主权文件（日常严禁）。

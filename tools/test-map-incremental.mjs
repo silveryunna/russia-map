@@ -75,7 +75,8 @@ import { wgs2gcj, gcj2wgs } from '../src/domain/geo/coords.js';
   assert.ok(!/\bxy\s*\(/.test(bundleCode), '地图拆分模块不得手调裸 xy()（应走 Projector）');
   const businessFiles = [
     'src/pages/map/layers.js',
-    'src/pages/map/overlays.js',
+    'src/pages/map/scene-renderer.js',
+    'src/pages/map/scene-icons.js',
     'src/pages/map/player.js',
   ];
   for (const rel of businessFiles) {

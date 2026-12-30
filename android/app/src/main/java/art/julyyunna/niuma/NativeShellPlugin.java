@@ -252,6 +252,15 @@ public class NativeShellPlugin extends Plugin {
         call.resolve(out);
     }
 
+    @PluginMethod
+    public void clearLayerTileCache(PluginCall call) {
+        long freed = OfflineTileManager.get().clearLayerTileCache(call.getString("layerKey", ""));
+        JSObject out = new JSObject();
+        out.put("ok", true);
+        out.put("freedBytes", freed);
+        call.resolve(out);
+    }
+
     // ===== 照片缓存桥方法 =====
     @PluginMethod
     public void clearPhotoCache(PluginCall call) {

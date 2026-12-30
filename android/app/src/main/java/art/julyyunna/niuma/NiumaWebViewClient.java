@@ -18,7 +18,7 @@ import java.util.Map;
  * 本地包 WebViewClient（继承 BridgeWebViewClient 保留官方桥生命周期回调）：
  *  - 仅拦截 GET 请求（Android WebResourceRequest 无法读取 POST 请求体，绝不拦截非 GET，避免破坏表单/JSON 提交）：
  *    1) 照片图片 GET（本地源或主站 /api/v1/photos/<id>/image、兼容旧 media.niuma.local）→ PhotoCacheManager 用户隔离磁盘缓存 + Bearer 拉流；
- *    2) 已知白名单瓦片源 GET（高德/腾讯/天地图 /tdt/ / OSM / Esri）→ OfflineTileManager 离线瓦片库优先，miss 联网拉取并可自动缓存（/tdt/ 补 Referer，Key 由服务器 nginx 追加）；
+ *    2) 已知白名单瓦片源 GET（高德/腾讯/天地图 /tdt/ / OSM / Esri）→ OfflineTileManager 离线瓦片库优先（读写双闸图片魔数校验，坏行自动清除重拉），miss 联网拉取并可自动缓存（/tdt/ 补 Referer，Key 由服务器 nginx 追加）；天地图拉取失败返回 HTTP 502 触发 Leaflet tileerror 退避重试；
  *    3) 本地源其它 /api/v1/ GET 兜底 → 带 Bearer 转发真实服务器（防止某处漏拼 apiBase() 的相对 GET 404）；
  *  - 本地 HTML/JS/CSS/data/字体等静态资源交回 super（Capacitor WebViewLocalServer 自动服务内置 assets/public 或 hostFiles 手动界面更新包目录，并自动注入官方桥脚本）；
  *  - 导航交回 Bridge.launchIntent：本地源内部跳转，非 allowNavigation 外部域自动交系统浏览器（防串远程）。
@@ -120,9 +120,13 @@ public class NiumaWebViewClient extends BridgeWebViewClient {
                     byte[] data = OfflineTileManager.get().resolveForWebView(tile[0], z, x, y);
                     if (data != null && data.length > 0) {
                         String mime = AppRuntime.sniffImageMime(data);
-                        return bytesResponse(mime, 200, "OK", "public, max-age=86400", data);
+                        return bytesResponse(mime, 200, "OK", "private, max-age=3600", data);
                     }
-                    // 离线且无缓存：返回 1×1 透明像素避免破图图标
+                    // 天地图：离线 miss/上游失败返回真实 HTTP 502 + no-store，让 <img> 触发 error 而非把 1×1 当成加载成功永不重试
+                    if (tile[0] != null && tile[0].startsWith("tdt:")) {
+                        return bytesResponse("text/plain; charset=utf-8", 502, "Bad Gateway", "no-store", EMPTY_BYTES);
+                    }
+                    // 其它非天地图瓦片离线无缓存：保留 1×1 透明像素防破图图标（避免 OSM 离线触发 tileerror 级联误切 Esri）
                     return bytesResponse("image/png", 200, "OK", "no-store", TRANSPARENT_PNG);
                 }
 

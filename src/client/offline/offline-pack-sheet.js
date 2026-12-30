@@ -7,7 +7,7 @@ import { getAppOverlayStack } from '../../shared/ui/back-manager.js';
 import { getMapProjector } from '../../domain/map/projector.js';
 import {
   getOfflineDashboard, startOfflinePack, pauseOfflinePack, resumeOfflinePack, deleteOfflinePack,
-  setOfflineTileSettings, clearUnreferencedTiles, clearPhotoCache,
+  setOfflineTileSettings, clearUnreferencedTiles, clearPhotoCache, clearLayerTileCache,
 } from './native-offline-service.js';
 
 const SHEET_ID = 'native-offline-pack-sheet';
@@ -171,6 +171,18 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
       <div class="noff-row">
         <button type="button" class="noff-btn" data-noff-clear-auto>清理无归属浏览缓存</button>
         <button type="button" class="noff-btn" data-noff-clear-photo>清理照片离线缓存</button>
+      </div>
+      <div class="noff-row">
+        <select class="noff-select" data-noff-layer-sel style="flex:1" aria-label="选择要清理缓存的底图图层">
+          <option value="tdt:vec_w">天地图底图（vec_w）</option>
+          <option value="tdt:cva_w">天地图注记（cva_w）</option>
+          <option value="amap:s7">高德地图（s7）</option>
+          <option value="tencent">腾讯地图</option>
+          <option value="osm">OSM 瓦片</option>
+          <option value="esri-street">Esri 街道</option>
+          <option value="esri-topo">Esri 地形</option>
+        </select>
+        <button type="button" class="noff-btn" data-noff-clear-layer>清理该层缓存</button>
       </div>`;
 
     const autoChk = box.querySelector('[data-noff-auto-enabled]');
@@ -180,6 +192,12 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
     const btnAuto = box.querySelector('[data-noff-clear-auto]');
     if (btnAuto) btnAuto.addEventListener('click', async () => {
       try { const r = await clearUnreferencedTiles(); toast(`已清理浏览缓存（释放 ${formatBytes(r.freedBytes || 0)}），离线包内瓦片不受影响`); await refresh(); } catch (e) { toast(e.message || '清理失败'); }
+    });
+    const btnLayer = box.querySelector('[data-noff-clear-layer]');
+    const layerSel = box.querySelector('[data-noff-layer-sel]');
+    if (btnLayer) btnLayer.addEventListener('click', async () => {
+      const key = layerSel ? layerSel.value : '';
+      try { const r = await clearLayerTileCache(key); toast(`已清理该图层缓存（释放 ${formatBytes((r && r.freedBytes) || 0)}），下次浏览自动重拉真图`); await refresh(); } catch (e) { toast(e.message || '清理该层缓存失败'); }
     });
     const btnPhoto = box.querySelector('[data-noff-clear-photo]');
     if (btnPhoto) btnPhoto.addEventListener('click', async () => {

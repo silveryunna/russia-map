@@ -49,7 +49,7 @@ export function buildPointProfileVM({
     chips,
     highlight: bodyArr.length ? bodyArr[0].text : '',
     note: noteArr.length ? noteArr[0].text : '',
-    metaItems, // 每项 { key, label, text, muted }，开放/停留/票价/坐标各至多一项，绝不重复
+    metaItems, // 每项 { key, label, text, muted, subText? }（停留未人工实证带 subText「（未核实）」），各字段至多一项不重复
     primaryNav, // { href, label, appKey, blank }
     secondaryLinks: secondaryNavLinks(point, { includeMapLocate: false }),
     ratingsSummary,

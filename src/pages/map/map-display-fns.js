@@ -7,10 +7,12 @@ import { matchCategoryAndFacets } from '../../domain/taxonomy/facets.js';
 import { ratingBadges } from './ratings.js';
 import { cardFeedHtml } from './index-card-view.js';
 import { loadTheme } from '../../shared/theme/runtime.js';
-import { countryOf, sortCities, COUNTRY_STYLE } from './layers.js';
+import { sortCities, COUNTRY_STYLE } from './layers.js';
+import { countryOfCity } from '../../domain/map/lens-filter.js';
 import { regionOf } from '../../shared/regions.js';
 
 export function createDisplayFns(ctx) {
+  const countryOf = (c) => countryOfCity(c, '');
   function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -19,7 +21,7 @@ export function createDisplayFns(ctx) {
   function numberIcon(color, num, selected) {
     const size = selected ? 30 : 24;
     return L.divIcon({
-      className: '',
+      className: 'route-stop-icon',
       html: `<div style="width:${size}px;height:${size}px;border-radius:50%;` +
         `background:${color};color:var(--surface);font:700 ${Math.round(size * 0.52)}px/1 system-ui;` +
         `display:flex;align-items:center;justify-content:center;` +
@@ -106,7 +108,6 @@ export function createDisplayFns(ctx) {
     const q = ctx.state.query.trim().toLowerCase();
     let list = q ? ctx.matchPoints(q).map(x => x.p).filter(ctx.matchTags) : ctx.geoPoints().filter(ctx.matchTags);
     list = list.filter(p => ctx.state.city === '全部' || p.city === ctx.state.city);
-    if (ctx.state.region) list = list.filter(p => regionOf(p, ctx.regionIndex) === ctx.state.region);
     const byCity = new Map();
     for (const p of list) {
       if (!byCity.has(p.city)) byCity.set(p.city, new Map());
@@ -148,8 +149,7 @@ export function createDisplayFns(ctx) {
     const q = ctx.state.query.trim().toLowerCase();
     const list = ctx.pendingPoints()
       .filter(ctx.matchTags)
-      .filter(p => ctx.state.city === '全部' || p.city === ctx.state.city)
-      .filter(p => !ctx.state.region || regionOf(p, ctx.regionIndex) === ctx.state.region);
+      .filter(p => ctx.state.city === '全部' || p.city === ctx.state.city);
     return q ? list.filter(p => ctx.matchIds(q).has(p.id)) : list;
   }
 
@@ -169,9 +169,9 @@ export function createDisplayFns(ctx) {
       return;
     }
     if (body.dataset.mobileSkipped) delete body.dataset.mobileSkipped;
-    if (ctx.state.tab === 'routes') {
+    if (ctx.state.sbTab === 'routes') {
       body.innerHTML = ctx.currentRoute() ? ctx.routeDetailHtml(ctx.currentRoute()) : ctx.routeListHtml();
-    } else if (ctx.state.tab === 'life') {
+    } else if (ctx.state.sbTab === 'life') {
       body.innerHTML = ctx.lifeTabHtml();
     } else {
       body.innerHTML = ctx.pointsTabHtml();
@@ -243,7 +243,7 @@ export function createDisplayFns(ctx) {
       html += `<div class="region-chips">${[''].concat(boards.map(b => b.id)).map(id => {
         const b = id ? ctx.regionIndex.byId.get(id) : null;
         const n = id ? ctx.points.filter(p => regionOf(p, ctx.regionIndex) === id).length : ctx.points.length;
-        return `<button class="region-chip${ctx.state.region === id ? ' active' : ''}" data-region="${ctx.esc(id)}">
+        return `<button class="region-chip${id ? (b && countryOfCity('', b.country || '') === (ctx.mapFilterState && ctx.mapFilterState.country) ? ' active' : '') : (ctx.mapFilterState && ctx.mapFilterState.country === '全部' ? ' active' : '')}" data-region="${ctx.esc(id)}">
           <b>${id ? ctx.esc(b.name) : '全部'}</b><span>${n}</span></button>`;
       }).join('')}</div>`;
     }

@@ -38,6 +38,17 @@ assert.ok(!vm.subtitleText.includes('120'), '副标题不再重复拼票价');
 const ticketInMeta = vm.metaItems.find((x) => x.key === 'ticket');
 assert.equal(ticketInMeta.label, '票价');
 
+// 5A+5B 停留时长未人工实证小字标注：durationBasis !== 'measured' 一律带 subText「（未核实）」，measured 不带
+const durDefault = vm.metaItems.find((x) => x.key === 'estimatedDuration');
+assert.equal(durDefault.text, '90 分钟');
+assert.equal(durDefault.subText, '（未核实）', '缺省 durationBasis 属未实证，必须带小字（未核实）');
+const durEstimate = buildPointProfileVM({ point: { ...sample, durationBasis: 'estimate' } }).metaItems.find((x) => x.key === 'estimatedDuration');
+assert.equal(durEstimate.subText, '（未核实）', 'estimate 估算停留必须标（未核实）');
+const durMeasured = buildPointProfileVM({ point: { ...sample, durationBasis: 'measured' } }).metaItems.find((x) => x.key === 'estimatedDuration');
+assert.ok(!durMeasured.subText, 'measured 人工实证停留不标未核实');
+const noDur = buildPointProfileVM({ point: { ...sample, estimatedDuration: null } }).metaItems.find((x) => x.key === 'estimatedDuration');
+assert.equal(noDur, undefined, '无停留时长值不占位');
+
 // ticket=unknown 时不出现票价项，openCalendar=unknown 显示未核实而非全天开放
 const vmUnknown = buildPointProfileVM({ point: { ...sample, ticket: 'unknown', openCalendar: 'unknown' } });
 assert.equal(vmUnknown.metaItems.filter((x) => x.key === 'ticket').length, 0, '票价 unknown 不占位');
