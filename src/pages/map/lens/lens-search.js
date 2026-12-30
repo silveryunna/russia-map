@@ -9,7 +9,7 @@ function safeStorage(win) {
   try { return win.localStorage; } catch { return null; }
 }
 
-export function createLensSearch({ win, getStackEl, getPoints, onSearch, onPickPoint, map, onFocusChange }) {
+export function createLensSearch({ win, getStackEl, getPoints, onSearch, onPickPoint, map, onFocusChange, onOpenAddPlace }) {
   let inFocus = false;
 
   function readRecentIds() {
@@ -40,6 +40,20 @@ export function createLensSearch({ win, getStackEl, getPoints, onSearch, onPickP
       try { input.blur(); } catch { /* ignore */ }
       notifyFocus(false);
     };
+    const bindCreateBtn = () => {
+      const cb = drop.querySelector('[data-mc-create-place]');
+      if (!cb) return;
+      cb.addEventListener('pointerdown', (e) => e.preventDefault());
+      cb.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const q = input.value.trim();
+        exitAll();
+        if (onOpenAddPlace) onOpenAddPlace(q ? { initialDraft: { name: q } } : {});
+      });
+    };
+    const createBtnHtml = (q) => onOpenAddPlace
+      ? `<button type="button" class="mc-search-create" data-mc-create-place="1">+ 新建我的点位<span class="mc-search-sub">${q ? '带入「' + esc(q) + '」作为名称' : '手动建一个私有点位'}</span></button>`
+      : '';
     const bindDropClicks = (list) => {
       drop.querySelectorAll('button[data-pid]').forEach((b) => {
         b.addEventListener('pointerdown', (e) => e.preventDefault());
@@ -65,11 +79,17 @@ export function createLensSearch({ win, getStackEl, getPoints, onSearch, onPickP
       const q = input.value.trim();
       if (!q || !onSearch) { showRecent(); return; }
       const list = (onSearch(q) || []).slice(0, 6);
-      if (!list.length) { drop.innerHTML = `<div class="mc-search-sub" style="padding:var(--sp-2)">无匹配点位</div>`; drop._items = []; drop.hidden = false; return; }
-      drop.innerHTML = list.map((p) => `<button type="button" data-pid="${esc(p.id)}">${esc(p.name)}<span class="mc-search-sub">${esc(p.city)} · ${esc(p.type || '')}</span></button>`).join('');
+      if (!list.length) {
+        drop.innerHTML = `<div class="mc-search-sub" style="padding:var(--sp-2)">无匹配点位</div>` + createBtnHtml(q);
+        drop._items = []; drop.hidden = false;
+        bindCreateBtn();
+        return;
+      }
+      drop.innerHTML = list.map((p) => `<button type="button" data-pid="${esc(p.id)}">${esc(p.name)}<span class="mc-search-sub">${esc(p.city)} · ${esc(p.type || '')}</span></button>`).join('') + createBtnHtml(q);
       drop.hidden = false;
       drop._items = list;
       bindDropClicks(list);
+      bindCreateBtn();
     };
 
     const onFocus = () => { notifyFocus(true); showRecent(); };

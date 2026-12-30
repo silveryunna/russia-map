@@ -15,6 +15,7 @@ export function createDetailPresenter({
   isVisited, onToggleVisit,
   overlayStack = null, getStore = null, getPlatformEntry = null, getLoggedIn = null, onAfterSave = null, onDetailClosed = null,
   getTaxonomy = null, getEffectiveCategoryId = null, onTaxonomyChanged = null, placeNameFor = null, getPoints = null, onLocateOnMap = null, showToast = null,
+  onEditCustomPlace = null,
 } = {}) {
   const isPageMode = !map; // 非地图页：全屏笔记式点位阅读页；地图页：悬浮 BottomSheet
   const internalStack = overlayStack || createOverlayStack({ doc: globalThis.document });
@@ -75,6 +76,15 @@ export function createDetailPresenter({
       onLocateOnMap: onLocateOnMap || undefined,
       showToast: showToast || undefined,
       onClose: () => close('close-button'),
+      onEditCustomPlace: onEditCustomPlace || ((pt) => {
+        import('../place/open-place-editor.js').then((m) => m.openPlaceEditor({
+          point: pt,
+          onSaved: (nextPoint) => {
+            close('custom-place-saved');
+            open(nextPoint);
+          },
+        })).catch(() => {});
+      }),
       onAfterSave: async (_m, card) => {
         if (onAfterSave) await onAfterSave();
         // 保存后拉取最新朋友聚合/公开均分刷新页 1（本地 mine 已由 store 更新，这里补远端 summary）

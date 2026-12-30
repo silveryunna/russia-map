@@ -9,8 +9,9 @@ import { validateTrip, validateVisit, validateTransitLeg, TRIP_VISIBILITIES } fr
 import { placeRatingSyncData, validatePlaceRatingData } from '../../src/domain/place-rating.js';
 import { personalTaxonomySyncData, validatePersonalTaxonomyData } from '../../src/domain/taxonomy/model.js';
 import { createPrefsAdapter, createTrackMetaAdapter, createNoteFavAdapter } from './extra-adapters.js';
+import { customPlaceSyncData, validateCustomPlaceData } from '../../src/domain/place/place-custom.js';
 
-/** SyncCore 默认完整实体注册表（共 8 类：trip/visit/leg + place_rating/taxonomy_personal 标准行实体 + prefs/track_meta/note_fav 自定义表实体；唯一注册表入口） */
+/** SyncCore 默认完整实体注册表（共 9 类（含 custom_place）：trip/visit/leg + place_rating/taxonomy_personal 标准行实体 + prefs/track_meta/note_fav 自定义表实体；唯一注册表入口） */
 export function createDefaultSyncAdapters(db) {
   return [
     ...createBaseRevisionAdapters(),
@@ -152,6 +153,29 @@ export function createBaseRevisionAdapters() {
       },
     },
     {
+      entityType: 'custom_place',
+      table: 'custom_places',
+      maxBytes: 32_000,
+      columnNames: ['visibility', 'name', 'lat', 'lon'],
+      validate(data, id) {
+        const env = checkEnvelope(data, id, this.maxBytes);
+        if (env) return env;
+        return validateCustomPlaceData(data, id);
+      },
+      cleanData(data) {
+        return customPlaceSyncData({ ...data, visibility: 'private' });
+      },
+      columnValues(clean) {
+        return ['private', String(clean.name || ''), Number(clean.lat), Number(clean.lon)];
+      },
+      resolveContext() {
+        return {};
+      },
+      toDto(row) {
+        return { ...baseDto(row), visibility: 'private' };
+      },
+    },
+    {
       entityType: 'place_rating',
       table: 'place_ratings',
       maxBytes: 32_000,
@@ -159,10 +183,14 @@ export function createBaseRevisionAdapters() {
       validate(data, id) {
         const env = checkEnvelope(data, id, this.maxBytes);
         if (env) return env;
+        if (String(id || '').startsWith('cp_') && data.visibility !== undefined && data.visibility !== 'private') {
+          return '私有自定义点位的评分仅支持本人私有（visibility=private）';
+        }
         return validatePlaceRatingData(data, id);
       },
       cleanData(data, { visibility }) {
-        return placeRatingSyncData({ ...data, ...(visibility ? { visibility } : {}) });
+        const isCustomPid = String(data.placeId || data.id || '').startsWith('cp_');
+        return placeRatingSyncData({ ...data, ...(visibility ? { visibility } : {}), ...(isCustomPid ? { visibility: 'private' } : {}) });
       },
       columnValues(clean) {
         return [String(clean.placeId), clean.visibility, clean.overall, JSON.stringify(clean.dims || {}), clean.note || ''];

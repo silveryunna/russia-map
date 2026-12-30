@@ -14,7 +14,7 @@ function esc(s) {
 export function createLensSheets(deps) {
   const {
     doc, win, getStack, groupList, getLensState, commitLens, getVisibleCount,
-    getRoutes, onSelectRoute, onPlayRoute, onOpenGpx, onOpenCalendar, onOpenLens, onSetCollapsed, onOpenTheme, onOpenOffline, onOpenLayerPrefs,
+    getRoutes, onSelectRoute, onPlayRoute, onOpenGpx, onOpenCalendar, onOpenLens, onSetCollapsed, onOpenTheme, onOpenOffline, onOpenLayerPrefs, onOpenAddPlace,
   } = deps;
 
   // ===== 更多筛选（模态底部 Sheet） =====
@@ -161,13 +161,17 @@ export function createLensSheets(deps) {
           }).join('')}
         </div>`;
       }).join('');
+      const placeCreateRow = typeof onOpenAddPlace === 'function' ? `
+        <div class="mc-tool-group slp-entry-group">
+          <button type="button" class="slp-entry-btn" data-t-add-place aria-label="新建我的点位"><span class="mc-t-ico">${iconSvg('plus')}</span><span class="slp-e-txt"><b>新建我的点位</b><small>搜索 / 链接 / 地图选点快速建点 · 我的自建点管理</small></span><span class="mc-t-chev">›</span></button>
+        </div>` : '';
       const layerPrefsRow = typeof onOpenLayerPrefs === 'function' ? `
         <div class="mc-tool-group slp-entry-group">
           <button type="button" class="slp-entry-btn" data-t-layer-prefs aria-label="图层与聚合设置"><span class="mc-t-ico">${iconSvg('lens')}</span><span class="slp-e-txt"><b>图层与聚合</b><small>聚合开关 · 簇锚点 · 各图层独立开关</small></span><span class="mc-t-chev">›</span></button>
         </div>` : '';
       box.innerHTML = `
         <div class="mc-tool-head"><div><b>地图工具舱</b><small>MAP TOOLS // 纯工具菜单</small></div><button type="button" class="mc-t-close" data-t-close aria-label="关闭工具抽屉">${iconSvg('x')}</button></div>
-        <div class="mc-sheet-body mc-tool-body">${layerPrefsRow}${groupsHtml}<div class="mc-tool-tip">点位目录请点底部「点位」Tab；找单个点可直接用上方搜索。</div></div>
+        <div class="mc-sheet-body mc-tool-body">${placeCreateRow}${layerPrefsRow}${groupsHtml}<div class="mc-tool-tip">点位目录请点底部「点位」Tab；找单个点可直接用上方搜索。</div></div>
         <div class="mc-tool-foot">
           ${MAP_DRAWER_FOOT_ACTIONS.map((f) => `<button type="button" class="mc-t-fab" data-t-foot="${esc(f.id)}" aria-label="${esc(f.label)}">${iconSvg(f.icon)}<span>${esc(f.label)}</span></button>`).join('')}
         </div>`;
@@ -181,6 +185,8 @@ export function createLensSheets(deps) {
       box.querySelectorAll('[data-tool]').forEach((b) => { b.onclick = () => runTool(b.dataset.tool); });
       const lpBtn = box.querySelector('[data-t-layer-prefs]');
       if (lpBtn) lpBtn.onclick = () => { stack.close('mc-tools', 'pick'); onOpenLayerPrefs(); };
+      const addPlaceBtn = box.querySelector('[data-t-add-place]');
+      if (addPlaceBtn) addPlaceBtn.onclick = () => { stack.close('mc-tools', 'pick'); onOpenAddPlace({}); };
     };
     render();
     stack.open({ id: 'mc-tools', modal: true, el: box });

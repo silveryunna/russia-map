@@ -1,7 +1,7 @@
 // 统一主库本地存储（P1.2 起由 src/pages/trip/store.js 迁入 src/client/storage/，消除 client → pages 层级倒挂）
 // 职责：
 //  - IndexedDB（浏览器）/ 内存驱动（测试）纯驱动抽象；按 userId 分区库名隔离身份；
-//  - v6 主库包含 trips/visits/events/legs/meta/outbox/trackSessions/placeRatings/personalTaxonomy（v4 合并轨迹库，v5 个人评分，v6 个人分类行级表，跨库迁移见 local-db.js）；
+//  - v7 主库包含 trips/visits/events/legs/meta/outbox/trackSessions/placeRatings/personalTaxonomy/customPlaces（v4 轨迹，v5 评分，v6 分类行，v7 私有自定义点，跨库迁移见 local-db.js）；
 //  - syncOutbox=true 时（登录成员库）：业务写与 Outbox 入队在**同一个 readwrite 事务**提交（废除「先写库再异步桥补 Outbox」的崩溃窗口），
 //    且所有 notify 都在事务提交成功（IDB oncomplete / 内存事务无异常完成）之后才广播（事务回滚绝不误报已保存）；
 //  - applyRemoteChanges（远端落库）只写业务表、绝不反向入 Outbox；支持 leg 与 force 强制以服务端权威值覆盖（Discard/保留服务端用）。
@@ -15,10 +15,22 @@ import { planOutboxEnqueue, entityKeyOf, newMutationId } from './outbox.js';
 import { buildPlaceRatingRecord, validatePlaceRatingData, placeRatingSyncData, legacyRatingToPlaceFields } from '../../domain/place-rating.js';
 import { personalTaxonomySyncData, validatePersonalTaxonomyData, validateTaxonomyDraft } from '../../domain/taxonomy/model.js';
 import { sessionToCloudMeta } from '../../domain/track/meta-mapper.js';
+import { buildCustomPlaceRecord, validateCustomPlaceData, customPlaceSyncData } from '../../domain/place/place-custom.js';
 
 export const TRIP_DB_NAME = 'travel-trips';
-export const TRIP_DB_VERSION = 6; // v6：新增 personalTaxonomy（个人分类行级实体入主库）；v5 placeRatings；v4 trackSessions；业务写与 outbox 同库同事务
-export const TRIP_STORES = ['trips', 'visits', 'events', 'legs', 'meta', 'outbox', 'trackSessions', 'placeRatings', 'personalTaxonomy'];
+export const TRIP_DB_VERSION = 7; // v7：新增 customPlaces（P4 私有自定义点位 CustomPlace）；v6 personalTaxonomy；v5 placeRatings；v4 trackSessions
+export const TRIP_STORES = ['trips', 'visits', 'events', 'legs', 'meta', 'outbox', 'trackSessions', 'placeRatings', 'personalTaxonomy', 'customPlaces'];
+
+/** 同步实体类型 → 主库 objectStore 唯一映射表（白名单过滤、远端落库、setServerRevision 共用这一张表，杜绝改一处漏一处静默丢拉） */
+export const ENTITY_STORE_MAP = Object.freeze({
+  trip: 'trips',
+  visit: 'visits',
+  leg: 'legs',
+  place_rating: 'placeRatings',
+  taxonomy_personal: 'personalTaxonomy',
+  track_meta: 'trackSessions',
+  custom_place: 'customPlaces',
+});
 
 export function dbNameForUser(userId) {
   return userId ? `${TRIP_DB_NAME}-u-${encodeURIComponent(String(userId))}` : TRIP_DB_NAME;
@@ -288,6 +300,10 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
   const personalTaxonomyOutboxEntry = (r) => ({
     entity: 'taxonomy_personal', entityId: r.id, op: r.deletedAt ? 'delete' : 'upsert',
     data: r.deletedAt ? null : personalTaxonomySyncData(r, r.id), baseRevision: r.serverRevision || 0,
+  });
+  const customPlaceOutboxEntry = (r) => ({
+    entity: 'custom_place', entityId: r.id, op: r.deletedAt ? 'delete' : 'upsert',
+    data: r.deletedAt ? null : customPlaceSyncData(r), visibility: 'private', baseRevision: r.serverRevision || 0,
   });
 
   async function listTrips(filter = {}) {
@@ -692,6 +708,49 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
     });
   }
 
+  // ── P4 私有自定义点位 customPlaces：主库原生表，成员库业务写与 Outbox 同一 IDB 事务，游客库纯本机零入队 ──
+  async function listCustomPlaces({ includeDeleted = false } = {}) {
+    const rows = await driver.getAll('customPlaces');
+    return rows.filter((r) => includeDeleted || !r.deletedAt).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }
+  async function getCustomPlace(id) {
+    const r = await driver.get('customPlaces', id);
+    return r && !r.deletedAt ? r : null;
+  }
+  async function saveCustomPlace(input = {}) {
+    const id = String(input.id || (input.record && input.record.id) || '');
+    if (!id) return { ok: false, error: '缺少自定义点位 id（cp_…）' };
+    return enqueueWrite(async () => {
+      const res = await transact(withOutboxStores(['customPlaces']), async (tx) => {
+        const existing = await tx.get('customPlaces', id);
+        const rec = buildCustomPlaceRecord({ ...input, id }, { now: now(), existing, id });
+        const err = validateCustomPlaceData(customPlaceSyncData(rec), id);
+        if (err) return { ok: false, error: err };
+        await tx.put('customPlaces', rec);
+        if (outboxOn) await enqueueOutboxInTx(tx, [customPlaceOutboxEntry(rec)]);
+        return { ok: true, record: rec };
+      });
+      if (res.ok) notify('customPlaces', { id, customPlaceId: id });
+      return res;
+    });
+  }
+  async function deleteCustomPlace(id) {
+    if (!id) return { ok: false, error: '缺少自定义点位 id' };
+    return enqueueWrite(async () => {
+      const res = await transact(withOutboxStores(['customPlaces']), async (tx) => {
+        const existing = await tx.get('customPlaces', id);
+        if (!existing || existing.deletedAt) return { ok: true, deleted: false };
+        const stamp = now();
+        const tomb = { ...existing, deletedAt: stamp, updatedAt: stamp };
+        await tx.put('customPlaces', tomb);
+        if (outboxOn) await enqueueOutboxInTx(tx, [customPlaceOutboxEntry(tomb)]);
+        return { ok: true, deleted: true };
+      });
+      if (res.deleted) notify('customPlaces', { id, customPlaceId: id, deleted: true });
+      return res;
+    });
+  }
+
   // 本地存量迁移：把 visits 表上的旧 rating 迁入 placeRatings 并从 visits 剥离（单 IDB 事务、同事务入 Outbox、幂等）
   async function migrateVisitRatingsIntoPlaceRatings() {
     return enqueueWrite(async () => {
@@ -877,6 +936,7 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
       trackSessions: await driver.getAll('trackSessions'),
       placeRatings: (await driver.getAll('placeRatings')).filter(r => !r.deletedAt),
       personalTaxonomy: (await driver.getAll('personalTaxonomy')).filter(r => !r.deletedAt),
+      customPlaces: (await driver.getAll('customPlaces')).filter(r => !r.deletedAt),
       outbox: await driver.getAll('outbox'),
       ...(localExtras ? { localExtras } : {}),
     };
@@ -942,6 +1002,16 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
       }
     }
     const importTaxRows = [...taxRowMap.values()];
+    const inCustomPlaces = Array.isArray(payload && payload.customPlaces) ? payload.customPlaces : [];
+    const customMap = new Map();
+    for (const r of inCustomPlaces) {
+      if (!r || typeof r !== 'object') continue;
+      const cid = String(r.id || '');
+      if (!/^cp_[A-Za-z0-9_-]{1,60}$/.test(cid)) continue;
+      const rec = buildCustomPlaceRecord({ ...r, id: cid }, { now: now(), id: cid });
+      if (!validateCustomPlaceData(customPlaceSyncData(rec), cid)) customMap.set(cid, rec);
+    }
+    const importCustomPlaces = [...customMap.values()];
 
     const badTrips = trips.map(validateTrip).filter(r => !r.ok);
     const badVisits = cleanVisits.map(validateVisit).filter(r => !r.ok);
@@ -952,7 +1022,7 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
     }
 
     const storesNeeded = [...new Set([
-      'trips', 'visits', 'events', 'legs', 'placeRatings', 'personalTaxonomy',
+      'trips', 'visits', 'events', 'legs', 'placeRatings', 'personalTaxonomy', 'customPlaces',
       ...(inTracks ? ['trackSessions'] : []),
       ...((outboxOn || inOutbox) ? ['outbox'] : []),
     ])];
@@ -1018,6 +1088,7 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
         }
 
         if (mode === 'replace') await tx.clear('personalTaxonomy');
+        if (mode === 'replace') await tx.clear('customPlaces');
         let tracksImported = 0;
         if (inTracks) {
           if (mode === 'replace') await tx.clear('trackSessions');
@@ -1070,14 +1141,22 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
           await tx.put('personalTaxonomy', r);
           writtenTaxRows.push(r);
         }
+        const writtenCustomPlaces = [];
+        for (const r of importCustomPlaces) {
+          const cur = await tx.get('customPlaces', r.id);
+          if (cur && mode !== 'replace') continue; // merge 本机已有优先，不静默冲掉
+          await tx.put('customPlaces', r);
+          writtenCustomPlaces.push(r);
+        }
         if (outboxOn) {
-          const obEntries = [...writtenTrips.map(tripOutboxEntry), ...writtenVisits.map(visitOutboxEntry), ...writtenLegs.map(legOutboxEntry), ...writtenPlaceRatings.map(placeRatingOutboxEntry), ...writtenTaxRows.map(personalTaxonomyOutboxEntry)];
+          const obEntries = [...writtenTrips.map(tripOutboxEntry), ...writtenVisits.map(visitOutboxEntry), ...writtenLegs.map(legOutboxEntry), ...writtenPlaceRatings.map(placeRatingOutboxEntry), ...writtenTaxRows.map(personalTaxonomyOutboxEntry), ...writtenCustomPlaces.map(customPlaceOutboxEntry)];
           await enqueueOutboxInTx(tx, obEntries);
         }
 
-        return { ...stats, tracksImported, placeRatingsImported: writtenPlaceRatings.length, personalTaxonomyImported: writtenTaxRows.length, outboxRestored };
+        return { ...stats, tracksImported, placeRatingsImported: writtenPlaceRatings.length, personalTaxonomyImported: writtenTaxRows.length, customPlacesImported: writtenCustomPlaces.length, outboxRestored };
       }));
       if (res.ok) {
+        notify('customPlaces', { imported: res.customPlacesImported || 0 });
         notify('import', { mode, added: res.added, updated: res.updated, skipped: res.skipped, conflicts: res.conflicts, visitsAdded: res.visitsAdded, tracksImported: res.tracksImported });
         if (payload.localExtras && typeof applyExtras === 'function') {
           try { applyExtras(payload.localExtras); } catch { /* 草稿恢复失败不回滚已提交业务 */ }
@@ -1215,9 +1294,9 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
   // 云端同步专用：批量写入远端实体状态（单事务，不触发 Outbox；force=true 忽略本地 serverRevision 防回退检查，供 Discard/保留服务端权威覆盖）
   async function applyRemoteChanges(changes = [], { force = false } = {}) {
     if (!Array.isArray(changes) || !changes.length) return { ok: true, applied: 0 };
-    const valid = changes.filter(ch => ch && (ch.entity === 'trip' || ch.entity === 'visit' || ch.entity === 'leg' || ch.entity === 'place_rating' || ch.entity === 'taxonomy_personal' || ch.entity === 'track_meta') && ch.id);
+    const valid = changes.filter(ch => ch && Object.prototype.hasOwnProperty.call(ENTITY_STORE_MAP, ch.entity) && ch.id);
     if (!valid.length) return { ok: true, applied: 0 };
-    const storeForEntity = (e) => (e === 'trip' ? 'trips' : (e === 'visit' ? 'visits' : (e === 'leg' ? 'legs' : (e === 'taxonomy_personal' ? 'personalTaxonomy' : (e === 'track_meta' ? 'trackSessions' : 'placeRatings')))));
+    const storeForEntity = (e) => ENTITY_STORE_MAP[e];
     const storeNames = [...new Set(valid.map(ch => storeForEntity(ch.entity)))];
     return enqueueWrite(async () => {
       const res = await transact(storeNames, async (tx) => {
@@ -1279,6 +1358,22 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
             const rec = { id: ch.id, categoryId: draftData.categoryId, facets: [...draftData.facets], serverRevision: srvRev, updatedAt: now() };
             await tx.put('personalTaxonomy', rec);
             applied += 1;
+          } else if (ch.entity === 'custom_place') {
+            const existing = await tx.get('customPlaces', ch.id);
+            if (!force && existing && Number(existing.serverRevision || 0) > srvRev) continue;
+            if (delAt) {
+              const tomb = { ...(existing || {}), id: ch.id, deletedAt: delAt, serverRevision: srvRev, updatedAt: now() };
+              await tx.put('customPlaces', tomb);
+              applied += 1;
+              continue;
+            }
+            const wire = ch.data && typeof ch.data === 'object' ? ch.data : {};
+            const rec = buildCustomPlaceRecord({ ...wire, id: ch.id }, { now: now(), existing, id: ch.id });
+            rec.serverRevision = srvRev;
+            delete rec.deletedAt;
+            if (validateCustomPlaceData(customPlaceSyncData(rec), ch.id)) continue;
+            await tx.put('customPlaces', rec);
+            applied += 1;
           } else if (ch.entity === 'place_rating') {
             const existing = await tx.get('placeRatings', ch.id);
             if (!force && existing && Number(existing.serverRevision || 0) > srvRev) continue;
@@ -1318,7 +1413,7 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
   // 本地成功 push 后仅更新 serverRevision（不动本地 revision、不触发 outbox）
   async function setServerRevision(entity, id, serverRevision) {
     if (!Number.isInteger(serverRevision) || serverRevision < 0) return;
-    const storeName = entity === 'trip' ? 'trips' : (entity === 'visit' ? 'visits' : (entity === 'leg' ? 'legs' : (entity === 'taxonomy_personal' ? 'personalTaxonomy' : (entity === 'track_meta' ? 'trackSessions' : (entity === 'place_rating' ? 'placeRatings' : null)))));
+    const storeName = Object.prototype.hasOwnProperty.call(ENTITY_STORE_MAP, entity) ? ENTITY_STORE_MAP[entity] : null;
     if (!storeName) return;
     await enqueueWrite(() => transact([storeName], async (tx) => {
       const cur = await tx.get(storeName, id);
@@ -1380,6 +1475,10 @@ export async function openTripStore({ driver = createMemoryDriver(), now = () =>
     listPersonalTaxonomyDrafts,
     savePersonalTaxonomy,
     deletePersonalTaxonomy,
+    listCustomPlaces,
+    getCustomPlace,
+    saveCustomPlace,
+    deleteCustomPlace,
     importPersonalTaxonomyBatch,
     migrateLegacyPersonalTaxonomy,
     exportAll,

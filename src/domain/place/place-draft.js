@@ -101,6 +101,7 @@ export function normalizePlaceDraft(input = {}, options = {}) {
   copyTrim('shortNote', 40);
   copyTrim('highlight', 600);
   copyTrim('note', 600);
+  copyTrim('hours', 80);
   copyTrim('cluster', 80);
   if (!draft.cluster) draft.cluster = '独立点位';
   if (src.url !== undefined && src.url !== null && String(src.url).trim()) draft.url = String(src.url).trim().slice(0, 300);
@@ -129,6 +130,7 @@ export function normalizePlaceDraft(input = {}, options = {}) {
   }
 
   // 6) 外部平台标识
+  if (src.sourceHashes && typeof src.sourceHashes === 'object' && !Array.isArray(src.sourceHashes)) draft.sourceHashes = { ...src.sourceHashes };
   if (src.externalRefs && typeof src.externalRefs === 'object' && !Array.isArray(src.externalRefs)) {
     const refs = {};
     for (const k of ['amap', 'osm', 'wikidata']) {
@@ -154,6 +156,75 @@ export function normalizePlaceDraft(input = {}, options = {}) {
     warnings,
     meta: { defaultDurationApplied: !(dRaw !== undefined && dRaw !== null && dRaw !== ''), coordsConvertedFromGcj: draft.coordsConvertedFrom === 'gcj02' },
   };
+}
+
+/**
+ * 外部来源候选（搜索结果 / 周边吸附 / 链接解析）填入草稿（纯函数，不改原 draft）：
+ *  - 定位核心组（name / lat / lon / categoryId / type）：只要用户未手动敲过该字段（!manualTouched）即可由候选更新；
+ *  - 资料补充组（name_local / name_en / hours / url / aliases）：只在草稿当前为空或 overwrite=true 时填入，绝不冲掉已有资料；
+ *  - 外部填入的字段同步记录 sourceHashes（值哈希判脏标记，供后续来源刷新识别人工修改）；用户手改时由 UI 清除对应 sourceHashes。
+ * 返回 { draft: 新草稿, skippedManual: [...字段中文名] }。
+ */
+export function applyCandidateToDraft(draft = {}, candidate = {}, { manualTouched = new Set(), overwrite = false } = {}) {
+  const next = { ...draft };
+  const sourceHashes = { ...(draft.sourceHashes || {}) };
+  const skipped = new Set();
+  const labelOf = { name: '名称', lat: '纬度', lon: '经度', categoryId: '分类', type: '类型', name_local: '当地名', name_en: '英文名', hours: '开放时间', url: '官网' };
+
+  const canCore = (k) => overwrite || !manualTouched.has(k);
+  const canFillOnly = (k) => overwrite || (!manualTouched.has(k) && (next[k] === undefined || next[k] === null || next[k] === '' || (Array.isArray(next[k]) && !next[k].length)));
+
+  if (candidate.name && String(candidate.name).trim()) {
+    if (canCore('name')) { next.name = String(candidate.name).trim(); sourceHashes.name = candidate.name.trim(); }
+    else skipped.add('名称');
+  }
+  if (Number.isFinite(Number(candidate.lat)) && Number.isFinite(Number(candidate.lon))) {
+    if (canCore('lat') && canCore('lon')) {
+      next.lat = Number(candidate.lat);
+      next.lon = Number(candidate.lon);
+      delete next.coordsConvertedFrom;
+      sourceHashes.lat = next.lat; sourceHashes.lon = next.lon;
+    } else { skipped.add('坐标'); }
+  }
+  if (candidate.categoryId && findCategoryNode(candidate.categoryId)) {
+    if (canCore('categoryId')) {
+      next.categoryId = candidate.categoryId;
+      sourceHashes.categoryId = candidate.categoryId;
+      if (candidate.type && CONTROLLED_TYPES.includes(candidate.type)) {
+        if (canCore('type')) { next.type = candidate.type; sourceHashes.type = candidate.type; }
+      } else if (!manualTouched.has('type')) {
+        const n = findCategoryNode(candidate.categoryId);
+        if (n && n.legacyTypes && n.legacyTypes[0]) { next.type = n.legacyTypes[0]; sourceHashes.type = next.type; }
+      }
+    } else skipped.add('分类');
+  } else if (candidate.type && CONTROLLED_TYPES.includes(candidate.type) && canCore('type')) {
+    next.type = candidate.type;
+    sourceHashes.type = candidate.type;
+    const cid = categoryIdForType(candidate.type);
+    if (cid !== 'uncategorized' && !manualTouched.has('categoryId')) { next.categoryId = cid; sourceHashes.categoryId = cid; }
+  }
+
+  for (const k of ['name_local', 'name_en', 'hours', 'url', 'city', 'country']) {
+    const v = candidate[k];
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      if (canFillOnly(k)) {
+        next[k] = String(v).trim();
+        sourceHashes[k] = next[k];
+      } else skipped.add(labelOf[k] || k);
+    }
+  }
+  if (candidate.aliases && canFillOnly('aliases')) {
+    next.aliases = Array.isArray(candidate.aliases) ? [...candidate.aliases] : [];
+  }
+  if (candidate.externalRefs && typeof candidate.externalRefs === 'object') {
+    const refs = { ...(next.externalRefs || {}) };
+    for (const [rk, rv] of Object.entries(candidate.externalRefs)) {
+      if (rv && (!refs[rk] || overwrite)) refs[rk] = rv;
+    }
+    next.externalRefs = refs;
+  }
+  next.sourceHashes = sourceHashes;
+  return { draft: next, skippedManual: [...skipped] };
 }
 
 /**

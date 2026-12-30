@@ -34,7 +34,7 @@ export const FORM_PRESETS = {
   placeEdit: {
     title: '点位资料',
     main: ['name', 'categoryId', 'type', 'city', 'lat', 'lon', 'estimatedDuration'],
-    advanced: ['name_local', 'name_en', 'aliases', 'shortLabel', 'shortNote', 'openCalendar', 'ticket', 'highlight', 'note', 'url', 'durationBasis'],
+    advanced: ['name_local', 'name_en', 'aliases', 'shortLabel', 'shortNote', 'hours', 'ticket', 'highlight', 'note', 'url', 'durationBasis'],
   },
 };
 
@@ -106,7 +106,7 @@ export function resolveFormPreset(name, draft = {}, { advancedOpen = false, fiel
     if (v === undefined && Array.isArray(f.readKeys)) { for (const rk of f.readKeys) if (draft[rk] !== undefined) { v = draft[rk]; break; } }
     const hasValue = Array.isArray(v) ? v.length > 0 : (v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === '') && !(typeof v === 'object' && Object.keys(v).length === 0));
     // openCalendar='unknown' / ticket='unknown' 不算已填有效值，避免新建空白点全部自动展开高级区
-    const meaningful = v === 'unknown' ? false : hasValue;
+    const meaningful = (v === 'unknown' || (f.default !== undefined && v === f.default)) ? false : hasValue;
     return advancedOpen || meaningful;
   });
   return {

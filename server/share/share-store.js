@@ -130,7 +130,18 @@ export function createShareStore({ db, pointsMap = null }) {
       for (const it of d.items || []) if (it && it.type === 'visit' && it.refId) placeIds.add(String(it.refId));
     }
     const minimalPlaces = {};
-    for (const pid of placeIds) if (places[pid]) minimalPlaces[pid] = places[pid];
+    const selCustomForShare = db.prepare('SELECT data_json FROM custom_places WHERE owner_id = ? AND id = ? AND deleted_at IS NULL');
+    for (const pid of placeIds) {
+      if (places[pid]) { minimalPlaces[pid] = places[pid]; continue; }
+      // S1 边界：仅内嵌「分享者本人」名下的私有自定义点最小只读几何快照（id/name/lat/lon/city），绝不读取他人私有点或私人备注
+      if (String(pid).startsWith('cp_')) {
+        const crow = selCustomForShare.get(ownerId, pid);
+        if (crow) {
+          const cp = parseJsonSafe(crow.data_json, null);
+          if (cp && cp.id) minimalPlaces[pid] = pickMinimalPlace(cp);
+        }
+      }
+    }
 
     const title = (typeof body.title === 'string' && body.title.trim() ? body.title.trim() : pubTrip.title).slice(0, 160) || '行程快照';
     const now = Date.now();
@@ -156,12 +167,17 @@ export function createShareStore({ db, pointsMap = null }) {
     const exp = resolveExpiry(now, body.expiresInDays, 30);
     if (exp && typeof exp === 'object' && exp.error) return { status: 400, body: { error: exp.error } };
 
+    let notePlace = pointId && places[pointId] ? places[pointId] : null;
+    if (!notePlace && pointId && String(pointId).startsWith('cp_')) {
+      const crow = db.prepare('SELECT data_json FROM custom_places WHERE owner_id = ? AND id = ? AND deleted_at IS NULL').get(ownerId, pointId);
+      if (crow) { const cp = parseJsonSafe(crow.data_json, null); if (cp && cp.id) notePlace = pickMinimalPlace(cp); }
+    }
     const payloadObj = {
       note: {
         title: row.title || '', body: row.body || '', pointId,
         tags: parseJsonSafe(row.tags_json, []), createdAt: row.created_at,
       },
-      place: pointId && places[pointId] ? places[pointId] : null,
+      place: notePlace,
     };
     const ins = insertPack({ ownerId, kind: 'note', title, sourceRef: noteId, payloadObj, createdAtMs: now, expiresAtMs: exp });
     if (ins.status) return ins;

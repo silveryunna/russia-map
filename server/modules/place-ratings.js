@@ -38,11 +38,12 @@ export function registerPlaceRatingRoutes(app, { db }) {
     for (const r of rows) {
       const p = parseRow(r);
       const item = { overall: p.overall, dims: p.dims, note: p.note };
-      if (r.visibility === 'public') {
+      const isCustomPid = String(r.place_id || '').startsWith('cp_');
+      if (r.visibility === 'public' && !isCustomPid) {
         publicList.push(item);
         teamList.push(item);
         friends.push({ ...item, author: r.author_display || r.author_username || '成员', visibility: 'public', isMine: !!(viewer && r.owner_id === viewer.id) });
-      } else if (r.visibility === 'team') {
+      } else if (r.visibility === 'team' && !isCustomPid) {
         teamList.push(item);
         if (viewer) friends.push({ ...item, author: r.author_display || r.author_username || '成员', visibility: 'team', isMine: r.owner_id === viewer.id });
       } else if (r.visibility === 'private') {
@@ -98,8 +99,10 @@ export function registerPlaceRatingRoutes(app, { db }) {
       const b = byPlace.get(r.place_id);
       if (!b) continue;
       const item = { overall: parseRow(r).overall, dims: parseRow(r).dims };
-      if (r.visibility === 'public') { b.pub.push(item); b.team.push(item); }
-      else if (r.visibility === 'team') b.team.push(item);
+      if (!String(r.place_id || '').startsWith('cp_')) {
+        if (r.visibility === 'public') { b.pub.push(item); b.team.push(item); }
+        else if (r.visibility === 'team') b.team.push(item);
+      }
       if (req.user && r.owner_id === req.user.id) {
         b.mineRow = { id: r.place_id, placeId: r.place_id, overall: item.overall, dims: item.dims, note: r.note || '', visibility: r.visibility, updatedAt: r.updated_at_ms };
       }

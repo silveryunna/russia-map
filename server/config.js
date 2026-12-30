@@ -37,5 +37,9 @@ export function readConfig(env = process.env) {
     // 照片磁盘水位保护闸（默认剩余 <2GB 拒绝新上传）与上传限流（每用户每分钟 60 次）
     photoMinFreeBytes: Number(env.PHOTO_MIN_FREE_BYTES || 2 * 1024 * 1024 * 1024),
     photoUploadPerMin: Number(env.PHOTO_UPLOAD_PER_MIN || 60),
+    // 点位外部搜索代理（K1）：高德 Web 服务 Key 只存服务端环境变量（不进前端/数据库），未配置时自动降级 OSM/Overpass
+    amapWebServiceKey: (env.AMAP_WEB_SERVICE_KEY || env.AMAP_WEB_KEY || '').trim(),
+    placeLookupTimeoutMs: Math.max(1500, Math.min(10000, Number(env.PLACE_LOOKUP_TIMEOUT_MS || 4500))),
+    amapPlaceDailyCap: Math.max(20, Number(env.AMAP_PLACE_DAILY_CAP || 500)),
   };
 }

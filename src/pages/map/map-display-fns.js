@@ -192,7 +192,7 @@ export function createDisplayFns(ctx) {
     // 搜索行 + 树表/卡片视图切换 + 排序切换
     html += `
       <div class="sb-tools">
-        <input class="sb-search" type="text" placeholder="搜索打卡点 / 类别 / 区域..." value="${ctx.esc(ctx.state.query)}">
+        <input class="sb-search" type="text" placeholder="搜索打卡点 / 类别 / 区域..." value="${ctx.esc(ctx.state.query)}"><button type="button" class="sb-add-place-btn" data-sb-add-place title="新建我的点位" aria-label="新建我的点位">+</button>
         <span class="sb-view-sw"><button type="button" class="${ctx.sbViewMode === 'tree' ? 'active' : ''}" data-sb-view="tree">树表</button><button type="button" class="${ctx.sbViewMode === 'cards' ? 'active' : ''}" data-sb-view="cards">卡片</button></span>
         ${ctx.state.myLoc ? `<button class="sb-sort${ctx.state.sortBy === 'distance' ? ' active' : ''}" data-sort title="按离我距离排序">⇅ 距离</button>` : ''}
       </div>`;

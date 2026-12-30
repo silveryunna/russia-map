@@ -5,6 +5,7 @@
 import { installAppNav } from './app-nav.js';
 import { renderIcpFooter } from './icp-footer.js';
 import { installUiBundleHealth } from './ui-bundle-health.js';
+import { installCustomPlacesSync } from '../client/place/custom-place-service.js';
 
 export function makeContainerHealthy(containerSelector, minNodes = 1) {
   return (doc) => {
@@ -37,6 +38,8 @@ export function installCommonChrome({
   if (icp) {
     try { Promise.resolve(renderIcpFooter()).catch(() => {}); } catch { /* ignore */ }
   }
+  // 私有自定义点统一挂进 PlaceDirectory（幂等；公共页只读合并，不碰公共数据）
+  try { installCustomPlacesSync(); } catch { /* 自定义点源异常不影响公共壳 */ }
   return installUiBundleHealth({
     ready,
     doc,

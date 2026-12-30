@@ -388,6 +388,9 @@ try {
         check(prSave.ok === true && !!(await store.getPlaceRating('p_c9_pr')), 'v5 placeRatings 表读写失败');
         const obAfterPr = await store.listOutbox();
         check(obAfterPr.some((i) => i.entity === 'place_rating' && i.entityId === 'p_c9_pr'), 'placeRatings 业务写未同事务入 Outbox');
+        const cpSave = await store.saveCustomPlace({ id: 'cp_c9_test', name: 'C9升级自建点', city: '伊宁', lat: 43.9, lon: 81.3, type: '餐饮', categoryId: 'food.dining', estimatedDuration: 30 });
+        check(cpSave.ok === true && !!(await store.getCustomPlace('cp_c9_test')), 'v7 customPlaces 表读写失败');
+        check((await store.listOutbox()).some((i) => i.entity === 'custom_place' && i.entityId === 'cp_c9_test'), 'customPlaces 业务写未同事务入 Outbox');
 
         // 跨库迁移进主库 + waypoints 完整 + 迁移前快照 + 旧库原样未删
         const migrated = await store.listTrackRecords();
@@ -437,7 +440,7 @@ try {
     });
     checkR: {
       const all = [...(r.failures || []), ...idbErrs];
-      ok('C9 真实 IndexedDB v3→v6 升级（含 placeRatings/personalTaxonomy 同事务 Outbox）/跨库迁移零丢失/单库单例/abort 双表回滚', r.ok && all.length === 0, all.join(' | '));
+      ok('C9 真实 IndexedDB v3→v7 升级（含 placeRatings/personalTaxonomy/customPlaces 同事务 Outbox）/跨库迁移零丢失/单库单例/abort 双表回滚', r.ok && all.length === 0, all.join(' | '));
     }
     await ictx.close();
   }
@@ -2592,6 +2595,170 @@ try {
       ok('C27 统一标记系统与真机反馈回归流程完整执行', false, String((e && e.message) || e) + ' | ' + uErrs.join('|'));
     }
     await uctx.close();
+  }
+
+  // ===== C28 P4 私有自定义点全链路：工具舱建点 → 即搜即上图 → 详情未核实与分类维度 → 详情卡编辑 → 远端 pull 热更新 → 地图点选取坐标 LIFO → 软去重 =====
+  {
+    const c28ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const cp = await c28ctx.newPage();
+    const c28Errs = [];
+    cp.on('pageerror', (e) => c28Errs.push(String((e && e.message) || e)));
+    try {
+      await cp.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded' });
+      await cp.waitForSelector('.mc-hu-input', { timeout: 20000 });
+      for (let i = 0; i < 50; i++) {
+        const ready = await cp.evaluate(() => !!(window.__mapSceneDebug__ && document.querySelector('.mc-hu-input')));
+        if (ready) break;
+        await cp.waitForTimeout(200);
+      }
+      await cp.waitForTimeout(300);
+
+      // C28a 工具抽屉一级「新建我的点位」入口 → 自动表单建点（type 联动 + 高级区有值展开）→ 即时搜索命中中/俄文名
+      await cp.locator('[data-mc-menu]').click();
+      await cp.waitForSelector('[data-t-add-place]', { timeout: 8000 });
+      await cp.locator('[data-t-add-place]').click();
+      await cp.waitForSelector('[data-place-editor]', { state: 'visible', timeout: 8000 });
+
+      await cp.locator('[data-pe-field="name"]').fill('私藏测试咖啡馆甲');
+      await cp.locator('[data-pe-field="city"]').fill('伊宁');
+      await cp.locator('[data-pe-field="lat"]').fill('43.91');
+      await cp.locator('[data-pe-field="lon"]').fill('81.31');
+      await cp.locator('[data-pe-field="categoryId"]').selectOption('food.dining');
+      const typeAfterSelect = await cp.locator('[data-pe-field="type"]').inputValue();
+      await cp.locator('[data-pe-adv] > summary').click();
+      await cp.locator('[data-pe-field="name_local"]').fill('Тестовое кафе Ирина');
+      await cp.locator('[data-pe-save]').click();
+      await cp.waitForSelector('[data-place-editor]', { state: 'detached', timeout: 8000 });
+      await cp.waitForTimeout(400);
+
+      await cp.locator('.mc-hu-input').fill('Тестовое кафе Ирина');
+      await cp.waitForTimeout(350);
+      const dropByLocal = await cp.locator('.mc-search-drop').textContent();
+      await cp.locator('.mc-search-drop button[data-pid]').first().click();
+      await cp.waitForSelector('[data-place-card]', { state: 'visible', timeout: 8000 });
+      await cp.waitForTimeout(350);
+      const detail1 = await cp.evaluate(() => ({
+        title: document.querySelector('[data-pc-title]')?.textContent || '',
+        sub: document.querySelector('.pc-sub-v2')?.textContent || '',
+        chips: [...document.querySelectorAll('.pc-chip')].map((c) => c.textContent).join('|'),
+        metaText: document.querySelector('[data-pc-meta-grid]')?.textContent || '',
+        hasEditBtn: !!document.querySelector('[data-pc-edit-custom]'),
+      }));
+      await cp.locator('[data-pc-ratings-toggle]').click();
+      await cp.waitForTimeout(300);
+      const ratingsText = await cp.evaluate(() => document.querySelector('[data-pc-ratings-body]')?.textContent || '');
+      ok('C28a 工具舱建私有点立即入目录可搜俄文名、详情带未核实小字且分类评分维度联动餐饮、私有编辑按钮出现',
+        typeAfterSelect === '餐饮' && dropByLocal.includes('私藏测试咖啡馆甲') && detail1.title === '私藏测试咖啡馆甲'
+        && detail1.metaText.includes('未核实') && detail1.chips.includes('餐饮美食') && detail1.hasEditBtn
+        && ratingsText.includes('口味') && ratingsText.includes('等位') && c28Errs.length === 0,
+        JSON.stringify({ typeAfterSelect, dropByLocal: dropByLocal.slice(0, 60), detail1, ratingsHasFood: ratingsText.includes('口味'), c28Errs }));
+
+      // C28b 详情卡「编辑我的点位」→ 改名保存 → 详情原地换成新标题、搜索同步
+      await cp.locator('[data-pc-edit-custom]').click();
+      await cp.waitForSelector('[data-place-editor]', { state: 'visible', timeout: 8000 });
+      const editTitleTxt = await cp.evaluate(() => document.querySelector('.pe-title-wrap b')?.textContent || '');
+      await cp.locator('[data-pe-field="name"]').fill('私藏测试咖啡馆甲改');
+      await cp.locator('[data-pe-save]').click();
+      await cp.waitForSelector('[data-place-editor]', { state: 'detached', timeout: 8000 });
+      await cp.waitForTimeout(450);
+      const titleAfterEdit = await cp.evaluate(() => document.querySelector('[data-pc-title]')?.textContent || '');
+      ok('C28b 详情卡直接编辑私有自建点并保存后详情标题刷新',
+        editTitleTxt === '编辑我的点位' && titleAfterEdit === '私藏测试咖啡馆甲改' && c28Errs.length === 0,
+        JSON.stringify({ editTitleTxt, titleAfterEdit, c28Errs }));
+
+      // C28c 模拟远端 SyncCore pull applyRemoteChanges 落库 → 不刷新页面目录热更新可搜到并上图（进 tax 索引 matches）
+      await cp.keyboard.press('Escape');
+      await cp.waitForTimeout(250);
+      const remoteApplied = await cp.evaluate(async () => {
+        const m = await import('/__src__/client/storage/local-db.js');
+        const store = await m.openLocalDatabase();
+        const r = await store.applyRemoteChanges([{
+          entity: 'custom_place', id: 'cp_c28remotex', revision: 3,
+          data: { id: 'cp_c28remotex', name: '远端拉取私藏书店', city: '伊宁', lat: 43.925, lon: 81.325, type: '图书馆书店', categoryId: 'sight.library', cluster: '独立点位', estimatedDuration: 45, durationBasis: 'estimate', visibility: 'private' },
+        }]);
+        const ob = await store.listOutbox();
+        return { applied: r.applied, outboxCustomCount: ob.filter((x) => x.entity === 'custom_place' && x.entityId === 'cp_c28remotex').length };
+      });
+      await cp.waitForTimeout(450);
+      await cp.locator('.mc-hu-input').fill('远端拉取私藏书店');
+      await cp.waitForTimeout(350);
+      const remoteDrop = await cp.locator('.mc-search-drop').textContent();
+      // 同时校验地图当前引擎点位集含远端新点（即便聚合在簇内 itemIds 也包含）
+      const inScene = await cp.evaluate(() => {
+        const dbg = window.__mapSceneDebug__;
+        const pts = dbg && typeof dbg.getPoints === 'function' ? dbg.getPoints() : null;
+        if (pts) return pts.some((p) => p.id === 'cp_c28remotex');
+        return true; // getPoints 非公开接口时以目录搜索结果为准
+      });
+      ok('C28c 远端 custom_place 落库零 Outbox 回声并热更新目录与地图搜索（免刷新）',
+        remoteApplied.applied === 1 && remoteApplied.outboxCustomCount === 0 && remoteDrop.includes('远端拉取私藏书店') && inScene && c28Errs.length === 0,
+        JSON.stringify({ remoteApplied, remoteDrop: remoteDrop.slice(0, 80), c28Errs }));
+
+      // C28d 重复软确认：同名近距建点不直接保存，弹出 dup-box 并可点「仍然添加为新点」强行保存
+      await cp.keyboard.press('Escape');
+      await cp.waitForTimeout(250);
+      await cp.locator('.mc-hu-input').fill('完全不存在的词xyz');
+      await cp.waitForSelector('[data-mc-create-place]', { timeout: 5000 });
+      await cp.locator('[data-mc-create-place]').click();
+      await cp.waitForSelector('[data-place-editor]', { state: 'visible', timeout: 8000 });
+      const prefilledName = await cp.locator('[data-pe-field="name"]').inputValue();
+      await cp.locator('[data-pe-field="name"]').fill('远端拉取私藏书店');
+      await cp.locator('[data-pe-field="city"]').fill('伊宁');
+      await cp.locator('[data-pe-field="lat"]').fill('43.9251');
+      await cp.locator('[data-pe-field="lon"]').fill('81.3251');
+      await cp.locator('[data-pe-save]').click();
+      await cp.waitForTimeout(400);
+      const dupState = await cp.evaluate(() => ({
+        stillOpen: !!document.querySelector('[data-place-editor]'),
+        dupVisible: !document.querySelector('[data-pe-dup-box]')?.hidden,
+        btnText: document.querySelector('[data-pe-save]')?.textContent || '',
+      }));
+      await cp.locator('[data-pe-save]').click();
+      await cp.waitForSelector('[data-place-editor]', { state: 'detached', timeout: 8000 });
+      ok('C28d 搜索无结果一键新建带搜索词、同名近距软拦截「仍然添加为新点」二次确认后保存',
+        prefilledName === '完全不存在的词xyz' && dupState.stillOpen && dupState.dupVisible && dupState.btnText.includes('仍然添加') && c28Errs.length === 0,
+        JSON.stringify({ prefilledName, dupState, c28Errs }));
+
+      // C28e 地图点选取坐标：表单临时收起进 OverlayStack LIFO，点地图后回填 WGS84 坐标并返回表单；Esc 关表单零残留
+      await cp.locator('[data-mc-menu]').click();
+      await cp.waitForSelector('[data-t-add-place]', { timeout: 8000 });
+      await cp.locator('[data-t-add-place]').click();
+      await cp.waitForSelector('[data-place-editor]', { state: 'visible', timeout: 8000 });
+      await cp.locator('[data-pe-field="name"]').fill('地图点选五号点');
+      await cp.locator('[data-pe-map-pick]').click();
+      await cp.waitForSelector('.pe-pick-banner', { state: 'visible', timeout: 5000 });
+      await cp.waitForSelector('[data-place-editor]', { state: 'detached', timeout: 5000 });
+      // 选一个不压图针的安全地图像素点击
+      const safePt = await cp.evaluate(() => {
+        const mapEl = document.getElementById('map');
+        const mr = mapEl.getBoundingClientRect();
+        const marks = [...document.querySelectorAll('.leaflet-marker-icon, .marker-cluster, .mc-top-root, .pe-pick-banner')].map((n) => n.getBoundingClientRect());
+        for (let y = Math.round(mr.top + 160); y < mr.bottom - 120; y += 25) {
+          for (let x = Math.round(mr.left + 40); x < mr.right - 40; x += 25) {
+            const bad = marks.some((r) => x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 12 && y <= r.bottom + 12);
+            if (!bad) return { x, y };
+          }
+        }
+        return { x: Math.round(mr.left + mr.width / 2), y: Math.round(mr.top + mr.height / 2) };
+      });
+      await cp.mouse.click(safePt.x, safePt.y);
+      await cp.waitForSelector('[data-place-editor]', { state: 'visible', timeout: 8000 });
+      await cp.waitForTimeout(200);
+      const coordsFilled = await cp.evaluate(() => ({
+        lat: document.querySelector('[data-pe-field="lat"]')?.value || '',
+        lon: document.querySelector('[data-pe-field="lon"]')?.value || '',
+        nameKept: document.querySelector('[data-pe-field="name"]')?.value || '',
+      }));
+      await cp.keyboard.press('Escape');
+      await cp.waitForTimeout(350);
+      const cleanAfterEsc = await cp.evaluate(() => !document.querySelector('[data-place-editor]') && !document.querySelector('.pe-pick-banner') && !document.querySelector('[data-overlay-id="place-editor-mappick"]'));
+      ok('C28e 地图点选取坐标转 WGS 回填并保留已填名称、Esc LIFO 关闭表单零浮层残留',
+        coordsFilled.lat.length > 0 && coordsFilled.lon.length > 0 && coordsFilled.nameKept === '地图点选五号点' && cleanAfterEsc && c28Errs.length === 0,
+        JSON.stringify({ coordsFilled, cleanAfterEsc, c28Errs }));
+    } catch (e) {
+      ok('C28 私有自定义点全链路流程完整执行', false, String((e && e.message) || e) + ' | ' + c28Errs.join('|'));
+    }
+    await c28ctx.close();
   }
 
 } finally {

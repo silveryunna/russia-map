@@ -69,7 +69,8 @@
 - 所有页面模块改 `mount(el, ctx) → dispose`（模块顶层零 DOM/window/localStorage 写/订阅副作用，chunk 隔离门守住）。先在**窄屏/App** 上轻量壳与 `MapView` KeepAlive（桌面保留宽屏布局与 `.html` 深链兼容映射）；`map.js` 瘦身 `<300` 行纯组装，内页按确认方向**一次只迁一页**验收后再下一页。
 
 ### P4 · 私有建点建线与 Map Studio（注册进既有 `SyncCore`）+ 远期项储备
-- `CustomPlace`（`cp_<uuid>`）/ `CustomRoute`（`cr_<uuid>`）走**既有 `SyncCore` 适配器**（严禁再开新同步通道）；`PlaceDirectory` 统一查询公共与私有要素；`SharePack` 内嵌自定义要素几何快照。未接线的区间合并孤儿模块 `import-merge.js` 已于 2026-12-30 瘦身第 1 批连同测试一并删除（未来若做合并去重按新契约重写）。
+- `CustomPlace`（`cp_<id>`）**已于 2026-12-31 提前落地（方案 A 批次 2）**：走既有 `SyncCore` `/sync/v2` 行级实体（迁移 `018_custom_places.sql` + 默认行 adapter + 主库 DB v7 `customPlaces` 同事务 Outbox + `ENTITY_STORE_MAP` 单表映射）；`PlaceDirectory` 统一合并查询并支持 `subscribe`/`refresh` 热更新；`SharePack` 内嵌本人自定义点最小只读几何快照（S1）；另同步交付 `FieldSpec` 自动建点表单、外部多源代理（高德可选 Key 藏服务端 / OSM 限流 / Overpass 周边）、公共提案转公共 CLI。
+- `CustomRoute`（`cr_<uuid>`）与 W5 完整 ChangeSet/合并收件箱 **仍为后续待施工项**（届时同样走既有 `SyncCore` 适配器与 `PlaceDirectory` 出口，严禁另开同步通道）。未接线的区间合并孤儿模块 `import-merge.js` 已于 2026-12-30 瘦身第 1 批连同测试一并删除（未来若做合并去重按新契约重写）。
 - Map Studio 独立懒加载工作台（GeoJSON/GPX `<rte>`→`CuratedRoute` vs `<trk>`→`TrackSession` 严格分流预览、CSV 分类人工指派、个人草稿与公共 Git 补丁提案分离）；三类线（`CuratedRoute`/`RouteGeometry`/`TrackSession`）统一走 `MapEngine` 图层插件；收编 `overlays.json` 5 条线（示意线标 `kind:'schematic'`）。
 - 原生录制改进（若需改 Java 再发一次 APK）：分页读点 `readPoints({offset, limit})` 替代停止时一次导出 5 万点 JSON、原生状态事件推送替代 2s 轮询、「上次未结束录制恢复」引导；`TrackRecorder` 锁屏/国产 ROM 保活真机测试与电池白名单引导。
 - **远期储备（已拍板记录，近期不动工）**：

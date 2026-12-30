@@ -26,6 +26,7 @@ import { registerTrackRoutes, purgeExpiredTrackTombstones, TRACK_LIMITS } from '
 import { registerPhotoRoutes } from './modules/photos.js';
 import { registerAlbumRoutes } from './modules/albums.js';
 import { registerCatalogSnapshotRoutes } from './modules/catalog-snapshot.js';
+import { registerPlaceLookupRoutes } from './modules/place-lookup.js';
 import { purgeExpiredTrash, sweepOrphanPhotoFiles } from './modules/photo-service.js';
 import { registerAdminToolRoutes } from './modules/admin-tools.js';
 import { createSyncCore } from './sync/core.js';
@@ -177,6 +178,7 @@ export function createApp(opts = {}) {
   registerPhotoRoutes(app, { db, tx, mediaDir: config.mediaDir, config, opts });
   registerAlbumRoutes(app, { db, tx });
   registerCatalogSnapshotRoutes(app, { config, opts: { publicDataDir: opts.publicDataDir || config.publicDataDir } });
+  registerPlaceLookupRoutes(app, { config, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.now ? { now: opts.now } : {}), ...(opts.sleepImpl ? { sleepImpl: opts.sleepImpl } : {}) });
   registerAdminToolRoutes(app, { db, config, mediaDir: config.mediaDir });
 
   return app;

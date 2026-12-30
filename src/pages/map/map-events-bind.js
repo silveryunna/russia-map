@@ -96,6 +96,10 @@ export function createMapEvents(ctx) {
     });
 
     body.addEventListener('click', (e) => {
+      if (e.target.closest('[data-sb-add-place]')) {
+        if (typeof ctx.openPlaceEditor === 'function') ctx.openPlaceEditor();
+        return;
+      }
       const viewBtn = e.target.closest('[data-sb-view]');
       if (viewBtn) {
         ctx.sbViewMode = viewBtn.dataset.sbView === 'cards' ? 'cards' : 'tree';

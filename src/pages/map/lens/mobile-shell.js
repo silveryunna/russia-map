@@ -101,6 +101,7 @@ export function mountMapMobileShell(opts) {
     onOpenGpx: (o) => openGpx(o),
     onOpenCalendar: () => openCalendar(),
     onOpenLayerPrefs: opts.onOpenLayerPrefs,
+    onOpenAddPlace: opts.onOpenAddPlace,
     onOpenLens: () => openLens(),
     onOpenOffline: () => { if (opts.onOpenOffline) opts.onOpenOffline(); else win.location.href = './today.html#offline-pack'; },
     onSetCollapsed: (v) => setCollapsed(v),
@@ -249,11 +250,12 @@ export function mountMapMobileShell(opts) {
   const searchBox = createLensSearch({
     win,
     getStackEl: () => root,
-    getPoints: () => opts.points || [],
+    getPoints: () => (typeof opts.getPoints === 'function' ? opts.getPoints() : (opts.points || [])),
     onSearch: opts.onSearch,
     onPickPoint: opts.onPickPoint,
     map: opts.map || null,
     onFocusChange: handleSearchFocus,
+    onOpenAddPlace: opts.onOpenAddPlace,
   });
 
   function handleFanAction(id) {

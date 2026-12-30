@@ -4,7 +4,7 @@
 //  - 凡带 factField 的字段自动进入账本管理清单（LEDGER_FACT_FIELDS / LEDGER_FACT_TO_POINT_KEY），
 //    build-points 的合并键与 check-facts 的交叉校验读取/映射都由此派生，不再两处手写。
 import { getCategoryNode, findCategoryNode, categoryIdForPoint, CATEGORY_NODES, CONTROLLED_TYPES } from '../taxonomy/registry.js';
-import { formatHoursText, formatTicketText, formatDurationText, formatCoordsConfidence } from './format-fields.js';
+import { formatHoursText, formatTicketText, formatDurationText, formatCoordsConfidence, formatOpenCalendarBrief } from './format-fields.js';
 import { CARD_FIELD_LAYOUTS, FORM_PRESETS, resolveSlotSpec, validateLayouts, derivePlacementsForField, resolveFormPreset } from './card-layouts.js';
 
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -120,6 +120,12 @@ const RAW_FIELDS = [
     input: { widget: 'tags', placeholder: '逗号分隔标签', group: 'advanced' },
   },
   {
+    key: 'hours', label: '开放时间说明', type: 'text', owner: 'base', editable: true,
+    value: (p) => (typeof p.hours === 'string' && p.hours.trim() ? p.hours.trim() : formatOpenCalendarBrief(p.openCalendar)),
+    format: (v) => textFmt(v),
+    input: { widget: 'text', placeholder: '如 周二至周日 10:00-18:00（也可由在线搜索带入）', group: 'advanced', maxLength: 80 },
+  },
+  {
     key: 'openCalendar', label: '开放时段', type: 'schedule', owner: 'facts', factField: 'openCalendar', editable: true,
     value: (p) => formatHoursText(p),
     format: (r) => ({ label: '开放', text: r.text, muted: !!r.unknown, hidden: false }),
@@ -137,7 +143,7 @@ const RAW_FIELDS = [
     input: { widget: 'number', placeholder: '分钟（1–720，未实测自动标未核实）', group: 'main', order: 7, min: 1, max: 720 },
   },
   {
-    key: 'durationBasis', label: '停留依据', type: 'select', owner: 'base', editable: true,
+    key: 'durationBasis', label: '停留依据', type: 'select', owner: 'base', editable: true, default: 'estimate',
     options: () => [{ value: 'estimate', label: '估算（标未核实）' }, { value: 'measured', label: '人工实测' }],
     value: (p) => (p.durationBasis === 'measured' ? 'measured' : (p.estimatedDuration ? 'estimate' : '')),
     format: (v) => textFmt(v === 'measured' ? '人工实测' : (v === 'estimate' ? '估算' : '')),

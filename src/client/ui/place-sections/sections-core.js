@@ -198,6 +198,14 @@ export function navSection(sctx) {
         a2.setAttribute('data-pc-map-view', '1');
         links.appendChild(a2);
       }
+      if (vm.point && vm.point.isCustomPlace && typeof a.onEditCustomPlace === 'function') {
+        const eb = el('button', 'pc-sub-link', '编辑我的点位');
+        eb.type = 'button';
+        eb.setAttribute('data-pc-edit-custom', '1');
+        eb.style.border = '0'; eb.style.background = 'transparent'; eb.style.cursor = 'pointer'; eb.style.padding = '0';
+        eb.addEventListener('click', (e) => { e.stopPropagation(); a.onEditCustomPlace(vm.point); });
+        links.appendChild(eb);
+      }
     },
     dispose() { primary.removeEventListener('click', onPrimaryClick); box.remove(); },
   };

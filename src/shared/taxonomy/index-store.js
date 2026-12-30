@@ -91,7 +91,8 @@ export function createTaxonomyIndex({ points = [], drafts, personalDrafts, publi
   }
 
   function matches(p, catFilter, facetFilter) {
-    const b = p && effectiveMap.get(p.id);
+    // 未在 baseMap 水合的新点（如刚新增的私有自定义点）回退计算基础绑定，绝不误杀为不匹配
+    const b = p && (effectiveMap.get(p.id) || computeBaseBinding(p));
     if (!b) return false;
     const cats = catFilter || new Set();
     const facs = facetFilter || new Set();
@@ -150,8 +151,32 @@ export function createTaxonomyIndex({ points = [], drafts, personalDrafts, publi
     return { ok: true, count: ids.length, ids, persisted };
   }
 
+  /** 增量/全量对齐基础点位集合（供私有自定义点增删改后热更新分类索引；保留 personalMap 草稿，重算受影响绑定并一次批量通知） */
+  function reconcileBasePoints(nextPoints = []) {
+    const nextBase = new Map();
+    for (const p of nextPoints || []) if (p && p.id) nextBase.set(p.id, computeBaseBinding(p));
+    const affectedIds = new Set([...baseMap.keys(), ...nextBase.keys()]);
+    const changed = [];
+    const allIds = new Set([...affectedIds, ...personalMap.keys()]);
+    for (const id of affectedIds) {
+      const prev = effectiveMap.has(id) ? effectiveMap.get(id) : null;
+      if (nextBase.has(id)) {
+        baseMap.set(id, nextBase.get(id));
+        const eff = recomputeOne(id);
+        if (!prev || bindingSig(prev) !== bindingSig(eff)) changed.push(id);
+      } else {
+        baseMap.delete(id);
+        effectiveMap.delete(id);
+        if (prev) changed.push(id);
+      }
+    }
+    notify(changed);
+    return { ok: true, changedIds: changed, count: nextBase.size };
+  }
+
   return {
     categoryIdOfPoint,
+    reconcileBasePoints,
     bindingOf,
     matches,
     formDraftFor,

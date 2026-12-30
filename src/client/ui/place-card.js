@@ -28,6 +28,7 @@ export function createPlaceCard(opts = {}) {
       getNavTarget: opts.getNavTarget,
       getStore: opts.getStore,
       onAfterSave: opts.onAfterSave,
+      onEditCustomPlace: opts.onEditCustomPlace,
       onTaxonomyChanged: opts.onTaxonomyChanged,
       onLocateOnMap: opts.onLocateOnMap,
       showToast: opts.showToast,

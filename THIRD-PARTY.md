@@ -106,3 +106,5 @@ ISC License 全文（`@openstreetmap/id-tagging-schema`，Copyright (c) iD Contr
 
 - 孤儿空文件清理：删除 `data/friend-aliases.json`（内容为 `{}` 且全站代码 0 引用的历史空壳）；点位别名统一走点位自带 `aliases` 字段（`place-schema.js` 正式字段）与统一搜索 `search-places.js`。
 - 公共点位 id 上限放宽为 `pNNN/pNNNN`（`/^p\d{3,4}$/`）、允许同名（软去重走 `place-merge.js` 外部 ID 优先 + `data/place-dedup-ignores.json` 忽略配对账本），均不涉及第三方代码许可变化。
+
+> 批次 2（P4 私有自定义点、多源搜索代理、自动表单 Sheet、SharePack S1）说明：全部为按本仓库契约 clean-room 自写代码，未复制或改编任何 AGPL/GPL 或无许可证仓库源码；未新增任何 npm 依赖（仍复用批次 1 已登记的 `@mapbox/togeojson` 等宽松许可包与仓库自有 `zod`）。

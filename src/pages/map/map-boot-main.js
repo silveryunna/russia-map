@@ -6,6 +6,7 @@ import { createCheckinArmMachine } from '../../domain/map/checkin-arm.js';
 import { createCheckinArmView } from './checkin-arm-view.js';
 import { createDetailPresenter } from '../../client/ui/detail-presenter.js';
 import { mountMapMobileShell } from './lens/mobile-shell.js';
+import { openPlaceEditor as openPlaceEditorBridge } from '../../client/place/open-place-editor.js';
 import { loadLensFilter, saveLensFilter, reduceLensFilter } from '../../domain/map/lens-filter.js';
 import { sanitizeMapFilter } from '../../domain/map/layer-filter.js';
 import { readToken } from '../../shared/auth-session.js';
@@ -59,6 +60,7 @@ export function createMapBoot(ctx) {
     initTheme();
 
     const placeDir = getPlaceDirectory();
+    try { const m = await import('../../client/place/custom-place-service.js'); m.installCustomPlacesSync({ directory: placeDir }); } catch { /* 私有源不可用时仅公共点 */ }
     const [rVisitRepo, rPoints, rRoutes, rMeta, rOverlays, chinaBoundaryData, ratingsData, rRegionIndex, rGitCategoryOverrides] = await Promise.all([
       openVisitRepository({
         onChange: (checkins) => {
@@ -107,6 +109,45 @@ export function createMapBoot(ctx) {
       ctx.refreshMarkers();
       ctx.renderSidebar();
     });
+    // P4 私有自定义点热更新：目录 subscribe 触发后一次性原子替换 ctx.points / pointById / pointByName，
+    // 对齐分类索引 baseMap（新点立即可被筛选、个人分类覆盖可用），同步增量重绘场景（不动相机、0 setTimeout、无闪屏）。
+    {
+      let dirRefreshQueued = false;
+      let disposedDirRefresh = false;
+      const runDirRefresh = async () => {
+        if (disposedDirRefresh) return;
+        try {
+          const all = await placeDir.getAll();
+          const nextPoints = filterVisiblePoints(all, ctx.regionIndex);
+          ctx.points = nextPoints;
+          ctx.pointById = new Map(nextPoints.map((p) => [p.id, p]));
+          ctx.pointByName = new Map(nextPoints.map((p) => [p.name, p]));
+          if (ctx.meta && Array.isArray(ctx.meta.cities)) {
+            const cities = new Set(ctx.meta.cities);
+            for (const p of nextPoints) if (p && p.city) cities.add(p.city);
+            ctx.meta.cities = [...cities];
+          }
+          if (ctx.taxRuntime && typeof ctx.taxRuntime.reconcileBasePoints === 'function') {
+            ctx.taxRuntime.reconcileBasePoints(nextPoints);
+          }
+          if (ctx.map) {
+            ctx.refreshMarkers();
+            ctx.renderSidebar();
+            if (typeof ctx.renderChrome === 'function') ctx.renderChrome();
+          }
+        } catch { /* 单次刷新失败保留现有地图状态 */ }
+      };
+      ctx.unsubscribePlaceDirectory = placeDir.subscribe(() => {
+        if (disposedDirRefresh || dirRefreshQueued) return;
+        dirRefreshQueued = true;
+        Promise.resolve().then(() => {
+          dirRefreshQueued = false;
+          void runDirRefresh();
+        });
+      });
+      ctx.refreshCustomPlacesNow = runDirRefresh;
+    }
+
     window.addEventListener('niuma-pin-coating-change', (e) => {
       ctx.pinCoatingMode = (e && e.detail && e.detail.mode) || 'category';
       ctx.refreshMarkers();
@@ -234,6 +275,15 @@ export function createMapBoot(ctx) {
       ctx.applyMapFilter({ type: 'apply-lens', next }, { save, fit });
     };
 
+    ctx.openPlaceEditor = (init = {}) => openPlaceEditorBridge({
+      map: ctx.map,
+      mapOverlayStack: ctx.mapOverlayStack,
+      defaultCity: ctx.mapFilterState && ctx.mapFilterState.city && ctx.mapFilterState.city !== '全部' ? ctx.mapFilterState.city : '',
+      fromMapCoords: (lat, lon) => ctx.mapProjector.fromMap(lat, lon),
+      showToast: (m) => ctx.mapToast(m),
+      onOpenDetail: (p) => { if (p && ctx.detailPresenter) ctx.detailPresenter.open(p); },
+      ...init,
+    });
     ctx.mapMobileShell = mountMapMobileShell({
       overlayStack: ctx.mapOverlayStack,
       map: ctx.map,
@@ -246,6 +296,8 @@ export function createMapBoot(ctx) {
         ctx.commitLensFilter(lens, { save: false, fit: !!(lensMeta && lensMeta.fitView) });
       },
       onOpenLayerPrefs: () => { if (ctx.openLayerPrefsSheet) ctx.openLayerPrefsSheet(); },
+      onOpenAddPlace: (init) => ctx.openPlaceEditor(init || {}),
+      getPoints: () => ctx.points,
       onSearch: (q) => ctx.matchPoints(q).map((x) => x.p),
       onPickPoint: (p) => {
         const reset = reduceLensFilter(ctx.mapLensState, { type: 'reset' });

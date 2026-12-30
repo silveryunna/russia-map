@@ -70,7 +70,72 @@ const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|
   if (/rank\s*=\s*\(k\)/.test(pc)) fail('place-card.js 回潮魔法 rank 排序（应由 SECTION_NEEDS 拓扑排序）');
   if (mc.includes('p.shortLabel || p.name')) fail('mini-cards.js 回潮直读 p.shortLabel（应由 mini.title 布局槽位生成）');
   if (!pt.includes('fieldTextForSlot(')) fail('place-tile.js 未走统一 fieldTextForSlot 布局槽位');
+  if (!pc.includes('onEditCustomPlace: opts.onEditCustomPlace')) fail('place-card.js getActions 漏传 onEditCustomPlace 桥接');
   if (!bad) ok('字段/布局/详情卡/小卡单源静态契约全部保持（无 fields.js 复活、无 subtitleParts/rank/实例变量回潮）');
+}
+
+
+// 5) P4 custom_place 跨层注册一致性（根治「服务端注册了同步实体，但客户端 trip-store 白名单漏改导致静默丢拉」）
+{
+  const { ENTITY_STORE_MAP, TRIP_STORES } = await import('../src/client/storage/trip-store.js');
+  const adaptersTxt = readFileSync(resolve(ROOT, 'server/sync/adapters.js'), 'utf8');
+  const storeTxt = readFileSync(resolve(ROOT, 'src/client/storage/trip-store.js'), 'utf8');
+  if (!adaptersTxt.includes("entityType: 'custom_place'")) fail('server/sync/adapters.js 未注册 custom_place');
+  if (ENTITY_STORE_MAP.custom_place !== 'customPlaces') fail('trip-store ENTITY_STORE_MAP 缺少 custom_place → customPlaces 映射');
+  if (!TRIP_STORES.includes('customPlaces')) fail('trip-store TRIP_STORES 缺少 customPlaces 表');
+  for (const key of ['customPlaces', 'listCustomPlaces', 'saveCustomPlace', 'deleteCustomPlace']) {
+    if (!storeTxt.includes(key)) fail(`trip-store 缺少 ${key}`);
+  }
+  if (!existsSync(resolve(ROOT, 'server/db/migrations/018_custom_places.sql'))) fail('缺少迁移 018_custom_places.sql');
+  for (const e of ['trip', 'visit', 'leg', 'place_rating', 'taxonomy_personal', 'custom_place']) {
+    if (!ENTITY_STORE_MAP[e]) fail(`ENTITY_STORE_MAP 缺少默认行同步实体 ${e}`);
+  }
+  if (!bad) ok('custom_place 跨层注册一致（服务端 adapter、迁移 018、ENTITY_STORE_MAP、TRIP_STORES、CRUD 全部齐备）');
+}
+
+// 6) 后端可达 src/ 子图零外部 npm import（VPS 后端只 npm ci server/package.json，不装根 node_modules）
+{
+  function collectFiles(dir, out = []) {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const fp = resolve(dir, e.name);
+      if (e.isDirectory()) { if (e.name !== 'node_modules') collectFiles(fp, out); }
+      else if (e.name.endsWith('.js')) out.push(fp);
+    }
+    return out;
+  }
+  const resolveRel = (fromFile, spec) => {
+    if (!spec || !spec.startsWith('.')) return null;
+    const b = resolve(dirname(fromFile), spec);
+    for (const cand of [b, b + '.js', b + '.mjs']) if (existsSync(cand)) return cand;
+    return null;
+  };
+  const specsOf = (code) => {
+    const clean = stripComments(code);
+    const arr = [];
+    for (const m of clean.matchAll(/(?:import|export)\s+(?:[\w*$,\s{}]+\s+from\s+)?['"]([^'"]+)['"]/g)) arr.push(m[1]);
+    for (const m of clean.matchAll(/import\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) arr.push(m[1]);
+    return arr;
+  };
+  const seenSrc = new Set();
+  const queue = [];
+  for (const sf of collectFiles(resolve(ROOT, 'server'))) {
+    for (const s of specsOf(readFileSync(sf, 'utf8'))) {
+      const r = resolveRel(sf, s);
+      if (r && r.replace(/\\/g, '/').includes('/src/') && !seenSrc.has(r)) { seenSrc.add(r); queue.push(r); }
+    }
+  }
+  const npmHits = [];
+  while (queue.length) {
+    const f = queue.pop();
+    const code = readFileSync(f, 'utf8');
+    for (const s of specsOf(code)) {
+      if (!s.startsWith('.')) npmHits.push(`${f.slice(ROOT.length + 1).replace(/\\/g, '/')}: ${s}`);
+      const r = resolveRel(f, s);
+      if (r && r.replace(/\\/g, '/').includes('/src/') && !seenSrc.has(r)) { seenSrc.add(r); queue.push(r); }
+    }
+  }
+  if (npmHits.length) fail(`后端 server/ 可达的 src/ 共享模块引入了根 node_modules 外部包（VPS 部署会 import 崩溃）：${npmHits.join('、')}`);
+  else ok(`后端可达的 ${seenSrc.size} 个 src/ 共享模块零外部 npm import（VPS 后端运行时零缺包风险）`);
 }
 
 if (bad) { console.error(`\n点位架构适应度门失败 ${bad} 项`); process.exit(1); }

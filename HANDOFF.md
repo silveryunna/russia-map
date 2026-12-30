@@ -14,6 +14,16 @@
 - **上线与回滚**：`npm run publish`（自动 `build:data` + `check-data` + `npm test` + vite build/assemble + ESM/产物门 + **生产产物全 9 页浏览器行为门** → commit → push VPS `post-receive` → 服务器装配 `public/` + 后端 `npm ci` → 原子切 `/srv/niuma/current` 软链 + 重启 `niuma-api` → **自检 version.json sha 与 `/api/v1/health`（已不查 PHP）**，失败自动回滚）。
 - **安卓 APK**：当前分发 **`v2.0.4`（build 10）** 在服务器 `/srv/niuma/app/`（`release.json` 与 `niuma-travel.apk` 持久化，公网下载 `https://julyyunna.art/app/niuma-travel.apk`），下载页 `https://julyyunna.art/app/`。构建需 **JDK 21**（`D:\DevTools\jdk-21`，`build-android.mjs` 自动指定）+ SDK `D:\DevTools\Android\Sdk`；正式命令 `npm run build:android -- --no-bump --upload`（自动构建 `site-out`、同版界面更新包、`cap sync`、`gradlew clean assembleRelease`、验签并安全上传 APK + 界面更新包做公网 sha256 核验）。旧 APK 自动备份在服务器 `/srv/niuma/app-backups/`。签名密钥备份三处：`D:\DevTools\android-keystore\`、`D:\KIMI\MAP\密钥归档-待转移NAS\android-keystore\`、VPS `/root/niuma-android-keystore-backup/`（密码不打印、不入 git；归档目录待转 NAS `dev/key-archive/`）。
 
+## 最新交接 · 2026-12-31（点位平台级重构 方案 A · 批次 2 P4 私有自定义点与多源建点闭环）
+
+- **代码与架构**：路线 1 保持代码 MIT（`THIRD-PARTY.md` 已登记），P4 `CustomPlace` 全链路落地：
+  - 服务端迁移 `018_custom_places.sql` + SyncCore `custom_place` 默认行 adapter（共 9 类实体）+ `place_rating` 对 `cp_` 强制 `private` 且公共/团队聚合 SQL 排除 `cp_`；主库 **DB v7** `customPlaces` 表与 `ENTITY_STORE_MAP` 单映射表；游客纯本机建点、成员多端同步、备份导出/恢复/游客首登并入全覆盖。
+  - `PlaceDirectory` provider 自动由 `installCommonChrome` 挂接 + 主库订阅微任务热刷新；地图原子替换 `ctx.points` 并 `reconcileBasePoints` 更新分类索引，建点/改点/删点免刷新立即上图与可搜。
+  - 多源建点表单 Sheet（工具舱一级入口、搜索下拉「新建我的点位」、桌面侧栏 `+`、私有详情卡「编辑我的点位」）：支持本地即时搜索参考、在线搜索（高德 Key 服务端可选配置，未配自动降级 OSM）、粘贴地图链接/坐标（本地先解析 + 服务端防 SSRF 短链解析）、地图点选（`fromMap` 转 WGS）+ 周边店名吸附、手改字段保护、软去重二次确认与忽略配对、保存并加入今日行程、导出 KML、导出公共提案（电脑 `tools/import-place-proposals.mjs` 转公共）与删除引用确认只解挂照片。
+  - SharePack S1：含 `cp_` 的行程/笔记分享由服务端内嵌分享者本人自定义点的最小只读快照（`id/name/lat/lon/city`），不泄露私人备注或 `owner_id`。
+- **发布方式（无需重打 APK）**：后端迁移与接口走 `npm run publish` 先上线；v2.0.4 App（`NATIVE_BRIDGE_API=2` 不变）通过 `npm run publish:ui-bundle` 发布手动界面更新包，在 App「我的 → 设置 → 数据 → 界面更新」里手动检查并安装即可（内置包仍是旧版功能，升级 APK 前回退内置也会回到旧版，属预期行为）。线上 sha 以实时 `/version.json` 与 `/api/v1/health` 为准。
+- **后续可选扩展**：在 VPS `/etc/niuma-api.env` 配入 `AMAP_WEB_SERVICE_KEY`（高德「Web 服务」类型 Key）后重启 `niuma-api` 即开启国内高德在线店名/周边搜索；`CustomRoute`（`cr_`）与 W5 完整 Point Studio ChangeSet 合并收件箱见 `ROADMAP.md` 后续项。
+
 ## 最新交接 · 2026-12-31（点位平台级重构 方案 A 路线 1 · 批次 1 公共契约与入库器上线）
 
 - **拍板**：路线 1（保持代码 MIT，直接使用/复制宽松许可源码库，保留版权头与 `THIRD-PARTY.md` 登记）、方案 A 分两批上线；边界 A1（私有自定义点仅本人私有、预留 `visibility` 列）、推荐去重口径（`externalRefs` 优先 + 软确认 + 忽略配对）、S1（SharePack 内嵌 `cp_` 只读快照）、K1（可选高德 Web 服务 Key，不配 Key 自动降级）。

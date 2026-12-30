@@ -183,7 +183,7 @@ export function registerPostRoutes(app, { db }) {
     // 成员评分聚合（P2.1 起切源独立表 place_ratings）：只统计 visibility='public' 未删除行，一人一点位一行天然防刷票
     const ratingRows = db.prepare(`
       SELECT data_json, overall, dims_json FROM place_ratings
-      WHERE visibility = 'public' AND deleted_at IS NULL
+      WHERE visibility = 'public' AND deleted_at IS NULL AND place_id NOT LIKE 'cp_%'
       ${pointId ? 'AND place_id = ?' : ''}
       LIMIT 10000
     `).all(...(pointId ? [pointId] : []));
