@@ -183,7 +183,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
       if (isNewGroup) { st.batchPhotoIds = []; st.batchSavedInfo = ''; st.batchNativeSince = pickStartMs - 3000; }
       else st.batchNativeSince = st.batchNativeSince > 0 ? Math.min(st.batchNativeSince, pickStartMs - 3000) : (pickStartMs - 3000);
       st.lastBatchStartMs = Date.now();
-      toast('已交给后台上传；如需在传完后改可见性/点位，请在下方「本批照片批量设置」点保存');
+      toast('已交给后台上传；改上方可见性/点位后点下方「保存到本批照片」生效（仍在传输的照片传完后可再点一次）');
       await refreshNativeQueue();
       syncBatchBoxDom();
     } catch (e) {
