@@ -11282,7 +11282,8 @@
     },
     "ticket": "免费（攻略称2026年古维费已全面取消，未官方核实）",
     "confidence": 100,
-    "id": "p630"
+    "id": "p630",
+    "name_en": "Lijiang Old Town (Dayan Ancient Town)"
   },
   {
     "lat": 26.870267,
@@ -11313,7 +11314,8 @@
     },
     "ticket": "免费进入",
     "confidence": 100,
-    "id": "p631"
+    "id": "p631",
+    "name_en": "Zhongyi Market & Night Market"
   },
   {
     "lat": 26.873,
@@ -11340,7 +11342,8 @@
     },
     "ticket": "票价以官方售票为准（攻略未写）",
     "confidence": 100,
-    "id": "p632"
+    "id": "p632",
+    "name_en": "Mufu Mansion (Wood Mansion)"
   },
   {
     "lat": 26.873794,
@@ -11370,7 +11373,8 @@
     },
     "ticket": "登楼票价以现场为准（攻略未写）",
     "confidence": 100,
-    "id": "p633"
+    "id": "p633",
+    "name_en": "Lion Hill Wangu Tower Viewpoint"
   },
   {
     "lat": 26.875586,
@@ -11399,7 +11403,8 @@
     },
     "ticket": "免费",
     "confidence": 100,
-    "id": "p634"
+    "id": "p634",
+    "name_en": "Sifang Street (Lijiang Old Town)"
   },
   {
     "lat": 26.877853,
@@ -11428,7 +11433,8 @@
     },
     "ticket": "以现场为准（攻略未写）",
     "confidence": 100,
-    "id": "p635"
+    "id": "p635",
+    "name_en": "Wenchang Palace (Lijiang Old Town)"
   },
   {
     "lat": 26.879573,
@@ -11457,7 +11463,8 @@
     },
     "ticket": "免费",
     "confidence": 100,
-    "id": "p636"
+    "id": "p636",
+    "name_en": "Lijiang Old Town Waterwheel"
   },
   {
     "lat": 26.878059,
@@ -11483,7 +11490,8 @@
     },
     "ticket": "免费",
     "confidence": 100,
-    "id": "p637"
+    "id": "p637",
+    "name_en": "Dayan Flower Alley"
   },
   {
     "lat": 26.8745,
@@ -11513,7 +11521,8 @@
     },
     "ticket": "按店内消费为准",
     "confidence": 100,
-    "id": "p638"
+    "id": "p638",
+    "name_en": "Xueshan Bookstore (Xueshan Academy)"
   },
   {
     "lat": 26.88651,
@@ -11539,7 +11548,8 @@
     },
     "ticket": "攻略骑马参考约80–150元（未核实）",
     "confidence": 100,
-    "id": "p639"
+    "id": "p639",
+    "name_en": "Lashihai Tea Horse Ancient Road"
   },
   {
     "lat": 26.864581,
@@ -11566,7 +11576,8 @@
     },
     "ticket": "攻略参考约29元（未核实）",
     "confidence": 100,
-    "id": "p640"
+    "id": "p640",
+    "name_en": "Lashihai Wetland Park"
   },
   {
     "lat": 26.81599,
@@ -11597,7 +11608,8 @@
     },
     "ticket": "攻略参考约40元（未核实）",
     "confidence": 100,
-    "id": "p641"
+    "id": "p641",
+    "name_en": "Wenbi Mountain Scenic Area (Wenfeng Temple)"
   },
   {
     "lat": 27.009555,
@@ -11623,7 +11635,8 @@
     },
     "ticket": "攻略参考约30元（未核实）",
     "confidence": 100,
-    "id": "p642"
+    "id": "p642",
+    "name_en": "Dongba Valley Scenic Area"
   },
   {
     "lat": 27.024383,
@@ -11649,7 +11662,8 @@
     },
     "ticket": "免费（攻略口径）",
     "confidence": 100,
-    "id": "p643"
+    "id": "p643",
+    "name_en": "Longnv Lake (Dragon Maiden Lake)"
   },
   {
     "lat": 27.00144,
@@ -11679,7 +11693,8 @@
     },
     "ticket": "村子免费；洛克故居攻略参考约25元（未核实）",
     "confidence": 100,
-    "id": "p644"
+    "id": "p644",
+    "name_en": "Yuhu Village (Rock's Former Residence)"
   },
   {
     "lat": 26.956817,
@@ -11706,7 +11721,8 @@
     },
     "ticket": "古镇免费（白沙壁画攻略参考约20元，未核实）",
     "confidence": 100,
-    "id": "p645"
+    "id": "p645",
+    "name_en": "Baisha Ancient Town"
   },
   {
     "lat": 26.923106,
@@ -11732,7 +11748,8 @@
     },
     "ticket": "免费（攻略口径）",
     "confidence": 100,
-    "id": "p646"
+    "id": "p646",
+    "name_en": "Shuhe Ancient Town"
   },
   {
     "lat": 26.887522,
@@ -11762,7 +11779,8 @@
     },
     "ticket": "免费（攻略口径未核实）",
     "confidence": 100,
-    "id": "p647"
+    "id": "p647",
+    "name_en": "Black Dragon Pool Park"
   },
   {
     "lat": 27.094222,
@@ -11792,7 +11810,8 @@
     },
     "ticket": "需付玉龙雪山进山费（攻略参考约100元，未核实）",
     "confidence": 100,
-    "id": "p648"
+    "id": "p648",
+    "name_en": "Ganhaizi Meadow (Golden Sunrise Viewpoint)"
   },
   {
     "lat": 27.101018,
@@ -11824,7 +11843,8 @@
     },
     "ticket": "攻略参考：大索道约140元+环保车约20元+进山费约100元（合计约260元，未官方核实）",
     "confidence": 100,
-    "id": "p649"
+    "id": "p649",
+    "name_en": "Jade Dragon Snow Mountain Glacier Park Cableway"
   },
   {
     "lat": 27.127926,
@@ -11851,7 +11871,8 @@
     },
     "ticket": "含在进山费内（环保车接驳，攻略口径未核实）",
     "confidence": 100,
-    "id": "p650"
+    "id": "p650",
+    "name_en": "Blue Moon Valley"
   },
   {
     "lat": 27.133242,
@@ -11880,7 +11901,8 @@
     },
     "ticket": "小索道票另购（攻略未写具体价）",
     "confidence": 100,
-    "id": "p651"
+    "id": "p651",
+    "name_en": "Spruce Meadow (Yunshanping)"
   },
   {
     "lat": 26.877438,
@@ -11909,7 +11931,8 @@
       "amap": "B0G0YMJVKI"
     },
     "confidence": 100,
-    "id": "p652"
+    "id": "p652",
+    "name_en": "Apoqing Cured Rib Hotpot (Old Town Flagship)"
   },
   {
     "lat": 27.817706,
@@ -11939,7 +11962,8 @@
     },
     "ticket": "免费（攻略口径）",
     "confidence": 100,
-    "id": "p653"
+    "id": "p653",
+    "name_en": "Dukezong Ancient Town (North Gate)"
   },
   {
     "lat": 27.814488,
@@ -11970,7 +11994,8 @@
     },
     "ticket": "免费（建议提前网上预约）",
     "confidence": 100,
-    "id": "p654"
+    "id": "p654",
+    "name_en": "Guishan Park (Giant Prayer Wheel)"
   },
   {
     "lat": 27.849837,
@@ -12001,7 +12026,8 @@
     },
     "ticket": "票价以官方平台为准（攻略未写具体价）",
     "confidence": 100,
-    "id": "p655"
+    "id": "p655",
+    "name_en": "Songzanlin Monastery (Ganden Sumtseling)"
   },
   {
     "lat": 27.857672,
@@ -12032,7 +12058,8 @@
     },
     "ticket": "公共环湖路免费（勿闯私人收费草场）",
     "confidence": 100,
-    "id": "p656"
+    "id": "p656",
+    "name_en": "Napa Lake Ring Road"
   },
   {
     "lat": 27.899662,
@@ -12059,7 +12086,8 @@
     },
     "ticket": "按店内消费",
     "confidence": 100,
-    "id": "p657"
+    "id": "p657",
+    "name_en": "Sky Gate Sea-View Cafe"
   },
   {
     "lat": 27.8047,
@@ -12090,7 +12118,8 @@
     },
     "ticket": "门票与观光车票以官方渠道为准（建议提前线上预约购票）",
     "confidence": 100,
-    "id": "p658"
+    "id": "p658",
+    "name_en": "Pudacuo National Park"
   },
   {
     "lat": 27.802247,
@@ -12120,7 +12149,8 @@
     },
     "ticket": "有免费打卡区与收费营地（按需选择）",
     "confidence": 100,
-    "id": "p659"
+    "id": "p659",
+    "name_en": "Shangri-La Giant Prayer Flags"
   },
   {
     "lat": 27.192326,
@@ -12150,7 +12180,8 @@
     },
     "ticket": "攻略门票参考45元（扶梯80元可选不推荐，未核实）",
     "confidence": 100,
-    "id": "p660"
+    "id": "p660",
+    "name_en": "Tiger Leaping Gorge (Upper Gorge)"
   },
   {
     "lat": 27.397511,
@@ -12176,7 +12207,8 @@
     },
     "ticket": "公路观景台以现场为准",
     "confidence": 100,
-    "id": "p661"
+    "id": "p661",
+    "name_en": "Haba Snow Mountain Viewpoint"
   },
   {
     "lat": 27.497761,
@@ -12203,7 +12235,8 @@
     },
     "ticket": "攻略门票参考30元（未核实）",
     "confidence": 100,
-    "id": "p662"
+    "id": "p662",
+    "name_en": "Baishuitai (White Water Terraces)"
   },
   {
     "lat": 27.832146,
@@ -12230,7 +12263,8 @@
     },
     "ticket": "人均以店内为准",
     "confidence": 100,
-    "id": "p663"
+    "id": "p663",
+    "name_en": "Guose Tianxiang Restaurant"
   },
   {
     "lat": 27.81794,
@@ -12259,7 +12293,8 @@
       "amap": "B0KGSZ7248"
     },
     "confidence": 100,
-    "id": "p664"
+    "id": "p664",
+    "name_en": "Laocang Vinegar Rice Noodles (Old Town)"
   },
   {
     "lat": 28.447853,
@@ -12292,7 +12327,8 @@
     },
     "ticket": "以现场为准（攻略未写门票）",
     "confidence": 100,
-    "id": "p665"
+    "id": "p665",
+    "name_en": "Feilaisi Viewing Platform (Meili Snow Mountain)"
   },
   {
     "lat": 28.44997,
@@ -12324,7 +12360,8 @@
     },
     "ticket": "以现场为准（攻略未写门票）",
     "confidence": 100,
-    "id": "p666"
+    "id": "p666",
+    "name_en": "Wunongding Viewpoint (Meili Thirteen Pagodas)"
   },
   {
     "lat": 28.383427,
@@ -12355,7 +12392,8 @@
     },
     "ticket": "公路沿线免费",
     "confidence": 100,
-    "id": "p667"
+    "id": "p667",
+    "name_en": "Baima Snow Mountain Pass"
   },
   {
     "lat": 28.259284,
@@ -12385,7 +12423,8 @@
     },
     "ticket": "观景台票价以现场为准",
     "confidence": 100,
-    "id": "p668"
+    "id": "p668",
+    "name_en": "Jinsha River Grand Bend Viewpoint"
   },
   {
     "lat": 28.072887,
@@ -12417,6 +12456,7 @@
     },
     "ticket": "非收费景区（包车/向导徒步线）",
     "confidence": 100,
-    "id": "p669"
+    "id": "p669",
+    "name_en": "Kongque Mountain (Peacock Mountain Hike)"
   }
 ]
