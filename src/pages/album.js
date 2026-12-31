@@ -16,8 +16,8 @@ import { openPlacePicker } from '../client/ui/place-picker-sheet.js';
 import { openOptionSheet } from '../client/ui/option-sheet.js';
 import { libraryHtml, photoGridHtml } from './album/library-view.js';
 import { albumsHomeHtml, albumDetailHtml } from './album/albums-view.js';
-import { importHtml, uploadStatusHtml, nativeUploadStatusHtml, batchSettingsHtml } from './album/import-view.js';
-import { collectNativeBatchIds, buildBatchOperations, applyBatchPlan } from '../domain/album/batch-apply-plan.js';
+import { importHtml, uploadStatusHtml, nativeUploadStatusHtml, batchSaveBarHtml } from './album/import-view.js';
+import { collectNativeBatchIds, applyBatchPlan } from '../domain/album/batch-apply-plan.js';
 import {
   hasNativeUploadKit, pickNativePhotosUpload, getNativeUploadStatus,
   retryNativeUpload, retryAllNativeUploads, cancelNativeUpload, onNativeUploadChanged,
@@ -68,7 +68,6 @@ export function mountAlbumPage(el = null, ctx = {}) {
     pendingUploads: [],
     nativeUploadKit: hasNativeUploadKit(win),
     batchPhotoIds: [], batchNativeSince: 0, lastBatchStartMs: 0, batchSaving: false, batchSavedInfo: '',
-    batchTarget: { visibility: 'keep', albumId: '', placeId: '', placeName: '', favorite: false, unlinkPlace: false },
   };
   let lastNuCount = null;
   let failedJobs = []; // [{ job, name }] 保留已压缩 Blob，一键重试不丢文件
@@ -117,28 +116,22 @@ export function mountAlbumPage(el = null, ctx = {}) {
     }
   }
 
-  // 局部同步批量设置卡：只改计数/保存按钮状态/提示文字，绝不重绘用户正在选择的下拉与勾选框（防 2.5s 轮询打断操作）
+  // 局部同步底部「保存到本批照片」操作条：只改提示文字与保存按钮计数，绝不触碰上方唯一表单的任何下拉/勾选值
   function syncBatchBoxDom() {
     if (st.tab !== 'import' || disposed) return;
+    const ids = st.batchPhotoIds || [];
+    const hint = appEl.querySelector('[data-am-batch-hint]');
+    if (hint) hint.textContent = ids.length
+      ? '本批照片已上传：直接修改上面设置后点下方「保存到本批照片」立即生效；点上方「选择照片」则按当前设置上传新一批。'
+      : '先在下方选好相册/可见性/点位再点选照片上传，设置会随本次上传自动生效。';
     const slot = appEl.querySelector('[data-am-batch-slot]');
     if (!slot) return;
-    const ids = st.batchPhotoIds || [];
     if (!ids.length) { if (slot.firstElementChild) slot.innerHTML = ''; return; }
-    const myAlbs = (st.albums || []).filter((a) => a.mine !== false);
-    const box = slot.querySelector('[data-am-batch-box]');
-    const albSel = box && box.querySelector('[data-batch-field="albumId"]');
-    if (!box || (albSel && albSel.options.length <= 1 && myAlbs.length > 0 && doc.activeElement !== albSel)) {
-      slot.innerHTML = batchSettingsHtml(st, myAlbs);
-      return;
-    }
-    const cnt = box.querySelector('[data-am-batch-count]');
-    if (cnt) cnt.textContent = `已收集本批照片 ${ids.length} 张`;
-    const btn = box.querySelector('[data-act="apply-batch-settings"]');
-    if (btn) {
-      btn.disabled = st.batchSaving || buildBatchOperations(st.batchTarget).length === 0;
-      btn.textContent = st.batchSaving ? '正在保存…' : '保存应用到本批照片';
-    }
-    const sv = box.querySelector('[data-am-batch-saved]');
+    const bar = slot.querySelector('[data-am-batch-bar]');
+    if (!bar) { slot.innerHTML = batchSaveBarHtml(st); return; }
+    const btn = bar.querySelector('[data-act="apply-batch-settings"]');
+    if (btn) { btn.disabled = !!st.batchSaving; btn.textContent = st.batchSaving ? '正在保存…' : `保存到本批照片（${ids.length} 张）`; }
+    const sv = bar.querySelector('[data-am-batch-saved]');
     if (sv) sv.textContent = st.batchSavedInfo || '';
   }
 
@@ -202,8 +195,13 @@ export function mountAlbumPage(el = null, ctx = {}) {
     if (st.batchSaving) return;
     const targetIds = [...(st.batchPhotoIds || [])];
     if (!targetIds.length) { toast('还没有可保存的本批照片'); return; }
-    const ops = buildBatchOperations(st.batchTarget);
-    if (!ops.length) { toast('请先选择要修改的项（如可见性、相册或点位）'); return; }
+    const ops = buildBatchOperations({
+      visibility: st.uploadTarget.visibility,
+      albumId: st.uploadTarget.albumId === '__new__' ? '' : st.uploadTarget.albumId,
+      placeId: st.uploadTarget.placeId,
+      isFavorite: st.uploadTarget.isFavorite,
+    });
+    if (!ops.length) { toast('没有可保存的设置项'); return; }
     st.batchSaving = true;
     st.batchSavedInfo = '';
     syncBatchBoxDom();
@@ -599,14 +597,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
       }
       if (act === 'clear-upload-place') { st.uploadTarget.placeId = ''; st.uploadTarget.placeName = ''; renderPanel(); return; }
       if (act === 'apply-batch-settings') { void applyBatchSettings(); return; }
-      if (act === 'batch-pick-place') {
-        openPlacePicker({
-          points: st.points || [], title: '批量挂到点位（应用到本批照片）', allowClear: false,
-          onPick: (p) => { if (p) { st.batchTarget.placeId = p.id; st.batchTarget.placeName = p.name; st.batchTarget.unlinkPlace = false; } st.batchSavedInfo = ''; renderPanel(); },
-        });
-        return;
-      }
-      if (act === 'batch-clear-place') { st.batchTarget.placeId = ''; st.batchTarget.placeName = ''; renderPanel(); return; }
+      if (act === 'finish-batch') { st.batchPhotoIds = []; st.batchNativeSince = 0; st.batchSavedInfo = ''; renderPanel(); return; }
       if (act === 'retry-failed-uploads') {
         const retry = failedJobs.map((x) => x.job);
         if (retry.length) void runUploadQueue(retry);
@@ -680,26 +671,16 @@ export function mountAlbumPage(el = null, ctx = {}) {
     if (t.matches('[data-up-field]')) {
       const k = t.getAttribute('data-up-field');
       st.uploadTarget[k] = t.value;
+      st.batchSavedInfo = '';
       if (k === 'albumId') renderPanel();
+      else syncBatchBoxDom();
       return;
     }
     if (t.matches('[data-up-check]')) {
       const k = t.getAttribute('data-up-check');
       st.uploadTarget[k] = !!t.checked;
-      return;
-    }
-    if (t.matches('[data-batch-field]')) {
-      st.batchTarget[t.getAttribute('data-batch-field')] = t.value;
       st.batchSavedInfo = '';
       syncBatchBoxDom();
-      return;
-    }
-    if (t.matches('[data-batch-check]')) {
-      const k = t.getAttribute('data-batch-check');
-      st.batchTarget[k] = !!t.checked;
-      if (k === 'unlinkPlace' && t.checked) { st.batchTarget.placeId = ''; st.batchTarget.placeName = ''; }
-      st.batchSavedInfo = '';
-      renderPanel();
       return;
     }
     if (t.matches('[data-draft-idx]')) {

@@ -29,6 +29,7 @@ import { collectNativeBatchIds, buildBatchOperations, applyBatchPlan, BATCH_VISI
     { action: 'favorite' },
   ], '选了新点位时不重复生成 unlink-place（互斥优先）');
   assert.deepEqual(buildBatchOperations({ visibility: 'keep', unlinkPlace: true }), [{ action: 'unlink-place' }]);
+  assert.deepEqual(buildBatchOperations({ visibility: 'private', placeId: '', isFavorite: true }), [{ action: 'set-visibility', visibility: 'private' }, { action: 'favorite' }], '兼容 uploadTarget 的 isFavorite 字段');
 }
 
 // 3) 整批失败自动降级单张：个别未落库（404）只剔除它自己，绝不拖累其它正常照片

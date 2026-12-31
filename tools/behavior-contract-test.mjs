@@ -3080,30 +3080,32 @@ try {
       await ap.goto(BASE + '/album.html', { waitUntil: 'domcontentloaded' });
       await ap.locator('[data-am-tab="import"]').click();
       await ap.waitForSelector('[data-act="pick-upload-files"]', { timeout: 15000 });
-      const beforeBox = await ap.locator('[data-am-batch-box]').count();
+      const beforeBox = await ap.locator('[data-am-batch-bar]').count();
       const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
       await ap.locator('[data-am-file-input]').setInputFiles({ name: 'test-a.png', mimeType: 'image/png', buffer: png1x1 });
-      await ap.waitForSelector('[data-am-batch-box]', { timeout: 20000 });
+      await ap.waitForSelector('[data-am-batch-bar]', { timeout: 20000 });
       const saveInitiallyDisabled = await ap.locator('[data-act="apply-batch-settings"]').isDisabled();
-      await ap.locator('[data-am-batch-box] [data-batch-field="visibility"]').selectOption('public');
-      await ap.locator('[data-am-batch-box] [data-batch-field="albumId"]').selectOption('alb-b1');
-      await ap.locator('[data-act="batch-pick-place"]').click();
+      // 上传后修改上方唯一表单的可见性/相册/标星（不出现第二份重复下拉表单）
+      await ap.locator('[data-up-field="visibility"]').selectOption('public');
+      await ap.locator('[data-up-field="albumId"]').selectOption('alb-b1');
+      await ap.locator('[data-act="pick-upload-place"]').click();
       await ap.waitForSelector('[data-place-picker] [data-pp-q]', { timeout: 5000 });
       await ap.locator('[data-pp-q]').fill('红场');
       await ap.waitForTimeout(300);
       await ap.locator('[data-place-picker] [data-pp-pid]').first().click();
       await ap.waitForTimeout(200);
-      await ap.locator('[data-am-batch-box] [data-batch-check="favorite"]').check();
+      await ap.locator('[data-up-check="isFavorite"]').check();
       const saveEnabledAfterChoose = await ap.locator('[data-act="apply-batch-settings"]').isEnabled();
+      const dupFormCheck = await ap.evaluate(() => document.querySelectorAll('[data-up-field="visibility"]').length === 1 && document.querySelectorAll('[data-batch-field]').length === 0);
       await ap.locator('[data-act="apply-batch-settings"]').click();
       await pollUntilPage(ap, () => (document.querySelector('[data-am-batch-saved]')?.textContent || '').includes('已保存生效 1 张'), 15000);
       const actions = batchCalls.map((c) => c.action);
       const allIdsOk = batchCalls.every((c) => Array.isArray(c.ids) && c.ids.length === 1 && c.ids[0] === 'srv-ph-901');
       const visCall = batchCalls.find((c) => c.action === 'set-visibility');
-      ok('C30a 网页上传后出现本批保存卡，上传后改可见性/相册/点位/标星点保存真实调用批量接口生效',
+      ok('C30a 单表单无重复控件：网页上传后改同一表单的可见性/相册/点位/标星点保存真实调用批量接口生效',
         beforeBox === 0 && saveInitiallyDisabled && saveEnabledAfterChoose && allIdsOk
           && actions.includes('set-visibility') && actions.includes('add-to-album') && actions.includes('link-place') && actions.includes('favorite')
-          && visCall && visCall.visibility === 'public' && aErrs.length === 0,
+          && visCall && visCall.visibility === 'public' && dupFormCheck && aErrs.length === 0,
         JSON.stringify({ beforeBox, saveInitiallyDisabled, saveEnabledAfterChoose, actions, allIdsOk, aErrs }));
     } catch (e) { ok('C30a 网页上传后批量设置保存流程完整执行', false, String(e && e.message || e)); }
     await actx.close();
@@ -3146,14 +3148,14 @@ try {
         await np.locator('[data-am-tab="import"]').click();
         await np.waitForSelector('[data-act="native-pick-upload"]', { timeout: 15000 });
         await np.locator('[data-act="native-pick-upload"]').click();
-        await np.waitForSelector('[data-am-batch-box]', { timeout: 10000 });
+        await np.waitForSelector('[data-am-batch-bar]', { timeout: 10000 });
         await np.waitForTimeout(1500); // 让队列变空的后续轮询也跑过，验证已收集 id 不被抹掉
-        const retainedText = (await np.locator('[data-am-batch-count]').textContent()) || '';
-        await np.locator('[data-am-batch-box] [data-batch-field="visibility"]').selectOption('team');
+        const retainedText = (await np.locator('[data-act="apply-batch-settings"]').textContent()) || '';
+        await np.locator('[data-up-field="visibility"]').selectOption('team');
         await np.locator('[data-act="apply-batch-settings"]').click();
         await pollUntilPage(np, () => (document.querySelector('[data-am-batch-saved]')?.textContent || '').includes('已保存生效 1 张'), 15000);
         ok('C30b 原生后台上传批次任务 id 在传完离队后仍保留，上传后改可见性点保存真实应用到该照片 id',
-          retainedText.includes('1') && nBatch.some((c) => c.action === 'set-visibility' && c.visibility === 'team' && Array.isArray(c.ids) && c.ids[0] === 'native-task-uuid-1') && nErrs.length === 0,
+          retainedText.includes('1 张') && nBatch.some((c) => c.action === 'set-visibility' && c.visibility === 'team' && Array.isArray(c.ids) && c.ids[0] === 'native-task-uuid-1') && nErrs.length === 0,
           JSON.stringify({ retainedText, nBatch, nErrs }));
       } catch (e) { ok('C30b 原生批次保存流程完整执行', false, String(e && e.message || e)); }
       await nctx.close();

@@ -35,7 +35,7 @@ export function buildBatchOperations(target = {}) {
   if (target.albumId) ops.push({ action: 'add-to-album', albumId: String(target.albumId) });
   if (target.placeId) ops.push({ action: 'link-place', placeId: String(target.placeId) });
   else if (target.unlinkPlace) ops.push({ action: 'unlink-place' });
-  if (target.favorite) ops.push({ action: 'favorite' });
+  if (target.favorite || target.isFavorite) ops.push({ action: 'favorite' });
   return ops;
 }
 
