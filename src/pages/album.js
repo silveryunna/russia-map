@@ -17,7 +17,7 @@ import { openOptionSheet } from '../client/ui/option-sheet.js';
 import { libraryHtml, photoGridHtml } from './album/library-view.js';
 import { albumsHomeHtml, albumDetailHtml } from './album/albums-view.js';
 import { importHtml, uploadStatusHtml, nativeUploadStatusHtml, batchSaveBarHtml } from './album/import-view.js';
-import { collectNativeBatchIds, applyBatchPlan } from '../domain/album/batch-apply-plan.js';
+import { collectNativeBatchIds, buildBatchOperations, applyBatchPlan } from '../domain/album/batch-apply-plan.js';
 import {
   hasNativeUploadKit, pickNativePhotosUpload, getNativeUploadStatus,
   retryNativeUpload, retryAllNativeUploads, cancelNativeUpload, onNativeUploadChanged,
