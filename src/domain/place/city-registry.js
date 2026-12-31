@@ -23,6 +23,9 @@ const RAW_CITIES = [
   ['阿拉山口', '中国', 'Asia/Shanghai', 'CNY'],
   ['霍尔果斯', '中国', 'Asia/Shanghai', 'CNY'],
   ['乌鲁木齐', '中国', 'Asia/Shanghai', 'CNY'],
+  ['丽江', '中国', 'Asia/Shanghai', 'CNY'],
+  ['香格里拉', '中国', 'Asia/Shanghai', 'CNY'],
+  ['德钦', '中国', 'Asia/Shanghai', 'CNY'],
   // 原 navigation.js LEGACY_CN_EXTRA 补充的国内城市，正式并入注册表
   ['文昌', '中国', 'Asia/Shanghai', 'CNY'],
   ['海口', '中国', 'Asia/Shanghai', 'CNY'],

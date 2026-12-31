@@ -160,7 +160,7 @@ console.log(`   票价/预约已知 ${ticketKnown}/${scope.length}（${pct(ticke
     }
     // 站主裁决 2026-12-29：中国点位必须在首页/地图/清单/笔记/行程候选可见，cn 板块不得默认关闭
     const cnRegion = (doc.regions || []).find((r) => r.id === 'cn');
-    if (!cnRegion || cnRegion.enabled !== true) err('cn（中国）板块必须保持 enabled=true（141 个中国点位默认可见）');
+    if (!cnRegion || cnRegion.enabled !== true) err('cn（中国）板块必须保持 enabled=true（中国点位默认可见）');
     const cnPts = points.filter((pt) => pt.region === 'cn');
     if (cnPts.some((pt) => !isPointVisible(pt, index))) err('仍有中国板块点位被可见性过滤隐藏');
 

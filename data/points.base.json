@@ -11255,5 +11255,1168 @@
     "durationBasis": "estimate",
     "region": "cn",
     "country": "中国"
+  },
+  {
+    "lat": 26.874055,
+    "lon": 100.23439,
+    "type": "街区",
+    "categoryId": "sight.neighborhood",
+    "name": "丽江古城（大研古城）",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "纳西古城石板街与小桥流水，可串联四方街、大水车、文昌宫",
+    "note": "建议从古城北门/大水车进出；2026攻略称古维费已免，再收费属套路；机场/高铁站“5元送古城”黑车别信，正规机场专线约25元直达古城北门；全石板路穿软底鞋（来源：小红书攻略#4，未官方核实）",
+    "cluster": "独立点位",
+    "tags": [
+      "云南",
+      "古城",
+      "世界遗产",
+      "夜游"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 150,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0378008PR"
+    },
+    "ticket": "免费（攻略称2026年古维费已全面取消，未官方核实）",
+    "confidence": 100,
+    "id": "p630"
+  },
+  {
+    "lat": 26.870267,
+    "lon": 100.23449,
+    "type": "购物",
+    "categoryId": "ent.shopping",
+    "name": "忠义市场（忠义夜市）",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "本地人烟火菜市场与夜市，烤饵块、牛肉串、腊排骨与鲜花饼集中",
+    "note": "#7攻略实测夜宵主场：忠义夜市牛肉串、吉祥烤饵块、藏奶等；紧邻古城南门可步行串联（来源：小红书攻略#4/#7）",
+    "cluster": "独立点位",
+    "aliases": [
+      "忠义市场",
+      "忠义夜市"
+    ],
+    "tags": [
+      "美食",
+      "夜市",
+      "本地生活"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 90,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B03780IGNC"
+    },
+    "ticket": "免费进入",
+    "confidence": 100,
+    "id": "p631"
+  },
+  {
+    "lat": 26.873,
+    "lon": 100.232408,
+    "type": "宫殿庄园",
+    "categoryId": "culture.palace",
+    "name": "木府",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "丽江木氏土司府邸，纳西宫廷式建筑群，古城人文核心",
+    "note": "攻略Day1路线：古城南门→忠义市场→木府→狮子山（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "tags": [
+      "古建",
+      "历史",
+      "古城"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 90,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B03780I3B7"
+    },
+    "ticket": "票价以官方售票为准（攻略未写）",
+    "confidence": 100,
+    "id": "p632"
+  },
+  {
+    "lat": 26.873794,
+    "lon": 100.230208,
+    "type": "观景",
+    "categoryId": "sight.viewpoint",
+    "name": "狮子山万古楼（观景台）",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "登狮子山万古楼俯瞰大研古城灰瓦屋顶全景的制高点",
+    "note": "从木府后山方向步行可达（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "aliases": [
+      "狮子山",
+      "万古楼"
+    ],
+    "tags": [
+      "全景",
+      "观景"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 45,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B037815BZ1"
+    },
+    "ticket": "登楼票价以现场为准（攻略未写）",
+    "confidence": 100,
+    "id": "p633"
+  },
+  {
+    "lat": 26.875586,
+    "lon": 100.232821,
+    "type": "地标",
+    "categoryId": "sight.landmark",
+    "name": "四方街（丽江古城）",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "丽江古城中心广场，街巷放射交汇的打卡核心",
+    "note": "串联网红大水车、文昌宫、大研花巷步行线中段（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "aliases": [
+      "四方街"
+    ],
+    "tags": [
+      "古城",
+      "打卡"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 40,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0G3RHAMHA"
+    },
+    "ticket": "免费",
+    "confidence": 100,
+    "id": "p634"
+  },
+  {
+    "lat": 26.877853,
+    "lon": 100.231179,
+    "type": "观景",
+    "categoryId": "sight.viewpoint",
+    "name": "文昌宫（丽江古城）",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "狮子山西麓古建院落，也是拍大研古城全景的经典机位",
+    "note": "攻略Day1路线：四方街→文昌宫→大水车（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "aliases": [
+      "文昌宫"
+    ],
+    "tags": [
+      "观景",
+      "古建"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 40,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0378004F3"
+    },
+    "ticket": "以现场为准（攻略未写）",
+    "confidence": 100,
+    "id": "p635"
+  },
+  {
+    "lat": 26.879573,
+    "lon": 100.232195,
+    "type": "地标",
+    "categoryId": "sight.landmark",
+    "name": "丽江古城大水车",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "丽江古城北入口标志水车，经典合影打卡点",
+    "note": "靠近大研花巷与古城北门（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "aliases": [
+      "大水车"
+    ],
+    "tags": [
+      "地标",
+      "打卡"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 20,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0FFF9GOOV"
+    },
+    "ticket": "免费",
+    "confidence": 100,
+    "id": "p636"
+  },
+  {
+    "lat": 26.878059,
+    "lon": 100.235164,
+    "type": "街区",
+    "categoryId": "sight.neighborhood",
+    "name": "大研花巷",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "古城内花巷与文创小店街区，适合傍晚散步拍照",
+    "note": "攻略Day1路线：大水车→大研花巷→雪山书院（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "tags": [
+      "街区",
+      "文艺"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 40,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0FFIXONOV"
+    },
+    "ticket": "免费",
+    "confidence": 100,
+    "id": "p637"
+  },
+  {
+    "lat": 26.8745,
+    "lon": 100.237329,
+    "type": "图书馆书店",
+    "categoryId": "sight.library",
+    "name": "雪山书社（雪山书院）",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "古城五一街巷内的纳西院落书社（攻略图门匾“雪山書社”，笔记称雪山书院）",
+    "note": "攻略Day1路线最后一站；坐标锚定高德“雪山书社”（五一街王家庄巷），非南郊同名书院（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "aliases": [
+      "雪山书院",
+      "雪山書社"
+    ],
+    "tags": [
+      "书店",
+      "人文"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 30,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0MRFCT3V7"
+    },
+    "ticket": "按店内消费为准",
+    "confidence": 100,
+    "id": "p638"
+  },
+  {
+    "lat": 26.88651,
+    "lon": 100.161626,
+    "type": "地标",
+    "categoryId": "sight.landmark",
+    "name": "拉市海茶马古道",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "骑行走山间古驿道穿过松林草甸，登高俯瞰拉市海全景",
+    "note": "攻略时段9:40–12:10；避坑：不选路边拉客低价马场，优先正规本地马场，上马前问清时长和路线防中途加价（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "tags": [
+      "骑马",
+      "茶马古道"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 150,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0FFFCMBO8"
+    },
+    "ticket": "攻略骑马参考约80–150元（未核实）",
+    "confidence": 100,
+    "id": "p639"
+  },
+  {
+    "lat": 26.864581,
+    "lon": 100.137843,
+    "type": "公园自然",
+    "categoryId": "nature.park",
+    "name": "拉市海湿地公园",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "高原湖泊湿地栈道，秋冬季节看成群越冬候鸟、晒太阳看湖",
+    "note": "攻略时段12:20–14:50，与上午茶马古道衔接（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "tags": [
+      "湿地",
+      "候鸟",
+      "自然"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 150,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0FFHEGGA9"
+    },
+    "ticket": "攻略参考约29元（未核实）",
+    "confidence": 100,
+    "id": "p640"
+  },
+  {
+    "lat": 26.81599,
+    "lon": 100.17365,
+    "type": "公园自然",
+    "categoryId": "nature.park",
+    "name": "文笔山风景区（文峰寺）",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "山顶文峰寺藏传噶玛噶举派道场与静坐堂遗迹，远眺丽江坝区与文笔海日落",
+    "note": "从拉市海自驾约30分钟；攻略时段15:10–18:30（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "aliases": [
+      "文笔山",
+      "文峰寺"
+    ],
+    "tags": [
+      "日落",
+      "寺庙",
+      "自然"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 200,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0378008WK"
+    },
+    "ticket": "攻略参考约40元（未核实）",
+    "confidence": 100,
+    "id": "p641"
+  },
+  {
+    "lat": 27.009555,
+    "lon": 100.25995,
+    "type": "公园自然",
+    "categoryId": "nature.park",
+    "name": "东巴谷景区",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "东巴文化展示与峡谷水景，能清晰拍到远处玉龙雪山轮廓",
+    "note": "攻略时段7:30–9:00；避坑：位置偏远，村口很难直接打到网约车，务必提前约好返程车（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "tags": [
+      "东巴文化",
+      "雪山"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 90,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0378008F8"
+    },
+    "ticket": "攻略参考约30元（未核实）",
+    "confidence": 100,
+    "id": "p642"
+  },
+  {
+    "lat": 27.024383,
+    "lon": 100.222898,
+    "type": "公园自然",
+    "categoryId": "nature.park",
+    "name": "龙女湖",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "雪山南麓湛蓝高原湖，近距离倒映玉龙雪山十三峰，环湖徒步约30分钟",
+    "note": "避坑：车辆不能直接开到湖边，需停车后步行进湖（约300米）；偏远难叫网约车，提前约好返程车（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "tags": [
+      "湖泊",
+      "雪山倒影"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 100,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0378157WK"
+    },
+    "ticket": "免费（攻略口径）",
+    "confidence": 100,
+    "id": "p643"
+  },
+  {
+    "lat": 27.00144,
+    "lon": 100.2143,
+    "type": "街区",
+    "categoryId": "sight.neighborhood",
+    "name": "玉湖村",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "冰川石垒砌的纳西古村落，打卡洛克故居与“玉柱擎天”石刻，游客密度低",
+    "note": "可吃本地土鸡火锅；体感温度比古城低约5℃；攻略时段11:15–13:30（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "aliases": [
+      "玉湖古村落",
+      "洛克故居"
+    ],
+    "tags": [
+      "古村",
+      "纳西"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 135,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0MDKABX18"
+    },
+    "ticket": "村子免费；洛克故居攻略参考约25元（未核实）",
+    "confidence": 100,
+    "id": "p644"
+  },
+  {
+    "lat": 26.956817,
+    "lon": 100.215785,
+    "type": "街区",
+    "categoryId": "sight.neighborhood",
+    "name": "白沙古镇",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "纳西原生态古镇，手作小店与直面玉龙雪山的巷内咖啡店",
+    "note": "避坑：别只挤主街，往巷子里走几步就有直面雪山、人少景静的咖啡店；攻略称2026已免古维费（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "tags": [
+      "古镇",
+      "咖啡",
+      "雪山"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 150,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0378157X4"
+    },
+    "ticket": "古镇免费（白沙壁画攻略参考约20元，未核实）",
+    "confidence": 100,
+    "id": "p645"
+  },
+  {
+    "lat": 26.923106,
+    "lon": 100.204515,
+    "type": "街区",
+    "categoryId": "sight.neighborhood",
+    "name": "束河古镇",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "比大研更松弛的古镇，河边小茶馆与安静小院适合慢旅行晒太阳",
+    "note": "从白沙古镇打车约10分钟；束河海拔约2400米，对初到怕高反的人更友好（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "tags": [
+      "古镇",
+      "慢旅行"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 135,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B03780HUIN"
+    },
+    "ticket": "免费（攻略口径）",
+    "confidence": 100,
+    "id": "p646"
+  },
+  {
+    "lat": 26.887522,
+    "lon": 100.232555,
+    "type": "公园自然",
+    "categoryId": "nature.park",
+    "name": "黑龙潭公园",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "雪山与龙神祠古建湖面倒影，19点后旅行团散去，灯光飞檐夜景氛围好",
+    "note": "攻略时段19:10–20:30，作为丽江全天行程收尾散步很舒服（来源：小红书攻略#4）",
+    "cluster": "独立点位",
+    "aliases": [
+      "黑龙潭"
+    ],
+    "tags": [
+      "公园",
+      "夜景",
+      "倒影"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 80,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0FFF5TSNO"
+    },
+    "ticket": "免费（攻略口径未核实）",
+    "confidence": 100,
+    "id": "p647"
+  },
+  {
+    "lat": 27.094222,
+    "lon": 100.256679,
+    "type": "观景",
+    "categoryId": "sight.viewpoint",
+    "name": "甘海子（日照金山机位）",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "海拔约3100米草甸，玉龙雪山全景无遮挡的日照金山首选机位，夜晚光污染少可看银河",
+    "note": "冬季日出约8点前后，提前半小时占机位；古城出发约40分钟（打车参考80–100元），凌晨约-10℃穿防风羽绒服戴手套（来源：小红书攻略#3/#7）",
+    "cluster": "独立点位",
+    "aliases": [
+      "甘海子"
+    ],
+    "tags": [
+      "日照金山",
+      "机位",
+      "观星"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 180,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B03780I3SU"
+    },
+    "ticket": "需付玉龙雪山进山费（攻略参考约100元，未核实）",
+    "confidence": 100,
+    "id": "p648"
+  },
+  {
+    "lat": 27.101018,
+    "lon": 100.257625,
+    "type": "地标",
+    "categoryId": "sight.landmark",
+    "name": "玉龙雪山冰川公园（大索道）",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "乘大索道（单程约15分钟）登4506米观景台，沿栈道至最高4680米打卡",
+    "note": "坐标锚定大索道下站换乘游客中心（非山顶站，导航勿直接导山顶）！⚠️大索道票提前7天晚20:00在“丽江旅游集团”小程序抢，现场无售票窗口；按时段进场迟到可能作废！山顶4500+慢行防高反，氧气瓶在市区买（约15–20元，景区翻倍）（来源：小红书攻略#3/#4/#7）",
+    "cluster": "独立点位",
+    "aliases": [
+      "冰川公园",
+      "大索道",
+      "玉龙雪山4680"
+    ],
+    "tags": [
+      "玉龙雪山",
+      "索道",
+      "冰川"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 120,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0KUSZLB3O"
+    },
+    "ticket": "攻略参考：大索道约140元+环保车约20元+进山费约100元（合计约260元，未官方核实）",
+    "confidence": 100,
+    "id": "p649"
+  },
+  {
+    "lat": 27.127926,
+    "lon": 100.244757,
+    "type": "公园自然",
+    "categoryId": "nature.park",
+    "name": "蓝月谷",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "海拔约2800米的蓝色冰川湖，下午阳光打在湖面最蓝，沿湖环线轻松",
+    "note": "冰川公园下山转环保车约10–15分钟即达，适合低海拔收尾；攻略游览约1–1.5小时（来源：小红书攻略#3/#7）",
+    "cluster": "独立点位",
+    "tags": [
+      "湖泊",
+      "蓝月谷",
+      "出片"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 90,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0378157WA"
+    },
+    "ticket": "含在进山费内（环保车接驳，攻略口径未核实）",
+    "confidence": 100,
+    "id": "p650"
+  },
+  {
+    "lat": 27.133242,
+    "lon": 100.234063,
+    "type": "公园自然",
+    "categoryId": "nature.park",
+    "name": "云杉坪",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "雪山脚下的高山草甸与云杉林栈道，乘小索道即可轻松抵达",
+    "note": "#7攻略顺序：12:30小索道上云杉坪，14:30接蓝月谷（来源：小红书攻略#7）",
+    "cluster": "独立点位",
+    "aliases": [
+      "云杉坪小索道"
+    ],
+    "tags": [
+      "草甸",
+      "雪山"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 90,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0378000KO"
+    },
+    "ticket": "小索道票另购（攻略未写具体价）",
+    "confidence": 100,
+    "id": "p651"
+  },
+  {
+    "lat": 26.877438,
+    "lon": 100.235987,
+    "type": "餐饮",
+    "categoryId": "food.dining",
+    "name": "阿婆情腊排骨火锅（古城旗舰店）",
+    "city": "丽江",
+    "shortNote": "小红书攻略精选",
+    "highlight": "丽江特色腊排骨火锅，攻略作者实吃晚餐推荐",
+    "note": "丽江有多家分店，此处定位古城旗舰店，也可就近选忠义市场店（来源：小红书攻略#7）",
+    "cluster": "独立点位",
+    "aliases": [
+      "阿婆情腊排骨"
+    ],
+    "tags": [
+      "餐饮",
+      "腊排骨",
+      "丽江美食"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 60,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0G0YMJVKI"
+    },
+    "confidence": 100,
+    "id": "p652"
+  },
+  {
+    "lat": 27.817706,
+    "lon": 99.703256,
+    "type": "街区",
+    "categoryId": "sight.neighborhood",
+    "name": "独克宗古城（北门）",
+    "city": "香格里拉",
+    "shortNote": "小红书攻略精选",
+    "highlight": "月光古城藏式街区，北门直通核心地段，近龟山公园，住宿吃饭方便",
+    "note": "⚠️导航请定位“独克宗古城北门”！只搜“独克宗古城”易导去偏僻外围；海拔约3300米，刚抵达别跑跳剧烈运动、首日晚不建议洗热水澡防高反；20:00左右广场有锅庄篝火舞（季节性）（来源：小红书攻略#5/#6/#7）",
+    "cluster": "独立点位",
+    "aliases": [
+      "独克宗古城"
+    ],
+    "tags": [
+      "古城",
+      "藏式",
+      "夜景"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 120,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0K1HCSCLH"
+    },
+    "ticket": "免费（攻略口径）",
+    "confidence": 100,
+    "id": "p653"
+  },
+  {
+    "lat": 27.814488,
+    "lon": 99.705309,
+    "type": "地标",
+    "categoryId": "sight.landmark",
+    "name": "龟山公园（巨型转经筒）",
+    "city": "香格里拉",
+    "shortNote": "小红书攻略精选",
+    "highlight": "合力转动世界最大转经筒之一，俯瞰独克宗古城、看约18:30日落",
+    "note": "#7提醒最好提前网上搜预约码预约一下；从独克宗北门步行可达（来源：小红书攻略#5/#6/#7）",
+    "cluster": "独立点位",
+    "aliases": [
+      "龟山公园",
+      "大佛寺转经筒"
+    ],
+    "tags": [
+      "转经筒",
+      "日落",
+      "地标"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 45,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0377009HU"
+    },
+    "ticket": "免费（建议提前网上预约）",
+    "confidence": 100,
+    "id": "p654"
+  },
+  {
+    "lat": 27.849837,
+    "lon": 99.702574,
+    "type": "宗教场所",
+    "categoryId": "culture.religion",
+    "name": "松赞林寺",
+    "city": "香格里拉",
+    "shortNote": "小红书攻略精选",
+    "highlight": "噶丹·松赞林寺（“小布达拉宫”），藏传格鲁派大寺金顶群与高原湖光",
+    "note": "⚠️重要导航避坑：请定位“松赞林寺游客中心”！直接搜寺庙名导航会带去偏僻山路、私家车难停；在游客中心购票坐观光车入园最顺畅（坐标已锚定游客中心，来源：小红书攻略#1/#6）",
+    "cluster": "独立点位",
+    "aliases": [
+      "噶丹松赞林寺",
+      "松赞林寺游客中心"
+    ],
+    "tags": [
+      "藏传",
+      "寺庙",
+      "建筑"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 90,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B03770LPUB"
+    },
+    "ticket": "票价以官方平台为准（攻略未写具体价）",
+    "confidence": 100,
+    "id": "p655"
+  },
+  {
+    "lat": 27.857672,
+    "lon": 99.645436,
+    "type": "公园自然",
+    "categoryId": "nature.park",
+    "name": "纳帕海环湖路",
+    "city": "香格里拉",
+    "shortNote": "小红书攻略精选",
+    "highlight": "高原湖泊、湿地草滩与成群牛羊，秋季金黄草滩，沿公共环湖公路随停随拍",
+    "note": "⚠️核心避坑：不要只搜“纳帕海”导航（大概率被导进私人收费草场/骑马场）！导航“纳帕海环湖路”走公共环湖路段，免费看风景，切勿乱闯私人草场（坐标锚定环湖路段，来源：小红书攻略#1/#6）",
+    "cluster": "独立点位",
+    "aliases": [
+      "纳帕海",
+      "纳帕海环湖"
+    ],
+    "tags": [
+      "草原",
+      "环湖",
+      "免费"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 90,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0LAYRZFWF"
+    },
+    "ticket": "公共环湖路免费（勿闯私人收费草场）",
+    "confidence": 100,
+    "id": "p656"
+  },
+  {
+    "lat": 27.899662,
+    "lon": 99.638114,
+    "type": "餐饮",
+    "categoryId": "food.dining",
+    "name": "天空之门·观海咖啡屋",
+    "city": "香格里拉",
+    "shortNote": "小红书攻略精选",
+    "highlight": "纳帕海畔观景咖啡屋，作者打车直达实测“观景不错”",
+    "note": "高反或体力不足不想环全湖时，可只打车往返这一处看景歇脚（坐标位于环湖公路高山植物园旁，来源：小红书攻略#7）",
+    "cluster": "独立点位",
+    "tags": [
+      "咖啡",
+      "观景",
+      "纳帕海"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 45,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0JR2ME0AA"
+    },
+    "ticket": "按店内消费",
+    "confidence": 100,
+    "id": "p657"
+  },
+  {
+    "lat": 27.8047,
+    "lon": 99.906717,
+    "type": "公园自然",
+    "categoryId": "nature.park",
+    "name": "普达措国家公园",
+    "city": "香格里拉",
+    "shortNote": "小红书攻略精选",
+    "highlight": "高原国家森林公园，跟景区观光车游属都湖核心看湖面倒影与秋林",
+    "note": "⚠️导航定位“普达措国家公园游客中心”（坐标已锚定）！景区占地超大，模糊搜易找错出入口；提前线上预约购票更稳妥（来源：小红书攻略#1/#6）",
+    "cluster": "独立点位",
+    "aliases": [
+      "普达措",
+      "普达措国家公园游客中心"
+    ],
+    "tags": [
+      "国家公园",
+      "属都湖",
+      "自然"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 240,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B03770LQOA"
+    },
+    "ticket": "门票与观光车票以官方渠道为准（建议提前线上预约购票）",
+    "confidence": 100,
+    "id": "p658"
+  },
+  {
+    "lat": 27.802247,
+    "lon": 99.706492,
+    "type": "地标",
+    "categoryId": "sight.landmark",
+    "name": "香格里拉大经幡",
+    "city": "香格里拉",
+    "shortNote": "小红书攻略精选",
+    "highlight": "巨型五彩经幡阵地标打卡，高原蓝天配经幡色彩浓郁出片",
+    "note": "⚠️当地零散经幡点位多，导航认准“香格里拉大经幡”或“大经幡香格里拉云端花屿五彩广场”（坐标已锚定该正规广场），分清免费打卡区与收费营地（来源：小红书攻略#1/#6/#7）",
+    "cluster": "独立点位",
+    "aliases": [
+      "大经幡",
+      "云端花屿五彩广场"
+    ],
+    "tags": [
+      "经幡",
+      "打卡"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 40,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0M6UUQW3P"
+    },
+    "ticket": "有免费打卡区与收费营地（按需选择）",
+    "confidence": 100,
+    "id": "p659"
+  },
+  {
+    "lat": 27.192326,
+    "lon": 100.112506,
+    "type": "公园自然",
+    "categoryId": "nature.park",
+    "name": "虎跳峡景区（上虎跳）",
+    "city": "香格里拉",
+    "shortNote": "小红书攻略精选",
+    "highlight": "金沙江深切玉龙与哈巴雪山的险峻峡谷，上虎跳观景台看江水撞石",
+    "note": "⚠️导航“虎跳峡香格里拉景区”官方游客中心（先购票再沿景区路至上虎跳，勿导去野路徒步口）！攻略建议不坐扶梯（步行十几分钟即达）；#7时段9:00–10:30（来源：小红书攻略#5/#6/#7）",
+    "cluster": "独立点位",
+    "aliases": [
+      "虎跳峡",
+      "上虎跳"
+    ],
+    "tags": [
+      "峡谷",
+      "虎跳峡"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 90,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0FFHF18JA"
+    },
+    "ticket": "攻略门票参考45元（扶梯80元可选不推荐，未核实）",
+    "confidence": 100,
+    "id": "p660"
+  },
+  {
+    "lat": 27.397511,
+    "lon": 100.147896,
+    "type": "观景",
+    "categoryId": "sight.viewpoint",
+    "name": "哈巴雪山观景台",
+    "city": "香格里拉",
+    "shortNote": "小红书攻略精选",
+    "highlight": "丽江→香格里拉东环线途中远眺哈巴雪山的公路观景停靠点",
+    "note": "#7时段11:40经停（东环线方向，去白水台顺路），勿与G214西线同名点混淆（来源：小红书攻略#5/#7）",
+    "cluster": "独立点位",
+    "tags": [
+      "雪山",
+      "东环线"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 30,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0KD57T7UQ"
+    },
+    "ticket": "公路观景台以现场为准",
+    "confidence": 100,
+    "id": "p661"
+  },
+  {
+    "lat": 27.497761,
+    "lon": 100.031932,
+    "type": "公园自然",
+    "categoryId": "nature.park",
+    "name": "白水台",
+    "city": "香格里拉",
+    "shortNote": "小红书攻略精选",
+    "highlight": "钙华梯田“仙人遗田”蓝白水池，木栈道约20分钟到顶、越往上越美",
+    "note": "攻略提醒：下面拉骑马的不要骑（易中途加价），步行约20分钟到顶，一定要爬到顶！#7时段12:20–14:20含农家乐午饭；适合东环线顺路串联，单独专程性价比一般（来源：小红书攻略#5/#7）",
+    "cluster": "独立点位",
+    "tags": [
+      "钙华梯田",
+      "东环线",
+      "网红"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 120,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0G2U94ETB"
+    },
+    "ticket": "攻略门票参考30元（未核实）",
+    "confidence": 100,
+    "id": "p662"
+  },
+  {
+    "lat": 27.832146,
+    "lon": 99.706885,
+    "type": "餐饮",
+    "categoryId": "food.dining",
+    "name": "锅色添香餐馆",
+    "city": "香格里拉",
+    "shortNote": "小红书攻略精选",
+    "highlight": "干锅牦牛肉地道藏味，#7攻略作者双勾✅✅力荐",
+    "note": "坐标锚定祥祜巷8号正主门店（非达娃路近似名香锅店）；#7经验：牦牛肉好吃但高原一次别进食太多以免加重高反（来源：小红书攻略#7）",
+    "cluster": "独立点位",
+    "tags": [
+      "餐饮",
+      "牦牛肉",
+      "藏餐"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 60,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0IAGLEITB"
+    },
+    "ticket": "人均以店内为准",
+    "confidence": 100,
+    "id": "p663"
+  },
+  {
+    "lat": 27.81794,
+    "lon": 99.707876,
+    "type": "餐饮",
+    "categoryId": "food.dining",
+    "name": "老仓醋米线（古城店）",
+    "city": "香格里拉",
+    "shortNote": "小红书攻略精选",
+    "highlight": "香格里拉特色醋米线，#7作者实测✅好评",
+    "note": "位于独克宗古城达娃路（近北门），逛古城顺路可吃（来源：小红书攻略#7）",
+    "cluster": "独立点位",
+    "aliases": [
+      "老仓醋米线"
+    ],
+    "tags": [
+      "米线",
+      "小吃",
+      "藏区美食"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 40,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0KGSZ7248"
+    },
+    "confidence": 100,
+    "id": "p664"
+  },
+  {
+    "lat": 28.447853,
+    "lon": 98.881373,
+    "type": "观景",
+    "categoryId": "sight.viewpoint",
+    "name": "飞来寺观景台",
+    "city": "德钦",
+    "shortNote": "小红书攻略精选",
+    "highlight": "正对梅里主峰卡瓦格博的开阔观景台，蹲日照金山最稳妥的机位，周边住宿集中",
+    "note": "⚠️导航避坑：不要只搜“梅里雪山”（易指到偏山脚），正确导航“飞来寺观景台”！#1建议第1晚住飞来寺方便次日早起看金山；#2凌晨行程也在此看日照金山（坐标锚定飞来寺观景片区，来源：小红书攻略#1/#2/#6）",
+    "cluster": "独立点位",
+    "aliases": [
+      "飞来寺",
+      "梅里雪山",
+      "卡瓦格博",
+      "日照金山"
+    ],
+    "tags": [
+      "日照金山",
+      "梅里雪山",
+      "观景台"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 60,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0377003PS"
+    },
+    "ticket": "以现场为准（攻略未写门票）",
+    "confidence": 100,
+    "id": "p665"
+  },
+  {
+    "lat": 28.44997,
+    "lon": 98.91091,
+    "type": "观景",
+    "categoryId": "sight.viewpoint",
+    "name": "雾浓顶观景台（梅里十三塔）",
+    "city": "德钦",
+    "shortNote": "小红书攻略精选",
+    "highlight": "以梅里十三白塔为前景拍梅里雪山全景的经典机位，与飞来寺互为辅机位",
+    "note": "#1路线图Day1末段经停“雾浓顶·梅里十三塔”，Day2返程也会再经梅里十三塔（来源：小红书攻略#1）",
+    "cluster": "独立点位",
+    "aliases": [
+      "雾浓顶",
+      "梅里十三塔",
+      "梅里雪山"
+    ],
+    "tags": [
+      "梅里雪山",
+      "白塔",
+      "机位"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 45,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0H6XBTYO5"
+    },
+    "ticket": "以现场为准（攻略未写门票）",
+    "confidence": 100,
+    "id": "p666"
+  },
+  {
+    "lat": 28.383427,
+    "lon": 99.005297,
+    "type": "公园自然",
+    "categoryId": "nature.park",
+    "name": "白马雪山（垭口）",
+    "city": "德钦",
+    "shortNote": "小红书攻略精选",
+    "highlight": "滇藏公路沿途雪山近景、垭口风光与秋季层叠彩林",
+    "note": "避坑：白马雪山弯道多，自驾注意高反与疲劳驾驶，不建议赶路夜驾；#2行程凌晨6点左右在此看星空（来源：小红书攻略#1/#2）",
+    "cluster": "独立点位",
+    "aliases": [
+      "白马雪山",
+      "白马雪山垭口"
+    ],
+    "tags": [
+      "雪山",
+      "星空",
+      "彩林"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 45,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0377005VU"
+    },
+    "ticket": "公路沿线免费",
+    "confidence": 100,
+    "id": "p667"
+  },
+  {
+    "lat": 28.259284,
+    "lon": 99.274104,
+    "type": "观景",
+    "categoryId": "sight.viewpoint",
+    "name": "金沙江大拐弯观景台",
+    "city": "德钦",
+    "shortNote": "小红书攻略精选",
+    "highlight": "Ω形金沙江大湾环抱山体，香格里拉—德钦公路经典地貌打卡",
+    "note": "香格里拉往德钦方向顺路停靠点，途中可经奔子栏镇午餐补给（来源：小红书攻略#1/#2）",
+    "cluster": "独立点位",
+    "aliases": [
+      "金沙江大拐弯",
+      "金沙江第一湾"
+    ],
+    "tags": [
+      "峡谷",
+      "观景台"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 40,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0377007ZL"
+    },
+    "ticket": "观景台票价以现场为准",
+    "confidence": 100,
+    "id": "p668"
+  },
+  {
+    "lat": 28.072887,
+    "lon": 98.759906,
+    "type": "公园自然",
+    "categoryId": "nature.park",
+    "name": "孔雀山（徒步）",
+    "city": "德钦",
+    "shortNote": "小红书攻略精选",
+    "highlight": "德贡公路沿线高山湖泊与雪峰倒影的小众徒步线（天心十二湖方向），雪山海子极出片",
+    "note": "#2实测时间轴参考：香格里拉凌晨4点出发→6点白马雪山看星空→7点观景台看日照金山→8点出发孔雀山、10点到徒步起点，徒步约3.5小时、13:30下撤，约20点回到香格里拉；或D1下午14点徒步看18点日落后住飞来寺。高原徒步务必评估体能与高反（坐标锚定德贡公路孔雀山垭口，来源：小红书攻略#2）",
+    "cluster": "独立点位",
+    "aliases": [
+      "孔雀山垭口",
+      "孔雀山徒步起点",
+      "天心十二湖"
+    ],
+    "tags": [
+      "徒步",
+      "海子",
+      "雪山"
+    ],
+    "country": "中国",
+    "region": "cn",
+    "estimatedDuration": 210,
+    "durationBasis": "estimate",
+    "externalRefs": {
+      "amap": "B0M2S96GNQ"
+    },
+    "ticket": "非收费景区（包车/向导徒步线）",
+    "confidence": 100,
+    "id": "p669"
   }
 ]

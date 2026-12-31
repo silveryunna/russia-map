@@ -21,6 +21,10 @@ export const TAXI_FARES = {
   '阿拉山口': fare('CNY', 6, 1.5, 6, 1, 1),
   '霍尔果斯': fare('CNY', 6, 1.5, 6, 1, 1),
   '赛里木湖': fare('CNY', 8, 2, 8, 1, 1),
+  // 云南丽江/香格里拉/德钦：2026-12 新增区域，按国内旅游城市公开均价量级估算（未逐城核价，表头 estimate 口径）
+  '丽江': fare('CNY', 8, 2.4, 8, 1, 1),
+  '香格里拉': fare('CNY', 8, 2, 8, 1, 1),
+  '德钦': fare('CNY', 8, 2, 8, 1, 1),
 };
 
 export const CURRENCY_SYMBOLS = { RUB: '₽', KZT: '₸', CNY: '¥' };

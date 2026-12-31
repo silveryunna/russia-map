@@ -84,6 +84,7 @@ const pointsArr = Array.isArray(rawPoints) ? rawPoints : rawPoints.points;
 const overlays = JSON.parse(readFileSync(new URL('../data/overlays.json', import.meta.url), 'utf8'));
 const routes = JSON.parse(readFileSync(new URL('../data/routes.json', import.meta.url), 'utf8'));
 const realPoints = pointsArr.filter((p) => p && !p.pending);
+const cnExpected = realPoints.filter((p) => countryOfPoint(p) === '中国').length; // 动态中国点数（随新增中国城市点自动变化，不写死）
 const pointById = new Map(realPoints.map((p) => [p.id, p]));
 const pointByName = new Map(realPoints.map((p) => [p.name, p]));
 const byIdLookup = new Map(pointById);
@@ -110,7 +111,7 @@ const computeWith = (filterState, params = {}, boundsMap = worldBoundsMap, zoom 
 {
   const cnFilter = reduceMapFilter(sanitizeMapFilter(null), { type: 'set-country', country: '中国' });
   const cnView = computeMapView(cnFilter, allData, {});
-  assert.equal(cnView.placeItems.length, 134);
+  assert.equal(cnView.placeItems.length, cnExpected);
   assert.equal(cnView.overlayFeatures.stops.length, 0, '中国筛选下不允许残留莫斯科码头小圆环');
   assert.equal(cnView.overlayFeatures.polylines.length, 0, '中国筛选下不允许残留莫斯科航线');
 
@@ -157,7 +158,7 @@ for (const datum of ['wgs84', 'gcj02']) {
           assert.equal(n.type, 'point');
         }
       }
-      assert.equal(sumCount, label === 'cn' ? 134 : realPoints.length, `${datum} ${label} z${zoom} 上图成员总数与输入点数不一致`);
+      assert.equal(sumCount, label === 'cn' ? cnExpected : realPoints.length, `${datum} ${label} z${zoom} 上图成员总数与输入点数不一致`);
       assert.equal(seenIds.size, sumCount, '无遗漏无重复');
       const keys = nodes.map((n) => n.key);
       assert.equal(new Set(keys).size, keys.length, 'node.key 全局唯一');
@@ -171,7 +172,7 @@ ok('3b) WGS/GCJ 下 z2–z6 中国/全球聚合分区完备互斥、代表锚点
 {
   const cnFilter = reduceMapFilter(sanitizeMapFilter(null), { type: 'set-country', country: '中国' });
   const off = computeWith(cnFilter, { enabled: false }, worldBoundsMap, 3);
-  assert.equal(off.nodes.filter((n) => n.layerKey === 'places').length, 134);
+  assert.equal(off.nodes.filter((n) => n.layerKey === 'places').length, cnExpected);
   assert.ok(off.nodes.every((n) => n.layerKey !== 'places' || n.type === 'point'));
 
   const hiZ = computeWith(cnFilter, { maxZoom: 12 }, worldBoundsMap, 12);

@@ -6,7 +6,7 @@
 
 ## 这是什么
 
-一个以地图为中心的旅行手账。目前收录 **614 个打卡点位**（俄罗斯主线 + 国内三亚/哈尔滨/伊宁等）、28 条每日动线，支持：
+一个以地图为中心的旅行手账。目前收录 **654 个打卡点位**（俄罗斯主线 + 国内三亚/哈尔滨/伊宁等）、28 条每日动线，支持：
 
 - 🗺️ **地图页**（`map.html`）：Leaflet 地图，双机械波轮国家/城市筛选（手机与桌面网页版通用），已打卡置灰，动线顺序播放；境外用 OSM/Esri 底图（叠合规国界矫正层），中国默认高德（可切腾讯/天地图/OSM）且按波轮国家与地图中心自动切换，左上角仅一个底图小图标，底部并列「工具/同步」小图标
 - ✅ **打卡清单**（`list.html`）：按城市分组的打卡进度
@@ -31,7 +31,7 @@ src/*.html 构建出的 9 个根 HTML   index/map/list/notes/album/plan/today/ac
 src/               页面源码（pages/ 组装根、client/ 客户端模块、shared/ 浏览器与共享组件、domain/ 前后端共用纯函数与契约、entries/ 显式入口）
 server/            Node 22 + Fastify 后端源码（/api/v1，依赖 fastify + zod + @fastify/multipart 全纯 JS；node:sqlite 驱动）
 assets/            前端 JS/CSS（hash 命名的构建产物，禁止手改）
-data/              points/routes/ratings 等 JSON 数据（614 点位）与国界合规三文件（china-boundary/china-land-mask/china-border-lines）
+data/              points/routes/ratings 等 JSON 数据（654 点位）与国界合规三文件（china-boundary/china-land-mask/china-border-lines）
 tools/             test-manifest + run-tests 并行测试执行器 / 真实路由测试 / check-data / deploy-check 等
 docs 三件套：      README(本文件) → 给人看；AGENTS.md / MAINTENANCE.md → 给 AI 助手看
 REMOTE-DEV.md      NAS/隧道远程开发接入指南
