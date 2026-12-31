@@ -16,10 +16,9 @@
 
 ## 最新交接 · 2026-12-31（v2.0.8 build 14 内置云南 46 点最新点位库，解决本地包点位不随网页自动同步）
 
-- **为什么网页更新了 App 没更新**：App 本地包加载本机目录 （非服务器实时文件），网页  只更新服务器文件，不会自动改变手机本地目录；需在 App 手动安装「界面资源更新包」（含最新 ）或安装内置新点位的 APK。
-- **本版签名 APK**：**v2.0.8**（ / ），公网下载 （主链接  同步更新）；SHA-256 ****，大小 ** 字节**，证书 SHA-256 ****（同签名覆盖安装保留数据， 自动回内置）。拆包实测内置  共 **660** 点（云南丽江/香格里拉/德钦共 **46** 点全含）。
-- **同步加固**： 的  显式 （防切换外部界面目录后 fetch 同 URL  命中 WebView 缓存喂旧快照）； 文案明确「界面更新包同时更新公共点位数据、无需重装 APK」。同版界面更新包 ****（，已装 build 12/13 亦可手动安装同步点位）已上线并通过公网 sha256 校验。
-
+- **为什么网页更新了 App 没更新**：App 本地包加载本机目录 `./data/points.json`（非服务器实时文件），网页 `npm run publish` 只更新服务器文件，不会自动改变手机本地目录；需在 App 手动安装「界面资源更新包」（zip 内含最新 `data/points.json`）或安装内置新点位的 APK。
+- **本版签名 APK**：**v2.0.8**（`versionCode=14` / `versionName=2.0.8`），公网下载 `https://julyyunna.art/app/niuma-travel-v2.0.8.apk`（主链接 `https://julyyunna.art/app/niuma-travel.apk` 同步更新）；SHA-256 **`51d79f4219432952911a690d33baabf096e293b26daa31b61282d55d329c2baa`**，大小 **`4672024` 字节**，证书 SHA-256 **`5929e55e1c90802f0b4b38d4b70b1123397352ceb84438dba2dbe67d4206cceb`**（同签名覆盖安装保留数据，升级安装触发 `isNewBinary` 自动回内置）。拆包实测内置 `assets/public/data/points.json` 共 **660** 点（云南丽江/香格里拉/德钦共 **46** 点全含）。
+- **同步加固**：`PlaceDirectory` 的 `fetchJson` 显式 `cache: 'no-store'`（防切换外部界面目录后 fetch 同 URL `data/points.json` 命中 WebView 缓存喂旧快照）；`ui-bundle-sheet.js` 文案明确「界面更新包同时更新公共点位数据、无需重装 APK」。同版界面更新包 **`c59107baed`**（`minNativeApi=3`，已装 build 12/13 亦可手动安装同步点位）已上线并通过公网 sha256 校验。
 ## 历史交接 · 2026-12-31（相册上传与批次大一统 + 三项审计治理 → v2.0.7 (build 13) 全量上线）
 
 - **分发 APK（内置本批全部新界面与原生桥 4）**：签名 APK **`v2.0.7`（`versionCode=13` / `versionName=2.0.7`）**，公网下载 `https://julyyunna.art/app/niuma-travel-v2.0.7.apk`（或主链接 `https://julyyunna.art/app/niuma-travel.apk`）；SHA-256 **`733c4ccd344866334bd0560f1142dfbad90793c9d8966f7bc379b52ad68d9d8f`**，大小 **`4650091` 字节**，签名证书 SHA-256 **`5929e55e1c90802f0b4b38d4b70b1123397352ceb84438dba2dbe67d4206cceb`**（与历代一致，直接覆盖安装保留本机数据；versionCode 13 > 12 升级后 Capacitor `isNewBinary` 自动切回新内置界面）。实时分发参数以 `/app/release.json` 为准。
