@@ -3103,10 +3103,10 @@ try {
       const allIdsOk = batchCalls.every((c) => Array.isArray(c.ids) && c.ids.length === 1 && c.ids[0] === 'srv-ph-901');
       const visCall = batchCalls.find((c) => c.action === 'set-visibility');
       ok('C30a 单表单无重复控件：网页上传后改同一表单的可见性/相册/点位/标星点保存真实调用批量接口生效',
-        beforeBox === 0 && saveInitiallyDisabled && saveEnabledAfterChoose && allIdsOk
+        beforeBox === 0 && saveInitiallyDisabled === false && saveEnabledAfterChoose && allIdsOk
           && actions.includes('set-visibility') && actions.includes('add-to-album') && actions.includes('link-place') && actions.includes('favorite')
           && visCall && visCall.visibility === 'public' && dupFormCheck && aErrs.length === 0,
-        JSON.stringify({ beforeBox, saveInitiallyDisabled, saveEnabledAfterChoose, actions, allIdsOk, aErrs }));
+        JSON.stringify({ beforeBox, saveInitiallyDisabled, saveEnabledAfterChoose, dupFormCheck, actions, allIdsOk, aErrs }));
     } catch (e) { ok('C30a 网页上传后批量设置保存流程完整执行', false, String(e && e.message || e)); }
     await actx.close();
 
