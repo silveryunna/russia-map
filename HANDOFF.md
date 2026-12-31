@@ -16,8 +16,8 @@
 
 ## 最新交接 · 2026-12-31（相册上传与批次大一统 + 三项审计治理 → v2.0.7 (build 13) 全量上线）
 
-- **分发 APK（内置本批全部新界面与原生桥 4）**：签名 APK **`v2.0.7`（`versionCode=13` / `versionName=2.0.7`）**，公网下载 `https://julyyunna.art/app/niuma-travel-v2.0.7.apk`（或主链接 `https://julyyunna.art/app/niuma-travel.apk`）；SHA-256 **`__APK_SHA256__`**，大小 **`__APK_SIZE__` 字节**，签名证书 SHA-256 **`__CERT_SHA__`**（与历代一致，直接覆盖安装保留本机数据；versionCode 13 > 12 升级后 Capacitor `isNewBinary` 自动切回新内置界面）。实时分发参数以 `/app/release.json` 为准。
-- **同版界面更新包**：version **`__UI_VER__`**（`minNativeApi = UI_BUNDLE_MIN_NATIVE_API = 3`）已发布至 `/srv/niuma/ui-bundles/` 与 `/ui-bundles/index.json`：
+- **分发 APK（内置本批全部新界面与原生桥 4）**：签名 APK **`v2.0.7`（`versionCode=13` / `versionName=2.0.7`）**，公网下载 `https://julyyunna.art/app/niuma-travel-v2.0.7.apk`（或主链接 `https://julyyunna.art/app/niuma-travel.apk`）；SHA-256 **`733c4ccd344866334bd0560f1142dfbad90793c9d8966f7bc379b52ad68d9d8f`**，大小 **`4650091` 字节**，签名证书 SHA-256 **`5929e55e1c90802f0b4b38d4b70b1123397352ceb84438dba2dbe67d4206cceb`**（与历代一致，直接覆盖安装保留本机数据；versionCode 13 > 12 升级后 Capacitor `isNewBinary` 自动切回新内置界面）。实时分发参数以 `/app/release.json` 为准。
+- **同版界面更新包**：version **`8974282c31`**（`minNativeApi = UI_BUNDLE_MIN_NATIVE_API = 3`）已发布至 `/srv/niuma/ui-bundles/` 与 `/ui-bundles/index.json`：
   - **已装 build 13**：内置即新界面，无需任何操作（自动启用原生后台批次上传引擎）。
   - **已装 build 12（v2.0.6，nativeApi=3）**：也可在 App「我的 → 设置 → 数据 → 界面资源更新包 → 检查界面更新」手动安装本界面更新包——新表单/批次托盘/自动补应用全部可用，上传通道因原生无 `pickPhotoBatchUpload` 自动降级为统一 WebTransport（锁屏后台上传需升 build 13 APK 才有）。
 - **相册上传与批次大一统**（详见 `AGENTS.md`「相册上传与批次大一统」专条）：`src/domain/photo/` 纯模型（`upload-policy`/`settings-draft`/`upload-batch`）+ `src/client/media/upload-manager.js`（`PhotoUploadManager` 单例）与 `upload-transports.js`（Web/Native 可插拔适配器）+ 服务端 `POST /api/v1/photos/batch-apply`（单事务原子多字段、逐项跳过失效 id、返回最新 DTO）+ 原生 `pickPhotoBatchUpload` 同步骨架返回成员、`done` 凭据与 `serverPhotoId` 保留 7 天；导入页与详情卡传图统一收口，`import-view.js` 单选图按钮 + 单表单「将修改/保持原值」小签 + 批次缩略图托盘，**晚落库照片由管理器自动补应用补丁（用户只点一次保存）**；已删旧 `src/domain/album/batch-apply-plan.js` 与 60s 窗口猜测。原生桥 `RUNTIME_NATIVE_API` / `NATIVE_BRIDGE_API` 升 **4**；界面更新包 `minNativeApi` 独立为 **3** 兼容 build 12。
