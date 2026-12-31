@@ -14,6 +14,12 @@
 - **上线与回滚**：`npm run publish`（自动 `build:data` + `check-data` + `npm test` + vite build/assemble + ESM/产物门 + **生产产物全 9 页浏览器行为门** → commit → push VPS `post-receive` → 服务器装配 `public/` + 后端 `npm ci` → 原子切 `/srv/niuma/current` 软链 + 重启 `niuma-api` → **自检 version.json sha 与 `/api/v1/health`（已不查 PHP）**，失败自动回滚）。
 - **安卓 APK**：当前分发 **`v2.0.4`（build 10）** 在服务器 `/srv/niuma/app/`（`release.json` 与 `niuma-travel.apk` 持久化，公网下载 `https://julyyunna.art/app/niuma-travel.apk`），下载页 `https://julyyunna.art/app/`。构建需 **JDK 21**（`D:\DevTools\jdk-21`，`build-android.mjs` 自动指定）+ SDK `D:\DevTools\Android\Sdk`；正式命令 `npm run build:android -- --no-bump --upload`（自动构建 `site-out`、同版界面更新包、`cap sync`、`gradlew clean assembleRelease`、验签并安全上传 APK + 界面更新包做公网 sha256 核验）。旧 APK 自动备份在服务器 `/srv/niuma/app-backups/`。签名密钥备份三处：`D:\DevTools\android-keystore\`、`D:\KIMI\MAP\密钥归档-待转移NAS\android-keystore\`、VPS `/root/niuma-android-keystore-backup/`（密码不打印、不入 git；归档目录待转 NAS `dev/key-archive/`）。
 
+## 最新交接 · 2026-12-31（APK v2.0.5 (build 11) 内置批次 1+2 全部新界面已分发上线）
+
+- 因真机反馈「解析包错误」（实为重复下载同版 APK 与半截安装冲突）且站主希望直接拿内置最新界面的安装包，构建并发布签名 APK **`v2.0.5`（`versionCode=11`，`versionName=2.0.5`）**。
+- 公网下载 `https://julyyunna.art/app/niuma-travel.apk`（下载页 `/app/` 自动读 `release.json` 显示 v2.0.5）：SHA-256 **`79280e05501fddab0a0cb694b526378981132e07c9fa41e0da80ac27f4e0850b`**，大小 **`4623900` 字节**；签名证书 SHA-256 **`5929e55e1c90802f0b4b38d4b70b1123397352ceb84438dba2dbe67d4206cceb`**（与历代一致，直接覆盖安装保留本机数据，versionCode 11 > 10 属正式升级安装，原生 `isNewBinary` 自动回内置新界面）。
+- 本地拆包核验：ZIP CRC 全通过、`appStartPath: "/map.html"`、无 `server.url`、内置 `site-out` 已含 `custom_place`（`local-db` chunk）与 `place-editor-sheet` 独立 chunk、`新建我的点位` UI 文案，无 `leaflet.markercluster` 残留。上传前旧 v2.0.4 APK 已自动备份至 `/srv/niuma/app-backups/`。
+
 ## 最新交接 · 2026-12-31（点位平台级重构 方案 A · 批次 2 P4 私有自定义点与多源建点闭环）
 
 - **代码与架构**：路线 1 保持代码 MIT（`THIRD-PARTY.md` 已登记），P4 `CustomPlace` 全链路落地：
