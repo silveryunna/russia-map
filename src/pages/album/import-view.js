@@ -1,5 +1,7 @@
 // 相册「导入」Tab 纯 HTML 视图（本地上传/可选原图/可选相册/可选点位/默认私有 + 局部上传进度与失败重试）
 // N1 模式：不读取在线 NAS；NAS 作为异地备份目的地，通过 NAS 定时拉取 VPS 快照完成备份。
+import { BATCH_VISIBILITY_OPTS, buildBatchOperations } from '../../domain/album/batch-apply-plan.js';
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function importHtml(st, albums, placeName) {
@@ -17,6 +19,7 @@ export function importHtml(st, albums, placeName) {
         <button type="button" class="${st.nativeUploadKit ? 'pl-btn' : 'pl-btn primary'}" data-act="pick-upload-files"${st.uploading ? ' disabled' : ''}>${st.uploading ? '上传中…' : (st.nativeUploadKit ? '网页选图（备用）' : '选择照片')}</button>
         <input type="file" data-am-file-input accept="image/jpeg,image/png,image/webp" multiple hidden />
       </div>
+      <p class="am-sub-tip" style="margin-top:var(--sp-2)">用法：先在下方选好相册/可见性/点位再点选照片上传，设置会随本次上传自动生效；若照片已上传才修改，请用下方「本批照片批量设置」保存。</p>
       <div class="am-form-grid">
         <label class="am-field"><span>放进相册（可选）</span><select data-up-field="albumId">${targetAlbOpts}</select></label>
         ${st.uploadTarget.albumId === '__new__' ? '<label class="am-field"><span>新相册名称</span><input type="text" data-up-field="newAlbumTitle" maxlength="80" placeholder="输入新相册名称" value="' + esc(st.uploadTarget.newAlbumTitle || '') + '" /></label>' : ''}
@@ -33,6 +36,7 @@ export function importHtml(st, albums, placeName) {
         <label class="am-check-row"><input type="checkbox" data-up-check="isFavorite"${st.uploadTarget.isFavorite ? ' checked' : ''} /><span>加入我的「精选」标星</span></label>
       </div>
       <div id="am-upload-status" class="am-upload-status">${uploadStatusHtml(st.uploadState)}</div>
+      <div data-am-batch-slot>${batchSettingsHtml(st, albums)}</div>
       ${st.nativeUploadKit ? '<div data-am-native-upload-box style="margin-top:var(--sp-2)"></div>' : ''}
     </div>
     <div class="am-card-box am-nas-note">
@@ -75,4 +79,37 @@ export function nativeUploadStatusHtml(q) {
     ${!q.hasToken ? '<div class="noff-tip">当前登录态为空，队列已暂停；重新登录后会自动继续上传。</div>' : ''}
     ${rows}
   </div>`;
+}
+
+/** 本批已上传照片的批量设置卡（带明确「保存应用到本批照片」按钮，上传后修改可一键写回服务器） */
+export function batchSettingsHtml(st, albums) {
+  const ids = st.batchPhotoIds || [];
+  if (!ids.length) return '';
+  const bt = st.batchTarget || {};
+  const hasOps = buildBatchOperations(bt).length > 0;
+  const albOpts = ['<option value="">不改变相册归属</option>']
+    .concat((albums || []).map((a) => `<option value="${esc(a.id)}"${bt.albumId === a.id ? ' selected' : ''}>${esc(a.title)}</option>`))
+    .join('');
+  const visOpts = BATCH_VISIBILITY_OPTS.map((o) => `<option value="${esc(o.value)}"${(bt.visibility || 'keep') === o.value ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
+  return `<div class="am-batch-box" data-am-batch-box>
+      <div class="am-batch-head">
+        <div class="am-sec-title">本批照片批量设置</div>
+        <div class="am-sub-tip" data-am-batch-count>已收集本批照片 ${ids.length} 张</div>
+      </div>
+      <p class="am-sub-tip">在这里选好要改的项目后，点下方「保存应用到本批照片」立即写入服务器（只应用选过的项，未选的保持原样）。</p>
+      <div class="am-form-grid">
+        <label class="am-field"><span>可见性</span><select data-batch-field="visibility">${visOpts}</select></label>
+        <label class="am-field"><span>放进相册</span><select data-batch-field="albumId">${albOpts}</select></label>
+        <div class="am-field"><span>挂到点位</span><div class="am-row-between">
+          <button type="button" class="pl-btn small" data-act="batch-pick-place">${bt.placeName ? esc(bt.placeName) : '选择要挂到的点位'}</button>
+          ${bt.placeId ? '<button type="button" class="am-mini-btn" data-act="batch-clear-place">取消选择</button>' : ''}
+        </div></div>
+        <label class="am-check-row"><input type="checkbox" data-batch-check="unlinkPlace"${bt.unlinkPlace ? ' checked' : ''}${bt.placeId ? ' disabled' : ''} /><span>解除这批照片已挂的所有点位</span></label>
+        <label class="am-check-row"><input type="checkbox" data-batch-check="favorite"${bt.favorite ? ' checked' : ''} /><span>加入我的「精选」标星</span></label>
+      </div>
+      <div class="am-btn-row am-batch-actions">
+        <button type="button" class="pl-btn primary" data-act="apply-batch-settings"${st.batchSaving || !hasOps ? ' disabled' : ''}>${st.batchSaving ? '正在保存…' : '保存应用到本批照片'}</button>
+      </div>
+      ${st.batchSavedInfo ? `<div class="am-batch-saved" data-am-batch-saved>${esc(st.batchSavedInfo)}</div>` : '<div class="am-batch-saved" data-am-batch-saved></div>'}
+    </div>`;
 }

@@ -3047,6 +3047,119 @@ try {
       await mctx.close();
     }
 
+  // ===== C30 相册导入页「本批照片批量设置 + 保存按钮」端到端回归（上传后改设置可真正落库） =====
+  {
+    // C30a：网页上传后修改可见性/相册/点位/标星并点击保存按钮 → 服务端 /photos/batch 收到对应指令
+    const actx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const batchCalls = [];
+    await actx.route('**/api/v1/**', async (route) => {
+      const req = route.request();
+      const p = new URL(req.url()).pathname;
+      const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(obj) });
+      if (p === '/api/v1/auth/me') return json({ user: { id: 'u1', username: 'owner', display: '相册主', role: 'member' } });
+      if (p === '/api/v1/photos' && req.method() === 'POST') return json({ photo: { id: 'srv-ph-901', visibility: 'private', placeIds: [] }, duplicate: false }, 201);
+      if (p === '/api/v1/photos/batch' && req.method() === 'POST') {
+        const parsed = req.postDataJSON() || {};
+        batchCalls.push(parsed);
+        return json({ ok: true, updated: (parsed.ids || []).length, action: parsed.action });
+      }
+      if (p === '/api/v1/photos') return json({ total: 0, limit: 60, offset: 0, photos: [] });
+      if (p === '/api/v1/albums') return json({ albums: [{ id: 'alb-b1', title: '测试合集甲', visibility: 'private', mine: true, count: 0, coverThumbUrl: null }] });
+      return json({ ok: true });
+    });
+    const ap = await actx.newPage();
+    const aErrs = [];
+    ap.on('pageerror', (e) => aErrs.push(String((e && e.message) || e)));
+    try {
+      await ap.addInitScript(() => {
+        try {
+          localStorage.setItem('niuma-token-v1', 'mock-album-token-c30');
+          localStorage.setItem('niuma-user-v1', JSON.stringify({ id: 'u1', username: 'owner', display: '相册主', role: 'member' }));
+        } catch {}
+      });
+      await ap.goto(BASE + '/album.html', { waitUntil: 'domcontentloaded' });
+      await ap.locator('[data-am-tab="import"]').click();
+      await ap.waitForSelector('[data-act="pick-upload-files"]', { timeout: 15000 });
+      const beforeBox = await ap.locator('[data-am-batch-box]').count();
+      const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+      await ap.locator('[data-am-file-input]').setInputFiles({ name: 'test-a.png', mimeType: 'image/png', buffer: png1x1 });
+      await ap.waitForSelector('[data-am-batch-box]', { timeout: 20000 });
+      const saveInitiallyDisabled = await ap.locator('[data-act="apply-batch-settings"]').isDisabled();
+      await ap.locator('[data-am-batch-box] [data-batch-field="visibility"]').selectOption('public');
+      await ap.locator('[data-am-batch-box] [data-batch-field="albumId"]').selectOption('alb-b1');
+      await ap.locator('[data-act="batch-pick-place"]').click();
+      await ap.waitForSelector('[data-place-picker] [data-pp-q]', { timeout: 5000 });
+      await ap.locator('[data-pp-q]').fill('红场');
+      await ap.waitForTimeout(300);
+      await ap.locator('[data-place-picker] [data-pp-pid]').first().click();
+      await ap.waitForTimeout(200);
+      await ap.locator('[data-am-batch-box] [data-batch-check="favorite"]').check();
+      const saveEnabledAfterChoose = await ap.locator('[data-act="apply-batch-settings"]').isEnabled();
+      await ap.locator('[data-act="apply-batch-settings"]').click();
+      await pollUntilPage(ap, () => (document.querySelector('[data-am-batch-saved]')?.textContent || '').includes('已保存生效 1 张'), 15000);
+      const actions = batchCalls.map((c) => c.action);
+      const allIdsOk = batchCalls.every((c) => Array.isArray(c.ids) && c.ids.length === 1 && c.ids[0] === 'srv-ph-901');
+      const visCall = batchCalls.find((c) => c.action === 'set-visibility');
+      ok('C30a 网页上传后出现本批保存卡，上传后改可见性/相册/点位/标星点保存真实调用批量接口生效',
+        beforeBox === 0 && saveInitiallyDisabled && saveEnabledAfterChoose && allIdsOk
+          && actions.includes('set-visibility') && actions.includes('add-to-album') && actions.includes('link-place') && actions.includes('favorite')
+          && visCall && visCall.visibility === 'public' && aErrs.length === 0,
+        JSON.stringify({ beforeBox, saveInitiallyDisabled, saveEnabledAfterChoose, actions, allIdsOk, aErrs }));
+    } catch (e) { ok('C30a 网页上传后批量设置保存流程完整执行', false, String(e && e.message || e)); }
+    await actx.close();
+
+    // C30b：App 原生后台队列场景——原生选图后任务 id 被收集，即使传完从队列消失仍保留本批清单，点保存真实调接口
+    {
+      const nctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+      const nBatch = [];
+      await nctx.route('**/api/v1/**', async (route) => {
+        const req = route.request();
+        const p = new URL(req.url()).pathname;
+        const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(obj) });
+        if (p === '/api/v1/auth/me') return json({ user: { id: 'u1', username: 'owner', display: '相册主', role: 'member' } });
+        if (p === '/api/v1/photos/batch') { nBatch.push(req.postDataJSON() || {}); return json({ ok: true, updated: 1 }); }
+        if (p === '/api/v1/photos') return json({ total: 0, limit: 60, offset: 0, photos: [] });
+        if (p === '/api/v1/albums') return json({ albums: [] });
+        return json({ ok: true });
+      });
+      await nctx.addInitScript(() => {
+        localStorage.setItem('niuma-token-v1', 'mock-native-token-c30');
+        localStorage.setItem('niuma-user-v1', JSON.stringify({ id: 'u1', username: 'owner', display: '相册主', role: 'member' }));
+        let statusCalls = 0;
+        const NS = {
+          pickAndUploadPhotos: async () => ({ ok: true, count: 1, canceled: false }),
+          getNativeUploadStatus: async () => {
+            statusCalls += 1;
+            if (statusCalls <= 2) return { ok: true, count: 1, pending: 1, failed: 0, sessionDone: 0, hasToken: true, items: [{ id: 'native-task-uuid-1', label: '照片1', status: 'pending', createdAt: Date.now(), placeId: '', albumId: '' }] };
+            return { ok: true, count: 0, pending: 0, failed: 0, sessionDone: 1, hasToken: true, items: [] }; // 第 3 次起队列空了（已传完删目录）
+          },
+          setAuthSession: async () => ({}), setServerUrl: async () => ({ ok: true }),
+          addListener: () => ({ remove: async () => {} }),
+        };
+        window.Capacitor = { isNativePlatform: () => true, Plugins: { NativeShell: NS }, nativePromise: async (p, m, o) => NS[m] ? NS[m](o || {}) : {} };
+      });
+      const np = await nctx.newPage();
+      const nErrs = [];
+      np.on('pageerror', (e) => nErrs.push(String((e && e.message) || e)));
+      try {
+        await np.goto(BASE + '/album.html', { waitUntil: 'domcontentloaded' });
+        await np.locator('[data-am-tab="import"]').click();
+        await np.waitForSelector('[data-act="native-pick-upload"]', { timeout: 15000 });
+        await np.locator('[data-act="native-pick-upload"]').click();
+        await np.waitForSelector('[data-am-batch-box]', { timeout: 10000 });
+        await np.waitForTimeout(1500); // 让队列变空的后续轮询也跑过，验证已收集 id 不被抹掉
+        const retainedText = (await np.locator('[data-am-batch-count]').textContent()) || '';
+        await np.locator('[data-am-batch-box] [data-batch-field="visibility"]').selectOption('team');
+        await np.locator('[data-act="apply-batch-settings"]').click();
+        await pollUntilPage(np, () => (document.querySelector('[data-am-batch-saved]')?.textContent || '').includes('已保存生效 1 张'), 15000);
+        ok('C30b 原生后台上传批次任务 id 在传完离队后仍保留，上传后改可见性点保存真实应用到该照片 id',
+          retainedText.includes('1') && nBatch.some((c) => c.action === 'set-visibility' && c.visibility === 'team' && Array.isArray(c.ids) && c.ids[0] === 'native-task-uuid-1') && nErrs.length === 0,
+          JSON.stringify({ retainedText, nBatch, nErrs }));
+      } catch (e) { ok('C30b 原生批次保存流程完整执行', false, String(e && e.message || e)); }
+      await nctx.close();
+    }
+  }
+
 } finally {
   await browser.close();
   if (serverInfo.srv) serverInfo.srv.close();

@@ -74,3 +74,11 @@
 #am-photo-map { height: 62dvh; min-height: calc(var(--sp-8) * 10); border-radius: var(--r-md); border: 1px solid var(--border); overflow: hidden; }
 .am-map-pin-wrap { background: transparent; border: 0; }
 .am-map-pin { width: 44px; height: 44px; border-radius: var(--r-sm); object-fit: cover; border: 2px solid var(--brand); box-shadow: var(--e2); background: var(--surface); display: block; }
+
+.am-batch-box { margin-top: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--brand); border-radius: var(--r-md); background: var(--brand-soft); display: flex; flex-direction: column; gap: var(--sp-2); }
+.am-batch-box .am-card-box, .am-batch-box .am-form-grid { margin-top: 0; }
+.am-batch-box .am-form-grid { gap: var(--sp-2); }
+.am-batch-box select, .am-batch-box input[type="checkbox"] { background: var(--surface); }
+.am-batch-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
+.am-batch-actions { margin-top: var(--sp-2); }
+.am-batch-saved { font-size: 13px; color: var(--text-1); font-weight: 600; }

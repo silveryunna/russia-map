@@ -16,7 +16,8 @@ import { openPlacePicker } from '../client/ui/place-picker-sheet.js';
 import { openOptionSheet } from '../client/ui/option-sheet.js';
 import { libraryHtml, photoGridHtml } from './album/library-view.js';
 import { albumsHomeHtml, albumDetailHtml } from './album/albums-view.js';
-import { importHtml, uploadStatusHtml, nativeUploadStatusHtml } from './album/import-view.js';
+import { importHtml, uploadStatusHtml, nativeUploadStatusHtml, batchSettingsHtml } from './album/import-view.js';
+import { collectNativeBatchIds, buildBatchOperations, applyBatchPlan } from '../domain/album/batch-apply-plan.js';
 import {
   hasNativeUploadKit, pickNativePhotosUpload, getNativeUploadStatus,
   retryNativeUpload, retryAllNativeUploads, cancelNativeUpload, onNativeUploadChanged,
@@ -66,6 +67,8 @@ export function mountAlbumPage(el = null, ctx = {}) {
     uploadState: null,
     pendingUploads: [],
     nativeUploadKit: hasNativeUploadKit(win),
+    batchPhotoIds: [], batchNativeSince: 0, lastBatchStartMs: 0, batchSaving: false, batchSavedInfo: '',
+    batchTarget: { visibility: 'keep', albumId: '', placeId: '', placeName: '', favorite: false, unlinkPlace: false },
   };
   let lastNuCount = null;
   let failedJobs = []; // [{ job, name }] 保留已压缩 Blob，一键重试不丢文件
@@ -114,6 +117,31 @@ export function mountAlbumPage(el = null, ctx = {}) {
     }
   }
 
+  // 局部同步批量设置卡：只改计数/保存按钮状态/提示文字，绝不重绘用户正在选择的下拉与勾选框（防 2.5s 轮询打断操作）
+  function syncBatchBoxDom() {
+    if (st.tab !== 'import' || disposed) return;
+    const slot = appEl.querySelector('[data-am-batch-slot]');
+    if (!slot) return;
+    const ids = st.batchPhotoIds || [];
+    if (!ids.length) { if (slot.firstElementChild) slot.innerHTML = ''; return; }
+    const myAlbs = (st.albums || []).filter((a) => a.mine !== false);
+    const box = slot.querySelector('[data-am-batch-box]');
+    const albSel = box && box.querySelector('[data-batch-field="albumId"]');
+    if (!box || (albSel && albSel.options.length <= 1 && myAlbs.length > 0 && doc.activeElement !== albSel)) {
+      slot.innerHTML = batchSettingsHtml(st, myAlbs);
+      return;
+    }
+    const cnt = box.querySelector('[data-am-batch-count]');
+    if (cnt) cnt.textContent = `已收集本批照片 ${ids.length} 张`;
+    const btn = box.querySelector('[data-act="apply-batch-settings"]');
+    if (btn) {
+      btn.disabled = st.batchSaving || buildBatchOperations(st.batchTarget).length === 0;
+      btn.textContent = st.batchSaving ? '正在保存…' : '保存应用到本批照片';
+    }
+    const sv = box.querySelector('[data-am-batch-saved]');
+    if (sv) sv.textContent = st.batchSavedInfo || '';
+  }
+
   async function refreshNativeQueue() {
     if (!st.nativeUploadKit || disposed) return;
     try {
@@ -121,6 +149,13 @@ export function mountAlbumPage(el = null, ctx = {}) {
       if (disposed) return;
       const box = appEl.querySelector('[data-am-native-upload-box]');
       if (box) box.innerHTML = nativeUploadStatusHtml(q);
+      if (st.batchNativeSince > 0) {
+        const nextIds = collectNativeBatchIds(st.batchPhotoIds, q.items, st.batchNativeSince);
+        if (nextIds.length !== st.batchPhotoIds.length) {
+          st.batchPhotoIds = nextIds;
+          syncBatchBoxDom();
+        }
+      }
       if (lastNuCount !== null && Number(q.count || 0) < lastNuCount) {
         void loadPhotos();
         void loadAlbums();
@@ -131,6 +166,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
 
   async function runNativePickUpload() {
     if (!st.loggedIn) { toast('请先登录后再上传照片'); return; }
+    const pickStartMs = Date.now();
     let albumId = st.uploadTarget.albumId === '__new__' ? '' : (st.uploadTarget.albumId || '');
     if (st.uploadTarget.albumId === '__new__') {
       const title = (st.uploadTarget.newAlbumTitle || '').trim() || `相册 ${new Date().toLocaleDateString('zh-CN')}`;
@@ -138,6 +174,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
         const created = await api.createAlbum({ title, visibility: st.uploadTarget.visibility });
         albumId = created.album.id;
         st.uploadTarget.albumId = albumId;
+        renderPanel();
       } catch (e) { toast('新建相册失败：' + (e.message || '')); return; }
     }
     try {
@@ -149,10 +186,56 @@ export function mountAlbumPage(el = null, ctx = {}) {
         keepOriginal: st.uploadTarget.keepOriginal,
       });
       if (r && r.canceled) { toast('已取消选图'); return; }
-      toast('已交给原生后台队列处理并上传（支持 HEIC 原图），可继续浏览其它页面');
+      const isNewGroup = !st.batchPhotoIds.length || (Date.now() - st.lastBatchStartMs > 60000);
+      if (isNewGroup) { st.batchPhotoIds = []; st.batchSavedInfo = ''; st.batchNativeSince = pickStartMs - 3000; }
+      else st.batchNativeSince = st.batchNativeSince > 0 ? Math.min(st.batchNativeSince, pickStartMs - 3000) : (pickStartMs - 3000);
+      st.lastBatchStartMs = Date.now();
+      toast('已交给后台上传；如需在传完后改可见性/点位，请在下方「本批照片批量设置」点保存');
       await refreshNativeQueue();
+      syncBatchBoxDom();
     } catch (e) {
       toast('原生选图失败：' + (e && e.message || ''));
+    }
+  }
+
+  async function applyBatchSettings() {
+    if (st.batchSaving) return;
+    const targetIds = [...(st.batchPhotoIds || [])];
+    if (!targetIds.length) { toast('还没有可保存的本批照片'); return; }
+    const ops = buildBatchOperations(st.batchTarget);
+    if (!ops.length) { toast('请先选择要修改的项（如可见性、相册或点位）'); return; }
+    st.batchSaving = true;
+    st.batchSavedInfo = '';
+    syncBatchBoxDom();
+    try {
+      let stillUploading = 0;
+      let execIds = targetIds;
+      if (st.nativeUploadKit) {
+        try {
+          const q = await getNativeUploadStatus();
+          const inflight = new Set((q.items || []).map((x) => String(x.id)));
+          execIds = targetIds.filter((id) => !inflight.has(id));
+          stillUploading = targetIds.length - execIds.length;
+        } catch { /* 查询队列失败时仍走服务端批量 + 单张降级 */ }
+      }
+      const res = execIds.length
+        ? await applyBatchPlan({ ids: execIds, ops, batchPhotosFn: (body) => api.batchPhotos(body) })
+        : { succeededIds: [], failedIds: [] };
+      const okN = res.succeededIds.length;
+      const failN = res.failedIds.length;
+      const parts = [];
+      if (okN) parts.push(`已保存生效 ${okN} 张`);
+      if (stillUploading) parts.push(`另有 ${stillUploading} 张后台传输中，传完后可再点一次保存补应用`);
+      if (failN) parts.push(`${failN} 张暂未写入成功（可稍后重试）`);
+      st.batchSavedInfo = parts.length ? `保存结果：${parts.join('；')}` : '未有任何照片变更';
+      toast(okN ? `已保存应用到 ${okN} 张照片` : '暂未写入照片（可能仍在传输，传完后再点一次保存）');
+      await Promise.all([loadPhotos().catch(() => {}), loadAlbums().catch(() => {})]);
+    } catch (e) {
+      st.batchSavedInfo = '保存失败：' + ((e && e.message) || '请检查网络后重试');
+      toast(st.batchSavedInfo);
+    } finally {
+      st.batchSaving = false;
+      syncBatchBoxDom();
     }
   }
 
@@ -267,6 +350,9 @@ export function mountAlbumPage(el = null, ctx = {}) {
   async function runUploadQueue(jobs) {
     if (!st.loggedIn) { toast('请先登录后再上传照片'); return; }
     if (st.uploading || !jobs.length) return;
+    if (Date.now() - st.lastBatchStartMs > 60000 || !st.batchPhotoIds.length) { st.batchPhotoIds = []; st.batchSavedInfo = ''; }
+    st.batchNativeSince = 0;
+    st.lastBatchStartMs = Date.now();
     st.uploading = true;
     st.uploadState = { total: jobs.length, done: 0, failed: 0, currentName: '', finished: false, failedItems: [] };
     failedJobs = [];
@@ -298,12 +384,14 @@ export function mountAlbumPage(el = null, ctx = {}) {
       try {
         const prep = job.prepared || await import('../client/media/image-prepare.js').then(({ preparePhotoBlobsForUpload }) => preparePhotoBlobsForUpload(job.file, { keepOriginal: st.uploadTarget.keepOriginal }));
         job.prepared = prep;
-        await api.uploadPrepared(prep, {
+        const upRes = await api.uploadPrepared(prep, {
           visibility: st.uploadTarget.visibility,
           placeId: st.uploadTarget.placeId,
           albumId,
           isFavorite: st.uploadTarget.isFavorite,
         });
+        const pid = upRes && upRes.photo && upRes.photo.id;
+        if (pid && !st.batchPhotoIds.includes(String(pid))) st.batchPhotoIds.push(String(pid));
       } catch (e) {
         st.uploadState.failed++;
         failedJobs.push({ job, error: e.message });
@@ -311,14 +399,16 @@ export function mountAlbumPage(el = null, ctx = {}) {
       }
       st.uploadState.done++;
       updateProgressDom();
+      syncBatchBoxDom();
     }
 
     st.uploading = false;
     st.uploadState.finished = true;
     updateProgressDom();
     const okCount = st.uploadState.total - st.uploadState.failed;
-    toast(`上传完成：成功 ${okCount} 张${st.uploadState.failed ? `，失败 ${st.uploadState.failed} 张可点重试` : ''}`);
+    toast(`上传完成：成功 ${okCount} 张${st.uploadState.failed ? `，失败 ${st.uploadState.failed} 张可点重试` : ''}（如需再调整可见性/点位，可在下方批量设置保存）`);
     await Promise.all([loadPhotos(), loadAlbums()]);
+    syncBatchBoxDom();
   }
 
   async function handleClick(e) {
@@ -508,6 +598,15 @@ export function mountAlbumPage(el = null, ctx = {}) {
         return;
       }
       if (act === 'clear-upload-place') { st.uploadTarget.placeId = ''; st.uploadTarget.placeName = ''; renderPanel(); return; }
+      if (act === 'apply-batch-settings') { void applyBatchSettings(); return; }
+      if (act === 'batch-pick-place') {
+        openPlacePicker({
+          points: st.points || [], title: '批量挂到点位（应用到本批照片）', allowClear: false,
+          onPick: (p) => { if (p) { st.batchTarget.placeId = p.id; st.batchTarget.placeName = p.name; st.batchTarget.unlinkPlace = false; } st.batchSavedInfo = ''; renderPanel(); },
+        });
+        return;
+      }
+      if (act === 'batch-clear-place') { st.batchTarget.placeId = ''; st.batchTarget.placeName = ''; renderPanel(); return; }
       if (act === 'retry-failed-uploads') {
         const retry = failedJobs.map((x) => x.job);
         if (retry.length) void runUploadQueue(retry);
@@ -587,6 +686,20 @@ export function mountAlbumPage(el = null, ctx = {}) {
     if (t.matches('[data-up-check]')) {
       const k = t.getAttribute('data-up-check');
       st.uploadTarget[k] = !!t.checked;
+      return;
+    }
+    if (t.matches('[data-batch-field]')) {
+      st.batchTarget[t.getAttribute('data-batch-field')] = t.value;
+      st.batchSavedInfo = '';
+      syncBatchBoxDom();
+      return;
+    }
+    if (t.matches('[data-batch-check]')) {
+      const k = t.getAttribute('data-batch-check');
+      st.batchTarget[k] = !!t.checked;
+      if (k === 'unlinkPlace' && t.checked) { st.batchTarget.placeId = ''; st.batchTarget.placeName = ''; }
+      st.batchSavedInfo = '';
+      renderPanel();
       return;
     }
     if (t.matches('[data-draft-idx]')) {
