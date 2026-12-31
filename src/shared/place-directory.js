@@ -15,7 +15,7 @@ export function createHttpPlaceSource({ baseUrl = './', fetchImpl = null } = {})
   const doFetch = fetchImpl || ((...args) => globalThis.fetch(...args));
 
   async function fetchJson(rel, fallback) {
-    const res = await doFetch(base + rel, { credentials: 'same-origin' });
+    const res = await doFetch(base + rel, { credentials: 'same-origin', cache: 'no-store' }); // no-store 防本地包切换界面目录后命中旧 points.json 缓存
     if (!res || !res.ok) {
       if (fallback !== undefined) return fallback;
       throw new Error(`加载公共数据失败：${rel}（HTTP ${res ? res.status : 0}）`);

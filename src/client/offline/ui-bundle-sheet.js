@@ -23,7 +23,7 @@ export function openUiBundleSheet({ onToast, doc = document, win = window } = {}
       <div class="noff-card" data-uib-current><div class="noff-tip">正在读取当前界面版本信息…</div></div>
       <div class="noff-card">
         <div class="noff-card-title">从服务器手动获取新界面</div>
-        <p class="noff-tip" style="margin-top:0">本地包 App 界面内置在安装包里，不依赖在线热更。若服务器发布了新的界面更新包，你可以在这里手动下载安装；安装过程会逐文件校验 SHA-256 并原子切换。</p>
+        <p class="noff-tip" style="margin-top:0">本地包 App 的界面与公共点位库都打包在本机安装目录里，网页版更新不会自动同步进来。若服务器发布了新界面更新包，在这里手动安装即可【同时更新界面与最新公共点位数据】，无需重装 APK；安装过程会逐文件校验 SHA-256 并原子切换。</p>
         <div class="noff-row"><button type="button" class="noff-btn is-primary" data-uib-check>检查界面更新</button></div>
         <div data-uib-latest style="margin-top:var(--sp-2)"></div>
       </div>
