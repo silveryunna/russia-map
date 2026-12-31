@@ -2761,6 +2761,292 @@ try {
     await c28ctx.close();
   }
 
+  // ===== C29 W1-Pro 瓦片/镜头/波轮/CSP 大一统回归门 =====
+    const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const pngBuf = Buffer.from(PNG_B64, 'base64');
+
+    // C29a：统一 CSP 下跨源 https API 真实浏览器 fetch 不被 CSP 拦截（旧 map.html 会在本地 Refused to connect）
+    {
+      const c29ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+      let crossApiHits = 0;
+      await c29ctx.route('https://julyyunna.art/api/v1/health', async (route) => {
+        crossApiHits += 1;
+        return route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ok: true, app: 'niuma-travel' }) });
+      });
+      const cp = await c29ctx.newPage();
+      const cErrs = [];
+      cp.on('pageerror', (e) => cErrs.push(String((e && e.message) || e)));
+      try {
+        await cp.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded' });
+        const res = await cp.evaluate(async () => {
+          try { const r = await fetch('https://julyyunna.art/api/v1/health'); return { ok: r.ok, status: r.status, j: await r.json() }; }
+          catch (e) { return { ok: false, err: String(e && e.message || e) }; }
+        });
+        ok('C29a 统一 CSP 下非本站源页面跨源 fetch 主站 API 不再被 connect-src 拦截', res.ok === true && res.status === 200 && crossApiHits >= 1 && cErrs.length === 0, JSON.stringify({ res, crossApiHits, cErrs }));
+      } catch (e) { ok('C29a 跨源 CSP 流程完整执行', false, String(e && e.message || e)); }
+      await c29ctx.close();
+    }
+
+    // C29b：冷启动旧侧栏全程零可见帧、初始视野直达中国目标无莫斯科中转、无全局旧底图变量
+    {
+      const bctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+      await bctx.addInitScript(() => {
+        try {
+          localStorage.setItem('map.filter.v1', JSON.stringify({ country: '中国', city: '全部城市', groups: [], done: 'all' }));
+        } catch {}
+        window.__sbEverShown = false;
+        window.__svCenters = [];
+        const checkSb = () => {
+          const sb = document.getElementById('sidebar');
+          if (sb) { try { if (getComputedStyle(sb).display !== 'none') window.__sbEverShown = true; } catch {} }
+        };
+        const mo = new MutationObserver(checkSb);
+        const bootObs = () => { if (document.documentElement) mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] }); else setTimeout(bootObs, 5); };
+        bootObs();
+        const wrapL = setInterval(() => {
+          if (window.L && window.L.Map && window.L.Map.prototype.setView && !window.L.Map.prototype.setView.__wrapped) {
+            const orig = window.L.Map.prototype.setView;
+            const wrapped = function (c, z, o) { try { const la = Array.isArray(c) ? c[0] : (c && c.lat), ln = Array.isArray(c) ? c[1] : (c && c.lng !== undefined ? c.lng : c && c.lon); window.__svCenters.push([la, ln]); } catch {} return orig.apply(this, arguments); };
+            wrapped.__wrapped = true;
+            window.L.Map.prototype.setView = wrapped;
+            clearInterval(wrapL);
+          }
+        }, 4);
+        setTimeout(() => clearInterval(wrapL), 15000);
+      });
+      const bp = await bctx.newPage();
+      const bErrs = [];
+      bp.on('pageerror', (e) => bErrs.push(String((e && e.message) || e)));
+      try {
+        await bp.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded' });
+        await bp.waitForSelector('[data-testid="map-mobile-top"] .mc-hu-input', { timeout: 30000 });
+        await bp.waitForTimeout(1200);
+        const st = await bp.evaluate(() => {
+          const m = window.__map__;
+          const c = m.getCenter();
+          const anyWgs = c.lng; // 中国组默认高德 datum 为 gcj02，镜头在 GCJ 空间下也位于中国区域
+          return {
+            sbEverShown: window.__sbEverShown,
+            centers: window.__svCenters,
+            lat: c.lat, lng: c.lng, anyWgs,
+            noMoscow: !(Math.abs(c.lat - 56.5) < 2 && Math.abs(c.lng - 37.6) < 2) && !(window.__svCenters || []).some((p) => p[0] && Math.abs(p[0] - 56.5) < 1.5 && p[1] && Math.abs(p[1] - 37.6) < 1.5),
+            hasOldWorldBase: '__worldBase__' in window,
+            svCount: (window.__svCenters || []).length,
+          };
+        });
+        ok('C29b 冷启动旧侧栏全程零可见帧、首视野直达中国目标无莫斯科中转且初始化 setView 至多 1 次',
+          st.sbEverShown === false && st.noMoscow === true && st.lat > 15 && st.lat < 56 && st.svCount === 1 && st.centers[0][0] > 15 && st.centers[0][0] < 56 && st.hasOldWorldBase === false && bErrs.length === 0,
+          JSON.stringify({ st, bErrs }));
+      } catch (e) { ok('C29b 冷启动流程完整执行', false, String(e && e.message || e)); }
+      await bctx.close();
+    }
+
+    // C29c-1：网页端切天地图，底图+注记双层均请求 /tdt/ 并真实加载出图
+    {
+      const wctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, serviceWorkers: 'block' });
+      await wctx.addInitScript(() => { try { localStorage.setItem('map.filter.v1', JSON.stringify({ country: '中国', city: '全部城市', groups: [], done: 'all' })); } catch {} });
+      const seenT = new Set();
+      await wctx.route('**/tdt/DataServer**', async (route) => {
+        const u = new URL(route.request().url());
+        seenT.add(u.searchParams.get('T'));
+        return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: pngBuf });
+      });
+      const wp = await wctx.newPage();
+      const wErrs = [];
+      wp.on('pageerror', (e) => wErrs.push(String((e && e.message) || e)));
+      try {
+        await wp.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded' });
+        await wp.waitForSelector('[data-bm-fab]', { timeout: 30000 });
+        await wp.waitForTimeout(800);
+        await wp.locator('[data-bm-fab]').click();
+        await wp.waitForSelector('[data-bm-pop]:not([hidden])', { timeout: 5000 });
+        await wp.locator('[data-bm-sel="天地图"]').click();
+        await pollUntilPage(wp, () => {
+          const imgs = [...document.querySelectorAll('.leaflet-tile-pane img.leaflet-tile')];
+          const okImgs = imgs.filter((i) => (i.src || '').includes('/tdt/DataServer') && i.complete && i.naturalWidth > 0);
+          return okImgs.length >= 3;
+        }, 20000);
+        const tInfo = await wp.evaluate(() => ({
+          urls: [...document.querySelectorAll('.leaflet-tile-pane img.leaflet-tile')].map((i) => i.src).filter((s) => s.includes('tdt')),
+          localDeadSrc: [...document.querySelectorAll('.leaflet-tile-pane img.leaflet-tile')].filter((i) => (i.src || '').startsWith(location.origin + '/tdt/') && !i.complete).length,
+        }));
+        ok('C29c-1 网页端切天地图后底图 vec_w 与注记 cva_w 双层同时出图且成功加载',
+          seenT.has('vec_w') && seenT.has('cva_w') && tInfo.urls.length >= 2 && wErrs.length === 0,
+          JSON.stringify({ seenT: [...seenT], imgCount: tInfo.urls.length, wErrs }));
+      } catch (e) { ok('C29c-1 网页天地图流程完整执行', false, String(e && e.message || e)); }
+      await wctx.close();
+    }
+
+    // C29c-2：精确本地包 origin https://localhost 下天地图直连公网绝对源反代出图（不碰 https://localhost/tdt/ 死地址、原生 hasTiles 桥调用成功）
+    {
+      const { createServer: createHttpsServer } = await import('node:https');
+      const depsDir = (process.env.SMOKE_DEPS || 'D:/KIMI/MAP/.smoke-deps').replace(/\/$/, '');
+      const keyPem = readFileSync(join(depsDir, 'localhost-key.pem'));
+      const certPem = readFileSync(join(depsDir, 'localhost-cert.pem'));
+      const httpsSrv = createHttpsServer({ key: keyPem, cert: certPem }, (rq, rs) => {
+        try {
+          const u = decodeURIComponent(new URL(rq.url, 'https://localhost').pathname);
+          const rel = (u === '/' || u === '') ? '/map.html' : u;
+          const file = resolve(SERVE_ROOT, '.' + rel);
+          if (!file.startsWith(SERVE_ROOT) || !existsSync(file) || statSync(file).isDirectory()) { rs.writeHead(404); rs.end(); return; }
+          rs.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+          rs.end(readFileSync(file));
+        } catch { rs.writeHead(500); rs.end(); }
+      });
+      let listening = true;
+      await new Promise((res, rej) => { httpsSrv.once('error', rej); httpsSrv.listen(443, '127.0.0.1', () => res()); }).catch(() => { listening = false; });
+      if (listening) {
+        const lctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', ignoreHTTPSErrors: true });
+        let remoteTdtHits = 0, deadLocalTdtHits = 0, hasTilesBridgeCalls = 0;
+        await lctx.route('https://julyyunna.art/tdt/**', async (route) => {
+          remoteTdtHits += 1;
+          return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: pngBuf });
+        });
+        await lctx.route('https://localhost/tdt/**', async (route) => {
+          deadLocalTdtHits += 1;
+          return route.fulfill({ status: 404, body: 'nf' });
+        });
+        await lctx.addInitScript(() => {
+          try {
+            localStorage.setItem('map.filter.v1', JSON.stringify({ country: '中国', city: '全部城市', groups: [], done: 'all' }));
+            localStorage.setItem('nm-layer-v2', JSON.stringify({ cn: '天地图', world: '当地原文 (OSM)' }));
+          } catch {}
+          const NS = {
+            hasTiles: async () => ({ hits: [] }),
+            setAuthSession: async () => ({}),
+            getWindowInsets: async () => ({ topCssPx: 24, bottomCssPx: 16 }),
+            getUiBundleStatus: async () => ({ ok: true, mode: 'bundled', pendingConfirm: false, activeVersion: 'v1', bundledVersion: 'v1', nativeApi: 3 }),
+            getRuntimeInfo: async () => ({ localBundle: true, nativeApi: 3, versionName: '2.0.6', versionCode: 12, serverOrigin: 'https://julyyunna.art' }),
+          };
+          window.Capacitor = {
+            isNativePlatform: () => true,
+            Plugins: { NativeShell: NS },
+            nativePromise: async (plugin, method, opts) => {
+              if (plugin === 'NativeShell' && method === 'hasTiles') window.__hasTilesCalls = (window.__hasTilesCalls || 0) + 1;
+              return NS[method] ? NS[method](opts || {}) : {};
+            },
+          };
+        });
+        const lp = await lctx.newPage();
+        const lErrs = [];
+        lp.on('pageerror', (e) => lErrs.push(String((e && e.message) || e)));
+        try {
+          await lp.goto('https://localhost/map.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+          await pollUntilPage(lp, () => {
+            const imgs = [...document.querySelectorAll('.leaflet-tile-pane img.leaflet-tile')];
+            return imgs.filter((i) => (i.src || '').startsWith('https://julyyunna.art/tdt/DataServer') && i.complete && i.naturalWidth > 0).length >= 2;
+          }, 25000);
+          await lp.waitForTimeout(400);
+          const lst = await lp.evaluate(() => ({
+            hasTilesCalls: window.__hasTilesCalls || 0,
+            localImgs: [...document.querySelectorAll('img.leaflet-tile')].filter((i) => (i.src || '').startsWith('https://localhost/tdt/')).length,
+            sel: window.__cnSel__,
+          }));
+          ok('C29c-2 模拟本地包 https://localhost 天地图经原生 hasTiles 查库未命中后直连公网绝对源反代成功出图（零 localhost 死请求）',
+            remoteTdtHits >= 2 && deadLocalTdtHits === 0 && lst.localImgs === 0 && lst.hasTilesCalls >= 1 && lErrs.length === 0,
+            JSON.stringify({ remoteTdtHits, deadLocalTdtHits, lst, lErrs }));
+        } catch (e) { ok('C29c-2 本地包天地图流程完整执行', false, String(e && e.message || e) + ' | ' + lErrs.join('|')); }
+        await lctx.close();
+      } else {
+        ok('C29c-2 本地包天地图（443 可用时执行）', true, '443 被占用跳过监听');
+      }
+      await new Promise((res) => httpsSrv.close(() => res()));
+    }
+
+    // C29d：3A 波轮贴左收窄 + 让开底图按钮 + 与底图弹层双向互斥（不重叠）
+    {
+      const dctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+      const dp = await dctx.newPage();
+      try {
+        await dp.goto(BASE + '/map.html', { waitUntil: 'domcontentloaded' });
+        await dp.waitForSelector('.map-desk-rail [data-desk-tool="lens"]', { timeout: 30000 });
+        await dp.waitForTimeout(500);
+        await dp.locator('[data-bm-fab]').click();
+        await dp.waitForSelector('[data-bm-pop]:not([hidden])', { timeout: 5000 });
+        await dp.locator('.map-desk-rail [data-desk-tool="lens"]').click();
+        await dp.waitForSelector('[data-desk-lens-panel]', { timeout: 5000 });
+        await dp.waitForTimeout(200);
+        const s1 = await dp.evaluate(() => {
+          const pop = document.querySelector('[data-bm-pop]');
+          const popHidden = !pop || pop.hidden || getComputedStyle(pop).display === 'none';
+          const lens = document.querySelector('[data-desk-lens-panel]').getBoundingClientRect();
+          const wrap = document.querySelector('.map-wrap').getBoundingClientRect();
+          const bmBtn = document.querySelector('.bm-fab-btn').getBoundingClientRect();
+          return {
+            popHidden,
+            relLeft: lens.left - wrap.left,
+            w: lens.width,
+            relTop: lens.top - wrap.top,
+            overlapBmBtn: Math.max(0, Math.min(lens.right, bmBtn.right) - Math.max(lens.left, bmBtn.left)) * Math.max(0, Math.min(lens.bottom, bmBtn.bottom) - Math.max(lens.top, bmBtn.top)),
+            farFromRight: lens.right < wrap.right - 100,
+          };
+        });
+        // 反向：再打开底图弹层 → 波轮自动关闭且底图弹层可见
+        await dp.locator('[data-bm-fab]').click();
+        await dp.waitForSelector('[data-bm-pop]:not([hidden])', { timeout: 5000 });
+        await dp.waitForTimeout(150);
+        const s2 = await dp.evaluate(() => ({
+          lensGone: !document.querySelector('[data-desk-lens-panel]'),
+          popVisible: !!document.querySelector('[data-bm-pop]:not([hidden])'),
+        }));
+        ok('C29d 3A 波轮贴左收窄让开底图按钮与右上角，且与底图弹层双向互斥打开不叠罗汉',
+          s1.popHidden && s1.relLeft <= 10 && s1.w <= 270 && s1.overlapBmBtn === 0 && s1.farFromRight && s2.lensGone && s2.popVisible,
+          JSON.stringify({ s1, s2 }));
+      } catch (e) { ok('C29d 3A 波轮互斥流程完整执行', false, String(e && e.message || e)); }
+      await dctx.close();
+    }
+
+    // C29e：非地图页胶囊底栏与去静态「加载中…」+ 离线表盘 map=null 跨页定位深链可用
+    {
+      const rawListHtml = await (await fetch(BASE + '/list.html')).text();
+      const noStaticLoading = !/id="list-app"[^>]*>加载中/.test(rawListHtml);
+      const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+      await mctx.addInitScript(() => {
+        const NS = {
+          getOfflineTileStats: async () => ({ tileCount: 10, totalBytes: 100000, autoBytes: 0, packBytes: 100000, autoCacheMb: 300, packCacheMb: 2048, freeDiskBytes: 1e10, photoCacheBytes: 0 }),
+          listOfflinePacks: async () => ({ ok: true, packs: [{ id: 'pk9', name: '上海离线包', provider: 'tianditu', minZ: 10, maxZ: 14, minLon: 121.4, minLat: 31.1, maxLon: 121.6, maxLat: 31.4, total: 10, done: 10, bytes: 100000, status: 'done', kind: 'bbox' }] }),
+          startOfflinePack: async (o) => { window.__lastPackSpec = o; return { ok: true, id: 'pk-new' }; },
+          setAuthSession: async () => ({}), setServerUrl: async () => ({ ok: true }),
+        };
+        window.Capacitor = { isNativePlatform: () => true, Plugins: { NativeShell: NS }, nativePromise: async (p, m, o) => NS[m] ? NS[m](o || {}) : {} };
+      });
+      await mctx.route('**/api/v1/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"user":{"id":"u1","username":"a","display":"A"},"ok":true}' }));
+      const mp = await mctx.newPage();
+      try {
+        await mp.goto(BASE + '/account.html?view=settings', { waitUntil: 'domcontentloaded' });
+        await mp.waitForSelector('#ac-open-offline-packs', { timeout: 20000 }).catch(() => {});
+        // 设置页「数据」Tab 下按钮在设置 Sheet 内，直接调底层 openOfflineMapManager 等价打开（测 map=null 时面板行为）
+        const navRes = await mp.evaluate(async () => {
+          const mod = await import('./assets/' + [...document.querySelectorAll('link[rel="modulepreload"],script[src]')].map((x) => (x.href || x.src).split('/').pop()).find((n) => n && n.startsWith('account-')) || '');
+          return !!mod;
+        }).catch(() => false);
+        void navRes;
+        // 更直接：先验证非地图页底栏样式与无静态加载中，再触发离线表盘
+        await mp.waitForSelector('.mc-shell-dock', { timeout: 15000 });
+        const dockStyle = await mp.evaluate(() => {
+          const d = document.querySelector('.mc-shell-dock');
+          const cs = getComputedStyle(d);
+          return { w: d.getBoundingClientRect().width, br: cs.borderRadius, pos: cs.position };
+        });
+        // 点设置「数据」Tab 后打开原生离线表盘
+        await mp.locator('.ac-set-tabs [data-set-tab="data"]').click().catch(() => {});
+        await mp.waitForTimeout(300);
+        if (await mp.locator('#ac-open-offline-packs').count()) {
+          await mp.locator('#ac-open-offline-packs').click();
+        }
+        const hasSheet = await mp.locator('[data-offline-pack-sheet]').count();
+        if (hasSheet) {
+          await mp.waitForSelector('[data-noff-act="locate"]', { timeout: 8000 });
+          await mp.locator('[data-noff-act="locate"]').click();
+          await mp.waitForURL(/map\.html\?.*viewBounds=/, { timeout: 15000 });
+        }
+        ok('C29e 非地图页去静态「加载中…」+ 胶囊底栏同宽 + map=null 离线包「在地图查看范围」跳转 viewBounds 深链有效',
+          noStaticLoading && Math.round(dockStyle.w) === 210 && hasSheet === 1 && /map\.html\?.*viewBounds=/.test(mp.url()),
+          JSON.stringify({ noStaticLoading, dockStyle, hasSheet, url: mp.url() }));
+      } catch (e) { ok('C29e 流程完整执行', false, String(e && e.message || e) + ' url=' + mp.url()); }
+      await mctx.close();
+    }
+
 } finally {
   await browser.close();
   if (serverInfo.srv) serverInfo.srv.close();

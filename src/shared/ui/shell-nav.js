@@ -2,6 +2,7 @@
 // 只做导航与展开工具栈触发，通过回调/location 跳转真实路由，不持有业务状态。
 import { getAppOverlayStack, installAppBackHandlers } from './back-manager.js';
 import { openExpandDock } from './expand-dock.js';
+import { navigatePage } from './page-transition.js';
 
 const TAB_ICONS = {
   map: '<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/>',
@@ -61,7 +62,7 @@ export function installCrossPageShellNav({ doc = document, win = window, isMembe
   const nav = doc.createElement('nav');
   nav.className = 'mc-shell-dock';
   nav.setAttribute('aria-label', '移动端主导航');
-  const btn = (k, label) => `<button type="button" class="${key === k ? 'is-active' : ''}" data-nav-tab="${k}" aria-label="${label}">${svgIcon(k)}<span>${label}</span></button>`;
+  const btn = (k, label) => `<button type="button" class="${key === k ? 'is-active' : ''}" data-nav-tab="${k}" aria-label="${label}"><span class="mc-cap-ic-bg"${key === k ? '' : ' style="display:none"'}></span>${svgIcon(k)}<span class="mc-shell-label">${label}</span></button>`;
   nav.innerHTML = `${btn('map', '地图')}${btn('feed', '点位')}
     <button type="button" data-nav-fan="1" aria-label="展开工具栏"><span class="mc-shell-plus"><i>+</i></span></button>
     ${btn('plan', '行程')}${btn('me', '我的')}`;
@@ -78,7 +79,7 @@ export function installCrossPageShellNav({ doc = document, win = window, isMembe
       onClose: () => { fanOpen = false; syncPlus(); },
       onAction: (id) => {
         if (onFanAction) { onFanAction(id); return; }
-        const go = (href) => { win.location.href = href; };
+        const go = (href) => { navigatePage(href, { doc, win }); };
         if (id === 'note') go('./notes.html');
         else if (id === 'checkin') go('./map.html');
         else if (id === 'gpx') go('./map.html?tool=gpx');
@@ -88,7 +89,7 @@ export function installCrossPageShellNav({ doc = document, win = window, isMembe
   };
   nav.addEventListener('click', (e) => {
     const t = e.target.closest('[data-nav-tab]');
-    if (t) { win.location.href = SHELL_ROUTES[t.dataset.navTab]; return; }
+    if (t) { navigatePage(SHELL_ROUTES[t.dataset.navTab], { doc, win }); return; }
     if (e.target.closest('[data-nav-fan]')) toggleFan();
   });
 
@@ -100,4 +101,11 @@ export function installCrossPageShellNav({ doc = document, win = window, isMembe
   win.addEventListener('resize', syncViewport);
   syncViewport();
   return { el: nav, stack, destroy() { win.removeEventListener('resize', syncViewport); stack.close('mc-fan', 'destroy'); nav.remove(); doc.body.classList.remove('mc-has-bottom-nav'); } };
+}
+
+// 地图胶囊底栏 Tab 跳转统一入口（带纯色过场，消灭跨文档像素叠影）
+export function navigateMapShellTab(k, { doc = document, win = window } = {}) {
+  const target = SHELL_ROUTES[k];
+  if (!target) return;
+  navigatePage(target, { doc, win });
 }

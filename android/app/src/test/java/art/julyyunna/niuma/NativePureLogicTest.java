@@ -229,4 +229,45 @@ public class NativePureLogicTest {
             TileUrlMatcher.match("https://localhost/tdt/DataServer?T=vec_w&x=26&y=12&l=5&_r=1"));
     }
 
+
+    @Test
+    public void tilePackPlanRunsUrlsAndSsrfWhitelist() {
+        List<long[]> runs = new ArrayList<>();
+        runs.add(new long[]{ 10, 5, 100, 103 });
+        runs.add(new long[]{ 10, 6, 100, 101 });
+        assertEquals(6L, TilePackPlan.countCells(runs));
+        assertEquals(0L, TilePackPlan.countCells(null));
+
+        List<String> subs = Arrays.asList("0", "1", "2", "3");
+        String tUrl = TilePackPlan.renderUrl("https://rt{s}.map.gtimg.com/realtimerender?z={z}&x={x}&y={yTms}&type=vector&style=0",
+            "tencent", subs, 2, 1, 2, 0);
+        assertEquals("https://rt0.map.gtimg.com/realtimerender?z=2&x=1&y=1&type=vector&style=0", tUrl);
+
+        String mixed = TilePackPlan.renderUrl("https://x.test/{y}/{yXyz}/{yTms}/{z}/{x}", "tencent", null, 3, 7, 5, 2);
+        assertEquals("https://x.test/5/5/2/3/7", mixed);
+
+        assertTrue(TilePackPlan.isAllowedDownloadUrl("https://julyyunna.art/tdt/DataServer?T=vec_w&x=6&y=3&l=3"));
+        assertTrue(TilePackPlan.isAllowedDownloadUrl("https://webrd01.is.autonavi.com/appmaptile?z=3&x=6&y=3"));
+        assertTrue(TilePackPlan.isAllowedDownloadUrl("https://rt0.map.gtimg.com/realtimerender?z=3&x=6&y=5&type=vector&style=0"));
+        assertTrue(TilePackPlan.isAllowedDownloadUrl("https://tile.openstreetmap.de/3/6/3.png"));
+        assertFalse(TilePackPlan.isAllowedDownloadUrl("http://julyyunna.art/tdt/DataServer?T=vec_w"));
+        assertFalse(TilePackPlan.isAllowedDownloadUrl("https://127.0.0.1/tdt/DataServer"));
+        assertFalse(TilePackPlan.isAllowedDownloadUrl("https://169.254.169.254/latest/meta-data"));
+        assertFalse(TilePackPlan.isAllowedDownloadUrl("https://evil.example.com/tile.png"));
+        assertFalse(TilePackPlan.isAllowedLayerKey("amap:evil"));
+        assertTrue(TilePackPlan.isAllowedLayerKey("tdt:cva_w"));
+    }
+
+    @Test
+    public void offlineTilePolicyMaplibreBudgetAndStatus() {
+        long mb = 1024L * 1024L;
+        assertEquals(300 * mb, OfflineTilePolicy.ambientBudgetBytes(2048 * mb, 400 * mb, 300 * mb));
+        assertEquals(100 * mb, OfflineTilePolicy.ambientBudgetBytes(500 * mb, 400 * mb, 300 * mb));
+        assertEquals(0L, OfflineTilePolicy.ambientBudgetBytes(500 * mb, 600 * mb, 300 * mb));
+        assertEquals("done", OfflineTilePolicy.completedStatus(100, 100));
+        assertEquals("partial", OfflineTilePolicy.completedStatus(99, 100));
+        assertEquals("partial", OfflineTilePolicy.completedStatus(0, 0));
+        assertTrue(OfflineTilePolicy.isKnownStatus("queued"));
+        assertFalse(OfflineTilePolicy.isKnownStatus("bogus"));
+    }
 }

@@ -25,9 +25,9 @@ html.mc-mobile-on .map-desk-rail { display: none !important; }
   .map-desk-rail { display: none; }
 }
 
-/* 桌面双波轮弹层：贴在左上角底图小图标右侧，不遮目录列、不挡右上角 */
+/* 桌面双波轮弹层（3A）：贴左 left 8px、宽收窄 264px 让开右上角地图按钮、top 落在常驻底图小图标下方不压按钮，并与底图弹层互斥 */
 .mc-desk-lens-panel {
-  position: absolute; left: calc(var(--sp-2) + 44px); top: var(--sp-2); width: 336px;
+  position: absolute; left: var(--sp-2); top: calc(var(--sp-2) + 40px); width: 264px; max-width: min(264px, calc(100% - 120px));
   z-index: calc(var(--z-sheet) - 30); pointer-events: auto;
   border-radius: 0 0 var(--r-sm) var(--r-sm);
 }

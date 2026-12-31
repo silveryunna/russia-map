@@ -4,6 +4,7 @@
 // - 超时与网络错误统一转为带 .status 的 Error（HTTP 错误 .status = 状态码，网络/超时 .status = 0）
 import { readToken } from './auth-session.js';
 import { isLocalBundleOrigin, getServerOrigin } from './native-env.js';
+import { cspAllowsConnect } from '../domain/security/csp-policy.js';
 
 export function apiBase() {
   const b = globalThis.__NUMA_API_BASE__;
@@ -15,6 +16,19 @@ export function apiBase() {
 }
 
 export async function apiFetch(path, { method = 'GET', body, timeoutMs = 20000, token, fetchImpl } = {}) {
+  // CSP 连接前自检：若页面 meta CSP 显式拦截了目标服务器源，直接给出准确错误码，绝不误报为「网络连接失败」（须在下方改写错误的 try 之外抛出）
+  try {
+    if (typeof document !== 'undefined' && document && typeof document.querySelector === 'function') {
+      const meta = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+      const csp = meta && typeof meta.getAttribute === 'function' ? (meta.getAttribute('content') || '') : '';
+      const target = `${apiBase()}${path}`;
+      if (csp && !cspAllowsConnect(csp, target)) {
+        throw Object.assign(new Error('页面安全策略（CSP）拦截了到服务器的连接，请刷新页面或更新界面版本'), { status: -1, code: 'csp-connect-blocked' });
+      }
+    }
+  } catch (preErr) {
+    if (preErr && preErr.code === 'csp-connect-blocked') throw preErr;
+  }
   const f = fetchImpl || (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
   if (!f) throw Object.assign(new Error('当前环境不支持网络请求'), { status: 0 });
   const tok = token !== undefined ? token : readToken();

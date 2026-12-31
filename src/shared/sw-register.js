@@ -19,15 +19,35 @@ export function registerSW() {
   }
 
   if (isLocalBundleOrigin()) {
-    // 仅「新本地包」禁用并注销 SW（避免本地包/外部界面目录读到旧 SW 缓存）；界面更新包健康确认由 installUiBundleHealth 负责
+    // 本地包彻底退出 Service Worker：注销注册 + 清全部 tn-* 缓存；
+    // 若当前文档仍被历史 SW controller 控制（unregister 不会立即解除已打开页面的控制关系），
+    // 在清理完成后用 sessionStorage 一次性标记安全重载一次脱离控制（绝不循环重载；C26 无 controller 不触发）。
     try {
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-        navigator.serviceWorker.getRegistrations()
-          .then((list) => Promise.all((list || []).map((r) => r.unregister().catch(() => false))))
-          .catch(() => {});
-      }
-      if (typeof caches !== 'undefined' && caches.keys) {
-        caches.keys().then((keys) => Promise.all((keys || []).filter((k) => String(k).startsWith('tn-')).map((k) => caches.delete(k)))).catch(() => {});
+        const sw = navigator.serviceWorker;
+        const cleanAll = async () => {
+          try {
+            const list = await sw.getRegistrations();
+            await Promise.all((list || []).map((reg) => reg.unregister().catch(() => false)));
+          } catch { /* ignore */ }
+          try {
+            if (typeof caches !== 'undefined' && caches.keys) {
+              const keys = await caches.keys();
+              await Promise.all((keys || []).filter((k) => String(k).startsWith('tn-')).map((k) => caches.delete(k)));
+            }
+          } catch { /* ignore */ }
+        };
+        const hadController = !!sw.controller;
+        Promise.resolve(cleanAll()).then(() => {
+          if (!hadController) return;
+          try {
+            const FLAG = 'nm-sw-detach-reload-v1';
+            if (window.sessionStorage && window.sessionStorage.getItem(FLAG) !== '1') {
+              window.sessionStorage.setItem(FLAG, '1');
+              window.location.reload();
+            }
+          } catch { /* ignore */ }
+        }).catch(() => {});
       }
     } catch { /* 清理异常不影响页面运行 */ }
     return;

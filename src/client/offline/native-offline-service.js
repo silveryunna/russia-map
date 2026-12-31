@@ -25,7 +25,7 @@ export async function getOfflineDashboard() {
 
 export function startOfflinePack(spec) { return callNative('NativeShell', 'startOfflinePack', spec); }
 export function pauseOfflinePack(id) { return callNative('NativeShell', 'pauseOfflinePack', { id }); }
-export function resumeOfflinePack(id) { return callNative('NativeShell', 'resumeOfflinePack', { id }); }
+export function resumeOfflinePack(id, spec = null) { return callNative('NativeShell', 'resumeOfflinePack', spec ? { id, ...spec } : { id }); }
 export function deleteOfflinePack(id) { return callNative('NativeShell', 'deleteOfflinePack', { id }); }
 export function setOfflineTileSettings(s) { return callNative('NativeShell', 'setOfflineTileSettings', s); }
 export function clearUnreferencedTiles() { return callNative('NativeShell', 'clearUnreferencedTiles', {}); }

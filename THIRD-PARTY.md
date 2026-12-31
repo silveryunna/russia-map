@@ -108,3 +108,9 @@ ISC License 全文（`@openstreetmap/id-tagging-schema`，Copyright (c) iD Contr
 - 公共点位 id 上限放宽为 `pNNN/pNNNN`（`/^p\d{3,4}$/`）、允许同名（软去重走 `place-merge.js` 外部 ID 优先 + `data/place-dedup-ignores.json` 忽略配对账本），均不涉及第三方代码许可变化。
 
 > 批次 2（P4 私有自定义点、多源搜索代理、自动表单 Sheet、SharePack S1）说明：全部为按本仓库契约 clean-room 自写代码，未复制或改编任何 AGPL/GPL 或无许可证仓库源码；未新增任何 npm 依赖（仍复用批次 1 已登记的 `@mapbox/togeojson` 等宽松许可包与仓库自有 `zod`）。
+
+
+## 瓦片与离线缓存参考说明（2026-12-31 W1-Pro）
+- Leaflet 自定义 `L.TileLayer` / `createTile` / `maxNativeZoom` / `errorTileUrl` 扩展点：使用项目既有 BSD-2-Clause 依赖 Leaflet 官方公开 API。
+- 离线容量预算与删除共享规则参考 MapLibre Native `OfflineManager` / `OfflineRegion` 公开设计文档理念，Java/JS 代码全部为独立原创实现。
+- `allartk/leaflet.offline` 为 **LGPL-3.0**、`liketrek/TREK` 为 **AGPL-3.0**：本次仅阅读公开源码/文档学习架构思路，**未复制、未内嵌、未引入其任何代码或依赖**（代码门禁 `tools/check-tile-arch.mjs` 守护）。

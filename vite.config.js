@@ -2,6 +2,26 @@ import { defineConfig } from 'vite';
 import { resolve, normalize, sep, extname } from 'node:path';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
+import { cspMetaTagHtml } from './src/domain/security/csp-policy.js';
+
+// G1 全站 CSP 构建期单源注入：移除 src/*.html 任何手写 <meta CSP>（杜绝各页漂移，曾致 map.html 拦截本地包云端同步），
+// 统一在 <head> 最前（紧跟 charset）注入唯一 CSP（dev 与生产一致）。
+function unifiedCsp() {
+  const stripRe = /<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>\s*/gi;
+  return {
+    name: 'unified-csp',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        const cleaned = html.replace(stripRe, '');
+        if (/<meta\s+charset=/i.test(cleaned)) {
+          return cleaned.replace(/(<meta\s+charset=[^>]*>)/i, `$1\n    ${cspMetaTagHtml()}`);
+        }
+        return cleaned.replace(/<head>/i, `<head>\n    ${cspMetaTagHtml()}`);
+      },
+    },
+  };
+}
 
 // 多页应用（MPA）：src/ 下每个 HTML 一个入口，各自打包
 // 构建产物输出到 ../dist；data/ api/ content/ photos/ 等静态资产由 tools/publish.mjs 组装
@@ -77,7 +97,7 @@ function devRepoAssets() {
 export default defineConfig({
   root: 'src',
   base: './',
-  plugins: [devRepoAssets()],
+  plugins: [devRepoAssets(), unifiedCsp()],
   server: process.env.DEV_API
     ? { proxy: { '/api': { target: process.env.DEV_API, changeOrigin: true } } }
     : undefined,

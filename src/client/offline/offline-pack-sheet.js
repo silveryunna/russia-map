@@ -1,10 +1,11 @@
 // 原生离线瓦片可视化管理表盘（拍板：全底图允许离线存手机、可自选缓存范围、外显已缓存区域与进度、后台队列下载）
 // 纯数学估算来自 src/domain/offline/tile-grid.js（与原生 Java TileGridMath 同公式）；入共享 OverlayStack 管 Esc/安卓返回。
 import {
-  OFFLINE_PROVIDERS, estimateTilesForRange, suggestOfflineZoomRange, formatBytes, offlinePackStatusLabel, offlineProviderLabel,
+  OFFLINE_PROVIDERS, estimateTilesForRange, suggestOfflineZoomRange, formatBytes, offlinePackStatusLabel, offlineProviderLabel, buildOfflinePackPlan,
 } from '../../domain/offline/tile-grid.js';
 import { getAppOverlayStack } from '../../shared/ui/back-manager.js';
 import { getMapProjector } from '../../domain/map/projector.js';
+import { getServerOrigin } from '../../shared/native-env.js';
 import {
   getOfflineDashboard, startOfflinePack, pauseOfflinePack, resumeOfflinePack, deleteOfflinePack,
   setOfflineTileSettings, clearUnreferencedTiles, clearPhotoCache, clearLayerTileCache,
@@ -48,12 +49,16 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
 
   // 城市候选（有点位坐标的城市，用原始 WGS84 点位算范围不受 GCJ 影响）
   const cityMap = new Map();
-  for (const p of points || []) {
-    if (!p || p.pending || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) || !p.city) continue;
-    if (!cityMap.has(p.city)) cityMap.set(p.city, []);
-    cityMap.get(p.city).push(p);
+  function rebuildCityMap(list) {
+    cityMap.clear();
+    for (const p of list || []) {
+      if (!p || p.pending || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) || !p.city) continue;
+      if (!cityMap.has(p.city)) cityMap.set(p.city, []);
+      cityMap.get(p.city).push(p);
+    }
   }
-  const cityNames = [...cityMap.keys()].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  rebuildCityMap(points);
+  function cityNamesList() { return [...cityMap.keys()].sort((a, b) => a.localeCompare(b, 'zh-CN')); }
 
   function cityBounds(city) {
     const list = cityMap.get(city) || [];
@@ -84,7 +89,7 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
         <div class="noff-card-title">新建离线地图包（下载到本机离线可看）</div>
         <div class="noff-row">
           <button type="button" class="noff-btn" data-noff-use-view${map ? '' : ' disabled'}>取当前地图视野</button>
-          <select class="noff-select" data-noff-city style="flex:1;min-width:120px"><option value="">按城市快速选范围…</option>${cityNames.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
+          <select class="noff-select" data-noff-city style="flex:1;min-width:120px"><option value="">按城市快速选范围…</option>${cityNamesList().map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
         </div>
         <div class="noff-grid-4">
           <label class="noff-label"><span>西经/最小经度</span><input type="number" step="0.0001" class="noff-input" data-noff-f="minLon" value="${initial.minLon}"></label>
@@ -94,7 +99,7 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
         </div>
         <div class="noff-grid-2">
           <label class="noff-label"><span>最小缩放级别（低级别看得广）</span><input type="number" min="0" max="19" step="1" class="noff-input" data-noff-f="minZ" value="${initZ.minZ}"></label>
-          <label class="noff-label"><span>最大缩放级别（街区细节最高 18）</span><input type="number" min="0" max="19" step="1" class="noff-input" data-noff-f="maxZ" value="${initZ.maxZ}"></label>
+          <label class="noff-label"><span>最大缩放级别（自动夹紧底图原生上限）</span><input type="number" min="0" max="19" step="1" class="noff-input" data-noff-f="maxZ" value="${initZ.maxZ}"></label>
         </div>
         <div class="noff-grid-2">
           <label class="noff-label"><span>缓存底图来源（含高德/腾讯/天地图/OSM）</span><select class="noff-select" data-noff-f="provider">${providerOpts}</select></label>
@@ -130,7 +135,8 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
     const el = $('[data-noff-est]');
     estOk = !est.error && est.totalTiles > 0;
     el.classList.toggle('is-bad', !!est.error || est.totalTiles === 0);
-    el.textContent = est.error || `预计共 ${est.totalTiles.toLocaleString()} 张瓦片 · 占用约 ${formatBytes(est.estimatedBytes)}`;
+    const adjNote = est.maxZAdjusted ? `（底图原生最高 z${est.maxZ}，已自动调整）` : '';
+    el.textContent = est.error || `预计共 ${est.totalTiles.toLocaleString()} 张瓦片${adjNote} · 占用约 ${formatBytes(est.estimatedBytes)}`;
     const btn = $('[data-noff-start]');
     if (btn) btn.disabled = !estOk;
   }
@@ -165,7 +171,7 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
       <div class="noff-row-between">
         <label class="noff-sub" style="display:flex;align-items:center;gap:var(--sp-1)"><input type="checkbox" data-noff-auto-enabled${s.autoCacheEnabled !== false ? ' checked' : ''}>浏览地图时自动缓存看过的瓦片</label>
         <select class="noff-select" data-noff-pack-cap style="width:auto">
-          ${[512, 1024, 2048, 5120].map((mb) => `<option value="${mb}"${Number(s.packCacheMb || 2048) === mb ? ' selected' : ''}>离线包容量上限 ${mb / 1024 >= 1 ? (mb / 1024) + 'GB' : mb + 'MB'}</option>`).join('')}
+          ${[512, 1024, 2048, 5120].map((mb) => `<option value="${mb}"${Number(s.packCacheMb || 2048) === mb ? ' selected' : ''}>瓦片存储总预算 ${mb / 1024 >= 1 ? (mb / 1024) + 'GB' : mb + 'MB'}</option>`).join('')}
         </select>
       </div>
       <div class="noff-row">
@@ -186,12 +192,12 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
       </div>`;
 
     const autoChk = box.querySelector('[data-noff-auto-enabled]');
-    if (autoChk) autoChk.addEventListener('change', () => { void setOfflineTileSettings({ autoCacheEnabled: autoChk.checked }).then(refresh).catch(() => {}); });
+    if (autoChk) autoChk.addEventListener('change', () => { try { localStorage.setItem('nm-tile-autocache-v1', autoChk.checked ? '1' : '0'); } catch {} void setOfflineTileSettings({ autoCacheEnabled: autoChk.checked }).then(refresh).catch(() => {}); });
     const capSel = box.querySelector('[data-noff-pack-cap]');
     if (capSel) capSel.addEventListener('change', () => { void setOfflineTileSettings({ packCacheMb: Number(capSel.value) }).then(refresh).catch(() => {}); });
     const btnAuto = box.querySelector('[data-noff-clear-auto]');
     if (btnAuto) btnAuto.addEventListener('click', async () => {
-      try { const r = await clearUnreferencedTiles(); toast(`已清理浏览缓存（释放 ${formatBytes(r.freedBytes || 0)}），离线包内瓦片不受影响`); await refresh(); } catch (e) { toast(e.message || '清理失败'); }
+      try { localStorage.setItem('nm-tile-autocache-v1', autoChk && autoChk.checked === false ? '0' : '1'); } catch {} try { const r = await clearUnreferencedTiles(); toast(`已清理浏览缓存（释放 ${formatBytes(r.freedBytes || 0)}），离线包内瓦片不受影响`); await refresh(); } catch (e) { toast(e.message || '清理失败'); }
     });
     const btnLayer = box.querySelector('[data-noff-clear-layer]');
     const layerSel = box.querySelector('[data-noff-layer-sel]');
@@ -219,16 +225,17 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
       const st = String(p.status || 'paused');
       const canResume = st === 'paused' || st === 'partial' || st === 'error' || st === 'outdated';
       const canPause = st === 'running' || st === 'queued';
+      const statusText = st === 'queued' && Number(p.queuePosition || 0) > 0 ? `排队第 ${p.queuePosition} 位` : offlinePackStatusLabel(st);
       const bbox = `(${Number(p.minLat).toFixed(2)}, ${Number(p.minLon).toFixed(2)}) 至 (${Number(p.maxLat).toFixed(2)}, ${Number(p.maxLon).toFixed(2)})`;
       return `<div class="noff-pack-item" data-noff-pack="${esc(p.id)}">
-        <div class="noff-row-between" style="margin-top:0"><b>${esc(p.name)}</b><span class="noff-badge${st === 'done' ? ' is-on' : ''}">${esc(offlinePackStatusLabel(st))}</span></div>
+        <div class="noff-row-between" style="margin-top:0"><b>${esc(p.name)}</b><span class="noff-badge${st === 'done' ? ' is-on' : ''}">${esc(statusText)}</span></div>
         <div class="noff-sub" style="margin-top:var(--sp-1)">${esc(offlineProviderLabel(p.provider))} · 级别 ${p.minZ}–${p.maxZ} · ${done}/${total} 张 · ${esc(formatBytes(p.bytes || 0))}</div>
         <div class="noff-sub">范围 ${esc(bbox)}</div>
         <div class="noff-track"><div class="noff-fill" style="width:${pct}%"></div></div>
         ${p.error && st !== 'done' ? `<div class="noff-tip">${esc(p.error)}</div>` : ''}
         <div class="noff-row">
           ${canPause ? `<button type="button" class="noff-btn" data-noff-act="pause">暂停</button>` : ''}
-          ${canResume ? `<button type="button" class="noff-btn is-primary" data-noff-act="resume">${st === 'outdated' ? '重新缓存新版底图' : (st === 'partial' ? '继续补齐' : '继续下载')}</button>` : ''}
+          ${canResume ? `<button type="button" class="noff-btn is-primary" data-noff-act="resume">${st === 'outdated' ? '重新下载' : (st === 'partial' ? '继续补齐' : '继续下载')}</button>` : ''}
           <button type="button" class="noff-btn" data-noff-act="locate">在地图查看范围</button>
           <button type="button" class="noff-btn is-danger" data-noff-act="delete">删除</button>
         </div>
@@ -246,10 +253,12 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
       updateEstimate();
       const d = readDraft();
       if (!estOk) { toast('请先调整离线范围或缩放级别'); return; }
-      if (!d.name) d.name = `${offlineProviderLabel(d.provider)} z${d.minZ}-${d.maxZ}`;
+      const plan = buildOfflinePackPlan(d, d.provider, { serverOrigin: getServerOrigin() });
+      if (plan.error) { toast('创建离线包失败：' + plan.error); startBtn.disabled = false; return; }
+      d.name = d.name || `${offlineProviderLabel(d.provider)} z${plan.minZ}-${plan.maxZ}`;
       startBtn.disabled = true;
       try {
-        await startOfflinePack(d);
+        await startOfflinePack({ ...plan, name: d.name, provider: d.provider, kind: 'bbox' });
         toast('已开始后台下载离线瓦片（切到其它页面或锁屏也会继续下载）');
         await refresh();
       } catch (err) {
@@ -266,19 +275,31 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
       const act = actBtn.getAttribute('data-noff-act');
       try {
         if (act === 'pause') await pauseOfflinePack(id);
-        else if (act === 'resume') await resumeOfflinePack(id);
-        else if (act === 'delete') {
-          if (!win.confirm('确定删除这个离线包吗？（只删除该包离线瓦片，不影响服务器地图数据）')) return;
+        else if (act === 'resume') {
+          const packsData = lastDashboard && lastDashboard.packs ? lastDashboard.packs : [];
+          const p = packsData.find((x) => x.id === id);
+          // F1 续传重算最新网格 runs 清单（含 v4 迁移 outdated 包重下），已下载瓦片在库内自动复用只补缺口
+          const plan = p ? buildOfflinePackPlan({ minLon: p.minLon, minLat: p.minLat, maxLon: p.maxLon, maxLat: p.maxLat, minZ: p.minZ, maxZ: p.maxZ }, p.provider, { serverOrigin: getServerOrigin() }) : null;
+          if (plan && !plan.error) await resumeOfflinePack(id, { ...plan, provider: p.provider, kind: p.kind || 'bbox' });
+          else await resumeOfflinePack(id);
+        } else if (act === 'delete') {
+          if (!win.confirm('删除该离线包会同时删除其中未被其它离线包共享的瓦片文件并释放手机存储空间（其它共享包与浏览缓存不受影响）。确定删除吗？')) return;
           await deleteOfflinePack(id);
         } else if (act === 'locate') {
           const packsData = lastDashboard && lastDashboard.packs ? lastDashboard.packs : [];
           const p = packsData.find((x) => x.id === id);
-          if (p && map) {
-            const pts = [projector.toMap(p.minLat, p.minLon), projector.toMap(p.maxLat, p.maxLon)];
-            const L = await import('leaflet');
+          if (p) {
             stack.close(SHEET_ID, 'locate');
-            map.flyToBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: p.maxZ });
-            toast(`已定位到离线包「${p.name}」覆盖范围，可缩放浏览已缓存区域`);
+            if (map) {
+              const pts = [projector.toMap(p.minLat, p.minLon), projector.toMap(p.maxLat, p.maxLon)];
+              const L = await import('leaflet');
+              map.flyToBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: p.maxZ });
+              toast(`已定位到离线包「${p.name}」覆盖范围，可缩放浏览已缓存区域`);
+            } else {
+              // 从设置页/行程页等无当前地图实例处打开时，跳地图页携带 viewBounds 深链参数定位（消灭死按钮）
+              const vb = [p.minLat, p.minLon, p.maxLat, p.maxLon].map((n) => Number(n).toFixed(4)).join(',');
+              win.location.href = './map.html?viewBounds=' + encodeURIComponent(vb);
+            }
           }
           return;
         }
@@ -322,6 +343,17 @@ export function openOfflinePackSheet({ map = null, points = [], onToast, doc = d
   });
   updateEstimate();
   void refresh();
+  if (!cityNamesList().length) {
+    import('../../shared/place-directory.js')
+      .then((m) => m.getPlaceDirectory().getAll())
+      .then((list) => {
+        if (!stack.isOpen(SHEET_ID)) return;
+        rebuildCityMap(list || []);
+        const sel = root.querySelector('[data-noff-city]');
+        if (sel) sel.innerHTML = `<option value="">按城市快速选范围…</option>${cityNamesList().map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}`;
+      })
+      .catch(() => {});
+  }
   timer = setInterval(() => {
     // 有下载中任务或刚打开时轮询进度；全部静止时每 2s 低频刷新即可（2s 间隔对手机零压力）
     void refresh();

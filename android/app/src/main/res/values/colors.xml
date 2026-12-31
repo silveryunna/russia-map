@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 全站画布底色（与前端 tokens 画布色 FAFAF7 一致），消除 WebView/窗口透明叠影 -->
+    <color name="niuma_window_bg">#FAFAF7</color>
+</resources>

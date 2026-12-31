@@ -56,6 +56,8 @@ export function createDeskRail(ctx) {
   function toggleDeskLens() {
     if (window.innerWidth < 768) { closeDeskLens('narrow'); return; }
     if (deskLensPanel) { closeDeskLens('toggle'); return; }
+    // 3A 互斥：打开桌面波轮前自动收起底图切换弹层（两者永不同时出现）
+    try { if (ctx.layersApi && typeof ctx.layersApi.closeBasemapPop === 'function') ctx.layersApi.closeBasemapPop('lens-open'); } catch { /* ignore */ }
     const host = document.querySelector('.map-wrap');
     if (!host || !ctx.mapOverlayStack) return;
     deskLensPanel = document.createElement('div');

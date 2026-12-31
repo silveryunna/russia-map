@@ -7,6 +7,12 @@
   overflow: hidden;
 }
 
+/* 首屏骨架防闪（2B）：窄屏纯 CSS 首帧即隐藏旧目录骨架与旧收起钮，不等 JS 异步加 mc-mobile-on/closed（桌面目录列不受影响） */
+@media (max-width: 767px) {
+  .map-layout #sidebar { display: none !important; }
+  .map-wrap > .sidebar-pill, .map-wrap > #sidebar-toggle { display: none !important; }
+}
+
 /* ===== 侧栏 ===== */
 #sidebar {
   width: var(--map-sb-w, 300px);

@@ -11,14 +11,16 @@ import { indexTransitMatrix } from '../domain/plan/transit-matrix.js';
 import { formatMinutesCrossDay } from '../domain/plan/feasibility.js';
 import { loadRegions, isPointVisible } from '../shared/regions.js';
 import { loadFactLedger, indexFacts } from '../domain/plan/facts.js';
-import { planOfflineTiles, packingOptionsForPersistence, OFFLINE_TILE_SOURCE_IDS, OFFLINE_TILE_SOURCE_LABELS } from '../domain/offline-tiles.js';
+import { planOfflineTileItems, packingOptionsForPersistence, TRIP_TILE_SOURCE_IDS, TRIP_TILE_SOURCE_LABELS } from '../domain/offline-tiles.js';
 import { requestPersistence } from '../shared/storage-health.js';
 import { download } from '../shared/download.js';
 import { isNativeApp, scheduleTodayReminders, minutesToHHMM } from '../shared/native-bridge.js';
 import { getPlaceDirectory } from '../shared/place-directory.js';
 import { createTripManager } from './today/trip-manager.js';
 import { pickDefaultTodayTrip } from '../domain/trip/today-pick.js';
-import { hasNativeOfflineKit, openOfflineMapManager } from '../client/offline/native-offline-service.js';
+import { hasNativeOfflineKit, openOfflineMapManager, startOfflinePack } from '../client/offline/native-offline-service.js';
+import { getTileStore } from '../client/offline/tile-store.js';
+import { makeTileKey } from '../domain/offline/tile-store-port.js';
 
 export function mountTodayPage(el = null, ctx = {}) {
   let disposed = false;
@@ -325,17 +327,22 @@ export function mountTodayPage(el = null, ctx = {}) {
         </div>
         ${isNativeApp() ? '<div id="td-remind-status" class="td-muted" style="margin-top:6px">App 内排程提醒直接存在本机系统通知，无需联网推送服务。</div>' : ''}
         ${hasNativeOfflineKit() ? `
-          <div class="td-muted" style="margin-top:10px">App 离线地图（原生瓦片库，支持高德/腾讯/天地图/OSM/Esri 自选范围离线缓存，不受飞行模式限制）：</div>
+          <div class="td-muted" style="margin-top:10px">App 离线地图（原生统一瓦片库，支持高德/腾讯/天地图/OSM/Esri 自选范围离线缓存，锁屏继续下载）：</div>
           <div class="td-actions" style="margin-top:6px">
             <button class="td-btn primary" type="button" id="td-open-native-tiles">打开离线地图与缓存表盘</button>
           </div>
-        ` : `
-          <div class="td-muted" style="margin-top:10px">行程离线地图瓦片（网页离线缓存，跨版本保留）：</div>
+          <div class="td-muted" style="margin-top:10px">一键把当前行程走廊打包进同一个原生离线库（含底图与注记，可在上方表盘查看进度与暂停）：</div>
           <div class="td-actions" style="margin-top:6px">
-            <select id="td-tile-src" class="td-btn" aria-label="离线瓦片来源">${OFFLINE_TILE_SOURCE_IDS.map(id => `<option value="${id}"${id === defaultTileSource() ? ' selected' : ''}>${esc(OFFLINE_TILE_SOURCE_LABELS[id])}</option>`).join('')}</select>
-            <button class="td-btn" id="td-pack-tiles">打包行程离线地图</button>
+            <select id="td-native-tile-src" class="td-btn" aria-label="行程离线瓦片来源">${TRIP_TILE_SOURCE_IDS.map(id => `<option value="${id}"${id === defaultTileSource() ? ' selected' : ''}>${esc(TRIP_TILE_SOURCE_LABELS[id])}</option>`).join('')}</select>
+            <button class="td-btn" id="td-native-pack-tiles" type="button">打包当前行程瓦片</button>
           </div>
-          <div id="td-tile-status" class="td-muted" style="margin-top:6px">点位周边与当日行程走廊一并打包；断网后在地图页切到对应底图即可离线查看。</div>`}
+        ` : `
+          <div class="td-muted" style="margin-top:10px">行程离线地图瓦片（写入本机统一离线瓦片库 IndexedDB，天地图含中文注记层，断网后地图图层直接读取）：</div>
+          <div class="td-actions" style="margin-top:6px">
+            <select id="td-tile-src" class="td-btn" aria-label="离线瓦片来源">${TRIP_TILE_SOURCE_IDS.map(id => `<option value="${id}"${id === defaultTileSource() ? ' selected' : ''}>${esc(TRIP_TILE_SOURCE_LABELS[id])}</option>`).join('')}</select>
+            <button class="td-btn" id="td-pack-tiles" type="button">打包行程离线地图</button>
+          </div>
+          <div id="td-tile-status" class="td-muted" style="margin-top:6px">点位周边与当日行程走廊一并打包入本机离线库；断网后在地图页切到对应底图即可离线查看。</div>`}
       </div>`;
   }
 
@@ -362,6 +369,7 @@ export function mountTodayPage(el = null, ctx = {}) {
   }
 
   let tilePacking = false;
+  // 网页版：直接下载写入统一 IndexedDbTileStore（不再依赖 SW tn-trip-tiles，天地图含 cva_w 注记）
   async function doPackTiles() {
     if (tilePacking) return;
     const statusEl = document.getElementById('td-tile-status');
@@ -371,42 +379,72 @@ export function mountTodayPage(el = null, ctx = {}) {
     if (!current) { say('请先打开一份行程再打包。'); return; }
     const coords = tripTileCoords();
     if (!coords.length) { say('当前行程没有带坐标的点位，无法打包离线地图。'); return; }
-    if (!('serviceWorker' in navigator)) { say('当前浏览器不支持 Service Worker，无法后台预下载离线瓦片（iPhone 请把网站添加到主屏幕后再试）。'); return; }
+    const store = getTileStore();
+    if (!store || store.backendKind === 'memory') { say('当前环境不支持持久化离线存储（IndexedDB 不可用）。'); return; }
     tilePacking = true;
     if (btn) btn.disabled = true;
     try {
-      const source = (sel && OFFLINE_TILE_SOURCE_IDS.includes(sel.value)) ? sel.value : defaultTileSource();
-      say('正在申请持久化存储并计算瓦片清单…');
-      const persistRes = await requestPersistence();
+      const source = (sel && TRIP_TILE_SOURCE_IDS.includes(sel.value)) ? sel.value : defaultTileSource();
+      say('正在申请持久化存储并计算瓦片清单（含注记层）…');
+      const persistRes = await requestPersistence().catch(() => null);
       const opts = packingOptionsForPersistence(persistRes);
-      const plan = planOfflineTiles(coords, { source, budget: opts.budget, maxZoom: opts.maxZoom, minZoom: 6 });
-      if (!plan.urls.length) { say('未计算出可打包的瓦片。'); return; }
-      const reg = await navigator.serviceWorker.ready;
-      const worker = navigator.serviceWorker.controller || reg.active;
-      if (!worker) { say('Service Worker 尚未接管本页，请刷新一次页面后再点打包。'); return; }
-      const requestId = `tp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      await new Promise((resolve) => {
-        const onMsg = (e) => {
-          const d = e.data;
-          if (!d || d.type !== 'trip-tile-progress' || d.requestId !== requestId) return;
-          const tail = d.failed ? `，失败 ${d.failed} 块（重打包会自动补缺口）` : '';
-          say(`${d.finished ? '离线瓦片打包完成' : '正在打包离线瓦片'}：已处理 ${d.done}/${d.total} 块（复用已缓存 ${d.cached} 块）${tail}。`);
-          if (d.finished) {
-            navigator.serviceWorker.removeEventListener('message', onMsg);
-            const extra = `${plan.truncated ? ` 候选共 ${plan.totalCandidateCount} 块，已达预算上限（覆盖至 ${plan.maxZoomIncluded} 级），已截断。` : ''}${opts.warning ? ` ${opts.warning}` : ''}`;
-            say(`离线瓦片打包完成：${plan.urls.length} 块瓦片已就绪（最高 ${plan.maxZoomIncluded} 级）。${d.failed ? `其中 ${d.failed} 块下载失败，联网后重打包可自动补齐。` : '全部成功或命中已有缓存。'}${extra}`);
-            toast('行程离线地图已打包');
-            resolve();
-          }
-        };
-        _listen(navigator.serviceWorker, 'message', onMsg);
-        worker.postMessage({ type: 'trip-tile-precache', requestId, urls: plan.urls });
-      });
+      const plan = planOfflineTileItems(coords, { source, budget: opts.budget * 2, minZoom: 6, maxZoom: opts.maxZoom });
+      if (!plan.items.length) { say('未计算出可打包的瓦片。'); return; }
+      const total = plan.items.length;
+      let done = 0, failed = 0, idx = 0;
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const worker = async () => {
+        while (idx < total) {
+          if (disposed) return;
+          const it = plan.items[idx++];
+          try {
+            const r = await fetch(it.url, { mode: 'cors' });
+            if (r && r.ok) {
+              const bytes = new Uint8Array(await r.arrayBuffer());
+              const ok = await store.saveTileBytes(makeTileKey(it.layerKey, it.z, it.x, it.y), bytes);
+              if (!ok) failed += 1;
+            } else failed += 1;
+          } catch { failed += 1; }
+          done += 1;
+          if (done % 6 === 0 || done === total) say(`正在打包离线瓦片：已完成 ${done}/${total} 张${failed ? `（失败 ${failed} 张，重打包可补缺口）` : ''}…`);
+          await sleep(60);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, total) || 1 }, () => worker()));
+      const tail = failed ? `其中 ${failed} 张失败，联网后再次打包会自动补齐（已入库的会跳过）。` : '全部成功或已命中本地缓存。';
+      say(`离线瓦片打包完成：共 ${total} 张（${plan.cells} 个网格含注记层，最高 z${plan.maxZoomIncluded}）已写入本机离线库。${tail}${plan.truncated ? ' 已达预算上限部分低级别已覆盖。' : ''}`);
+      toast('行程离线地图已打包入本机瓦片库');
     } catch (err) {
       say('打包中断：' + ((err && err.message) || '网络或服务不可用') + '（已下载部分保留，可重试续传）');
     } finally {
       tilePacking = false;
       if (btn) btn.disabled = false;
+    }
+  }
+
+  // App 原生版：按 F1 统一清单交原生后台下载执行器入原生 SQLite 库（锁屏续下、统一离线表盘管理）
+  async function doPackNativeTripTiles() {
+    if (!current) { toast('请先打开一份行程再打包'); return; }
+    const coords = tripTileCoords();
+    if (!coords.length) { toast('当前行程没有带坐标的点位，无法打包离线地图'); return; }
+    const sel = document.getElementById('td-native-tile-src');
+    const source = (sel && TRIP_TILE_SOURCE_IDS.includes(sel.value)) ? sel.value : defaultTileSource();
+    const plan = planOfflineTileItems(coords, { source, budget: 12000, minZoom: 6, maxZoom: 16 });
+    if (!plan.runs.length || plan.error) { toast('未计算出可打包的行程瓦片'); return; }
+    const lons = coords.map((c) => c.lon), lats = coords.map((c) => c.lat);
+    const spec = {
+      name: `行程离线·${(current.title || '当前行程').slice(0, 20)}`,
+      provider: plan.providerId, kind: 'trip',
+      minZ: plan.minZ, maxZ: plan.maxZ,
+      minLon: Math.min(...lons), minLat: Math.min(...lats), maxLon: Math.max(...lons), maxLat: Math.max(...lats),
+      runs: plan.runs, layers: plan.packLayers,
+    };
+    try {
+      await startOfflinePack(spec);
+      toast(`已创建行程离线瓦片包（${plan.totalTiles} 张含注记），后台开始下载`);
+      void openOfflineMapManager({ map: null, points: [...pointsById.values()], onToast: toast });
+    } catch (e) {
+      toast('创建行程离线包失败：' + ((e && e.message) || ''));
     }
   }
 
@@ -581,6 +619,8 @@ export function mountTodayPage(el = null, ctx = {}) {
     });
     const packBtn = document.getElementById('td-pack-tiles');
     if (packBtn) packBtn.onclick = () => { void doPackTiles(); };
+    const nativePackBtn = document.getElementById('td-native-pack-tiles');
+    if (nativePackBtn) nativePackBtn.onclick = () => { void doPackNativeTripTiles(); };
     const nativeTilesBtn = document.getElementById('td-open-native-tiles');
     if (nativeTilesBtn) nativeTilesBtn.onclick = () => { void openOfflineMapManager({ map: null, points: [...pointsById.values()], onToast: toast }); };
     const remindBtn = document.getElementById('td-native-remind');

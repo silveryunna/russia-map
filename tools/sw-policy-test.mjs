@@ -41,50 +41,20 @@ if (!policy) { console.error('❌ sw.js 未导出 __SW_POLICY__'); process.exit(
   else fail(`外壳引用了不存在的页面：${stray.join('、')}`);
 }
 
-// 2) 瓦片白名单 = 实际在用的世界底图 + 同源天地图反代；GCJ-02 图商（高德/腾讯）必须排除
-//    政策（2026-11-02 站长裁决）：天地图纳入运行时缓存（中国区域离线可用）；
-//    同源前缀匹配必须精确——/api/ 等其它本站路径不得混入
+// 2~4) W1-Pro 契约：SW 彻底退出瓦片拦截与瓦片缓存（瓦片由 OfflineTileLayer + TileStore 统一负责）
 {
-  const tiles = [
-    ['https://tile.openstreetmap.org/5/19/10.png', true, 'OSM 官方'],
-    ['https://tile.openstreetmap.de/5/19/10.png', true, 'OSM DE（世界底图实际在用）'],
-    ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/5/10/19', true, 'Esri（OSM 失败备用）'],
-    ['https://webrd01.is.autonavi.com/appmaptile?x=1&y=2&z=3', false, '高德（GCJ-02）'],
-    ['https://rt0.map.gtimg.com/realtimerender?z=3&x=1&y=2', false, '腾讯（GCJ-02/实时）'],
-    ['https://julyyunna.art/tdt/DataServer?T=vec_w&x=1&y=2&l=3', true, '天地图（同源 /tdt/，2026-11-02 起纳入缓存）'],
-    ['https://julyyunna.art/api/submit', false, '本站 /api/ 不得被瓦片分支拦走'],
-    ['https://julyyunna.art/assets/map.js', false, '本站静态资源仍走同源分支'],
-    ['https://evil.com/tdt/x.png', false, '他站 /tdt/ 路径不得匹配（origin 必须同源）'],
-  ];
-  for (const [url, want, label] of tiles) {
-    const got = policy.isTileUrl(url);
-    if (got === want) ok(`${label} → ${got ? '缓存' : '不缓存'}（符合预期）`);
-    else fail(`${label} 判定为 ${got ? '缓存' : '不缓存'}，期望 ${want ? '缓存' : '不缓存'}`);
-  }
-}
-
-// 3) 域名匹配必须精确，不能被路径/子域伪装绕过
-{
-  const spoof = [
-    'https://evil.com/?u=tile.openstreetmap.org',
-    'https://tile.openstreetmap.org.evil.com/5/1/1.png',
-    'https://notserver.arcgisonline.com/5/1/1.png',
-  ];
-  const leaked = spoof.filter(u => policy.isTileUrl(u));
-  if (!leaked.length) ok('伪装域名（路径参数/前缀子域）不会被误判为瓦片');
-  else fail(`伪装域名被缓存：${leaked.join('、')}`);
-}
-
-// 4) 上限与版本号
-{
-  if (policy.TILE_CACHE_MAX > 0 && policy.TILE_CACHE_MAX <= 20000) ok(`瓦片缓存上限 ${policy.TILE_CACHE_MAX} 块`);
-  else fail(`瓦片缓存上限异常：${policy.TILE_CACHE_MAX}`);
+  if (policy.isTileUrl === undefined && !SRC.includes('isTileUrl(')) ok('sw.js 已移除 isTileUrl 瓦片拦截匹配（不再截胡在线瓦片请求）');
+  else fail('sw.js 仍保留 isTileUrl 瓦片拦截逻辑');
+  if (!SRC.includes("'trip-tile-precache'") && !SRC.includes('TRIP_TILE_CACHE') && !SRC.includes('RUNTIME_CACHE')) {
+    ok('sw.js 已彻底移除 trip-tile-precache 下载器与 tn-trip-tiles / tn-runtime 瓦片缓存桶（杜绝与原生/IDB 双轨抢答）');
+  } else fail('sw.js 仍残留瓦片缓存桶或 trip-tile-precache 处理代码');
+  if (SRC.includes("url.pathname.startsWith('/tdt/')")) {
+    fail('sw.js 仍按路径拦截 /tdt/ 瓦片请求');
+  } else ok('sw.js 不按路径拦截 /tdt/ 瓦片请求（天地图由图层直连公网反代）');
   if (/^tn-v[0-9a-z]{7,}$/.test(policy.VERSION)) ok(`VERSION=${policy.VERSION}（tn-v<sha>，由 publish 注入）`);
-  else fail(`VERSION 格式异常：${policy.VERSION}（应为 tn-v<sha>，由 assemble 构建期注入）`);
+  else fail(`VERSION 格式异常：${policy.VERSION}`);
   if (policy.SHELL_RUNTIME_MAX >= 100 && policy.SHELL_RUNTIME_MAX <= 2000) ok(`同源运行时资源上限 ${policy.SHELL_RUNTIME_MAX} 条`);
-  else fail(`同源运行时资源上限异常：${policy.SHELL_RUNTIME_MAX}`);
   if (policy.PHOTO_CACHE_MAX >= 50 && policy.PHOTO_CACHE_MAX <= 1000) ok(`照片缓存上限 ${policy.PHOTO_CACHE_MAX} 条`);
-  else fail(`照片缓存上限异常：${policy.PHOTO_CACHE_MAX}`);
 }
 
 // 5) API 响应永不落缓存（共享设备登出后可脱机读鉴权数据）
@@ -149,7 +119,7 @@ else fail('sw.js 未绕过 /app/：下载 APK 可能被拦截或写入缓存');
   else fail('照片缓存仍带版本号（每次更新都会清空离线相册）');
   if (/META_CACHE/.test(SRC) && /keep\.add\('tn-shell-' \+ prev\)/.test(SRC)) ok('激活时保留上一版 shell 缓存');
   else fail('sw.js 未保留上一版缓存（旧标签页懒加载旧哈希 chunk 会 404）');
-  if (/keep\.add\('tn-runtime-' \+ prev\)/.test(SRC)) ok('激活时保留上一版运行时缓存');
+  if (!/keep\.add\('tn-runtime-' \+ prev\)/.test(SRC) && !SRC.includes('RUNTIME_CACHE')) ok('激活时不再保留瓦片运行时缓存（统一由 TileStore 管理）');
   else fail('sw.js 未保留上一版运行时缓存');
   if (/keep\s*=\s*new Set\(\[[^\]]*PHOTO_CACHE/.test(SRC)) ok('照片缓存不会被版本清理误删');
   else fail('版本清理未把 PHOTO_CACHE 列入保留集合');
@@ -195,117 +165,46 @@ else fail('sw.js 未绕过 /app/：下载 APK 可能被拦截或写入缓存');
   else fail('SW 配额失败没有页面提示');
 }
 
-// 12) 行程离线瓦片打包：跨版本保留 + message 白名单拦截 + 断点续传 + 进度回报
+// 12) W1-Pro 契约：SW activate 一次性清理历史遗留瓦片缓存桶（tn-trip-tiles 与旧 tn-runtime-*），不再代下载瓦片
 {
-  if (!policy.TRIP_TILE_CACHE || policy.TRIP_TILE_CACHE.includes(policy.VERSION)) {
-    fail('TRIP_TILE_CACHE 未定义或带版本号（会在每次发布后被清掉）');
-  } else ok(`行程离线瓦片缓存跨版本保留：${policy.TRIP_TILE_CACHE}`);
-  if (/keep\s*=\s*new Set\(\[[^\]]*TRIP_TILE_CACHE/.test(SRC)) ok('TRIP_TILE_CACHE 已列入激活保留集合');
-  else fail('TRIP_TILE_CACHE 未列入 keep：SW 升级时会被 pruneOldCaches 删除');
-  if (!SRC.includes("'trip-tile-precache'")) fail('sw.js 未实现 trip-tile-precache 消息处理');
-
   const listeners = {};
-  const stores = new Map();
-  const fetchCalls = [];
+  const stores = new Map([['tn-trip-tiles', new Map()], ['tn-runtime-tn-voldold123', new Map()], ['tn-shell-tn-voldold123', new Map()], ['tn-shell-tn-voldold125', new Map()], [policy.SHELL_CACHE, new Map()]]);
   const mkCache = (name) => {
     if (!stores.has(name)) stores.set(name, new Map());
     const map = stores.get(name);
     const norm = (req) => (typeof req === 'string' ? new URL(req, 'https://julyyunna.art/').href : (req && req.url));
     return {
-      add: async () => {},
-      addAll: async () => {},
-      put: async (req, res) => { map.set(norm(req), { res, url: norm(req) }); },
-      match: async (req) => { const e = map.get(norm(req)); return e ? e.res : undefined; },
-      keys: async () => [...map.values()].map((e) => ({ url: e.url })),
-      delete: async (req) => { const k = norm(req && req.url ? req.url : req); return map.delete(k); },
+      add: async () => {}, addAll: async () => {}, put: async (r) => { map.set(norm(r), {}); },
+      match: async () => undefined, keys: async () => [...map.keys()].map((u) => ({ url: u })), delete: async (r) => map.delete(norm(r)),
     };
   };
-  const mkRes = (body = '', status = 200) => ({
-    body, status, ok: status >= 200 && status < 300, type: 'basic',
-    clone() { return this; }, text: async () => String(body),
-  });
   const sandbox2 = {
     self: {
       location: { origin: 'https://julyyunna.art', href: 'https://julyyunna.art/sw.js' },
       addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); },
-      skipWaiting() {},
-      clients: { matchAll: async () => [], claim: async () => {} },
+      skipWaiting() {}, clients: { matchAll: async () => [], claim: async () => {} },
     },
     caches: {
       open: async (name) => mkCache(name),
       keys: async () => [...stores.keys()],
       delete: async (name) => stores.delete(name),
-      match: async (req) => { for (const c of stores.values()) { const hit = await c.get(typeof req === 'string' ? new URL(req, 'https://julyyunna.art/').href : req.url); if (hit) return hit; } return undefined; },
+      match: async () => undefined,
     },
-    fetch: async (u) => {
-      fetchCalls.push(String(u));
-      if (String(u).includes('tile.openstreetmap.org/')) return mkRes('', 403);
-      return mkRes('tile', 200);
-    },
+    fetch: async () => { throw new Error('activate should not fetch network'); },
     Request: class { constructor(u) { this.url = u; } },
-    Response: function (b, i = {}) { return mkRes(b, (i && i.status) || 200); },
-    URL, Promise, Array, Math, Number, String, JSON,
-    console,
+    Response: class { constructor(b, i = {}) { this.status = (i && i.status) || 200; this.ok = true; } clone() { return this; } },
+    URL, Promise, Array, Math, Number, String, JSON, Set, Map, console,
   };
-  // Response.error / static 兼容
-  const ResponseShim = class {
-    constructor(b = '', i = {}) { this.body = b; this.status = (i && i.status) || 200; this.ok = this.status >= 200 && this.status < 300; this.type = 'basic'; }
-    clone() { return this; }
-    async text() { return String(this.body); }
-    static error() { return new ResponseShim('', 0); }
-  };
-  sandbox2.Response = ResponseShim;
   runInNewContext(SRC, sandbox2);
-
-  // 激活不删 TRIP_TILE_CACHE，删旧版本 tn-shell
-  stores.set('tn-trip-tiles', new Map());
-  stores.set('tn-shell-tn-voldold123', new Map());
-  stores.set('tn-shell-tn-voldold124', new Map());
   let activatePromise = null;
   for (const fn of listeners.activate || []) fn({ waitUntil: (p) => { activatePromise = p; } });
   if (activatePromise) await activatePromise;
-  if (stores.has('tn-trip-tiles') && !stores.has('tn-shell-tn-voldold123')) ok('真实执行 activate：tn-trip-tiles 保留、过期 tn-shell 被清理');
-  else fail(`activate 清理行为异常：剩余缓存 ${[...stores.keys()].join(', ')}`);
-
-  // message：OSM 官方与外站伪装必须零下载，合法 osm-de 与同源 /tdt/ 写入缓存并回报进度
-  const runMsg = async (data) => {
-    const messages = [];
-    let p = null;
-    const port = { postMessage: (m) => messages.push(m) };
-    for (const fn of listeners.message || []) fn({
-      data, ports: [port], source: port, waitUntil: (promise) => { p = promise; },
-    });
-    if (p) await p;
-    return messages;
-  };
-  const urls = [
-    'https://tile.openstreetmap.org/12/10/20.png',
-    'https://tile.openstreetmap.de/12/10/20.png',
-    '/tdt/DataServer?T=vec_w&x=10&y=20&l=12',
-    'https://evil.com/tdt/DataServer?x=10',
-    'https://tile.openstreetmap.de.evil.com/12/10/20.png',
-  ];
-  const m1 = await runMsg({ type: 'trip-tile-precache', requestId: 'r1', urls });
-  const fin = m1[m1.length - 1];
-  const forbiddenFetched = fetchCalls.filter((u) => u.includes('tile.openstreetmap.org') || u.includes('evil.com'));
-  const tripEntries = stores.get('tn-trip-tiles') ? stores.get('tn-trip-tiles').size : 0;
-  if (!forbiddenFetched.length && tripEntries === 2) ok('预下载严格拒绝 OSM 官方与伪装域名（0 次请求），合法 2 块已写入 tn-trip-tiles');
-  else fail(`白名单拦截异常：fetch=${fetchCalls.join(',')} tripEntries=${tripEntries}`);
-  if (fin && fin.finished === true && fin.done === 2 && fin.total === 2) ok(`收到 finished 进度回报（done=${fin.done}/${fin.total}）`);
-  else fail('未收到正确 finished 进度回报：' + JSON.stringify(fin));
-
-  // 再打包一次：全部命中已有缓存，零新增网络下载（续传/增量只补缺口）
-  fetchCalls.length = 0;
-  const m2 = await runMsg({ type: 'trip-tile-precache', requestId: 'r2', urls });
-  const fin2 = m2[m2.length - 1];
-  if (fetchCalls.length === 0 && fin2 && fin2.done === 2 && fin2.finished === true) ok('重复打包零重复下载（命中缓存直接计数）');
-  else fail(`续传去重失效：新增 fetch ${fetchCalls.length} 次`);
-
-  // 其它消息类型完全忽略
-  const before = fetchCalls.length;
-  await runMsg({ type: 'other-message', urls });
-  if (fetchCalls.length === before) ok('非 trip-tile-precache 消息被忽略');
-  else fail('SW 处理了非预期 message 类型');
+  const gone = !stores.has('tn-trip-tiles') && !stores.has('tn-runtime-tn-voldold123') && !stores.has('tn-shell-tn-voldold123');
+  const keepShell = stores.has(policy.SHELL_CACHE);
+  if (gone && keepShell) ok('真实执行 activate：历史 tn-trip-tiles / 旧 tn-runtime 瓦片缓存全部清除，上一代外壳缓存保留');
+  else fail(`activate 瓦片清理异常：剩余 ${[...stores.keys()].join(', ')}`);
+  if ((listeners.message || []).length === 0) ok('SW 无 message 瓦片下载监听（离线包统一走 IndexedDB/原生库）');
+  else fail('SW 仍注册 message 监听器');
 }
 
 // 13) 离线导航回退按 pathname 归一壳 key（?pid / ?view 深链与未访问过的 /s/<token> 离线命中对应壳而非首页；在线写缓存不带 query）

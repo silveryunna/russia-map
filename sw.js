@@ -1,16 +1,12 @@
 // Service Worker - 牛马打工人的旅行笔记
-// 策略：页面与同源资源网络优先（离线回退缓存）+ 白名单底图瓦片缓存优先（运行时缓存，上限 TILE_CACHE_MAX 块）
+// 策略：页面与同源资源网络优先（离线回退缓存）。W1-Pro 起 SW 彻底退出瓦片缓存与离线包下载（统一由 OfflineTileLayer + TileStore 负责）。
 // 新版本激活后通知页面提示刷新；保留上一代缓存，避免旧标签页懒加载旧哈希 chunk 时 404。
 //
 // 【更新发布流程】VERSION 由 tools/publish.mjs 在构建期自动注入当前 git short sha（tn-v<sha>），
 // 不要手改——手改也会在下次 publish 时被覆盖。用户打开页面时 SW 检测到新值即自动刷新缓存。
 const VERSION = 'tn-v632ef92';
 const SHELL_CACHE = 'tn-shell-' + VERSION;
-const RUNTIME_CACHE = 'tn-runtime-' + VERSION;
 const PHOTO_CACHE = 'tn-photos';       // 照片跨版本保留（审计 P1-2：更新不再清空离线相册）
-const TRIP_TILE_CACHE = 'tn-trip-tiles'; // 行程主动打包的离线瓦片跨版本保留（不受版本切换清理）
-const TRIP_TILE_CACHE_MAX = 2400;        // 行程离线瓦片跨版本缓存上限
-const TRIP_TILE_PACK_MAX = 1500;         // 单次行程打包硬上限（与 src/domain/offline-tiles.js 一致）
 const META_CACHE = 'tn-meta';          // 记录上一版 VERSION，用于保留上一代缓存
 const META_KEY = './__sw-active-version__';
 const SHELL_RUNTIME_MAX = 400;         // 同源运行时资源上限（壳预缓存不在此列）
@@ -46,30 +42,7 @@ const SHELL_ASSETS = [
   './data/facts/manifest.json',
 ];
 
-// 瓦片缓存白名单：WGS84 的 OSM 系与 Esri（世界底图）+ 同源 /tdt/ 天地图反代（中国底图）。
-// - 天地图是同源请求，hostname 是本站，须按路径前缀匹配（isTileUrl 内处理）
-// - 高德(autonavi)/腾讯(gtimg) 是 GCJ-02 瓦片且为跨域 opaque 响应：按服务条款不落盘，
-//   且它们在境内本就要求在线，离线时用天地图缓存代替
-// - 政策变更（2026-11-02 站长裁决）：天地图纳入运行时缓存——中国区域离线可用
-//   （本项目用户核心场景：国外漫游/飞行中打开中国记忆；天地图为官方公共服务，
-//   个人非商业用途缓存浏览过的瓦片属合理使用范畴）
-const TILE_HOSTS = [
-  'tile.openstreetmap.org',
-  'tile.openstreetmap.de',
-  'server.arcgisonline.com',
-];
-const TILE_PATH_PREFIXES = ['/tdt/']; // 同源天地图反代
-const TILE_CACHE_MAX = 6000; // 天地图双层 + OSM/Esri 混用，较纯 OSM 时期上调
-
-function isTileUrl(url) {
-  let u;
-  try { u = new URL(url); } catch { return false; }
-  if (TILE_HOSTS.includes(u.hostname)) return true;
-  if (u.origin === self.location.origin) {
-    return TILE_PATH_PREFIXES.some((p) => u.pathname.startsWith(p));
-  }
-  return false;
-}
+// 瓦片不再由 SW 拦截或缓存：在线/离线瓦片统一走 OfflineTileLayer 与 TileStore（IndexedDB / 原生 SQLite）。
 
 // 导航 URL → 预缓存 HTML 壳 key（纯函数）：/s/<token> 归一到 s.html，带 query 的页面归一到对应 <name>.html；非本站或未知路径返回 null
 function navCacheKeyForUrl(url) {
@@ -116,6 +89,7 @@ self.addEventListener('install', (event) => {
 // 保留当前版 + 上一版缓存（审计 P1-1：旧标签页懒加载旧哈希 chunk 时还能命中）；
 // 照片缓存跨版本保留；上一版版本号写进 tn-meta，下次激活才知道该留哪一代。
 async function pruneOldCaches() {
+  try { await caches.delete('tn-trip-tiles'); } catch (e) {} // W1-Pro：一次性清理历史跨版本瓦片缓存桶
   const keys = await caches.keys();
   const meta = await caches.open(META_CACHE);
   let prev = '';
@@ -128,10 +102,9 @@ async function pruneOldCaches() {
     const oldShells = keys.filter(k => k.startsWith('tn-shell-') && k !== SHELL_CACHE);
     if (oldShells.length === 1) prev = oldShells[0].slice('tn-shell-'.length);
   }
-  const keep = new Set([SHELL_CACHE, RUNTIME_CACHE, PHOTO_CACHE, META_CACHE, TRIP_TILE_CACHE]);
+  const keep = new Set([SHELL_CACHE, PHOTO_CACHE, META_CACHE]);
   if (prev) {
     keep.add('tn-shell-' + prev);
-    keep.add('tn-runtime-' + prev);
   }
   await Promise.all(keys
     .filter(k => k.startsWith('tn-') && !keep.has(k))
@@ -194,28 +167,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 白名单瓦片（OSM 系 / Esri / 同源天地图）：缓存优先，浏览过的区域离线可用（运行时缓存，上限 TILE_CACHE_MAX）
-  // ⚠️ 必须在同源分支之前判断：/tdt/ 是天地图同源反代，否则会被同源分支网络优先拦走、永远不进运行时缓存
-  if (isTileUrl(url)) {
-    event.respondWith((async () => {
-      // 显式先查行程打包缓存（跨版本保留），再查运行时瓦片缓存；caches.match 的 cacheName 选项并非全浏览器支持
-      const hit = (await (await caches.open(TRIP_TILE_CACHE)).match(url)) ||
-        (await (await caches.open(RUNTIME_CACHE)).match(url));
-      if (hit) return hit;
-      try {
-        const res = await fetch(url, { mode: 'no-cors' });
-        if (res && (res.ok || res.type === 'opaque')) {
-          const cache = await caches.open(RUNTIME_CACHE);
-          if (await cachePut(cache, url, res.clone())) await trimCache(RUNTIME_CACHE, TILE_CACHE_MAX);
-        }
-        return res;
-      } catch (e) {
-        return new Response('', { status: 504, statusText: 'offline' });
-      }
-    })());
-    return;
-  }
-
   // 同源资源：网络优先（强制回源校验，避免数据 JSON 被浏览器旧缓存顶住），离线回退缓存
   // API 响应（含鉴权数据/投稿照片）永不落缓存，防共享设备上登出后仍可脱机读取
   // 照片单独放 PHOTO_CACHE（跨版本保留 + 条数上限）；其余同源资源进 SHELL_CACHE（限 400 条）
@@ -244,72 +195,6 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
-
-// 行程离线瓦片主动预下载（仅响应 'trip-tile-precache'，其它消息一律忽略）：
-// - 双端白名单校验：拒绝 tile.openstreetmap.org（OSM 官方禁批量预下载）与一切外站 /tdt/ 伪装，仅放行
-//   https://tile.openstreetmap.de 与同源 /tdt/；
-// - 已在 TRIP_TILE_CACHE 的条目直接复用不重复下载（断点续传 / 增量打包只补缺口）；
-// - 并发 4 下载，每 10 块经 MessagePort（或 event.source）回传进度，结束发 finished:true。
-function isAllowedTripTileUrl(u) {
-  let parsed;
-  try { parsed = new URL(u, self.location.href); } catch { return null; }
-  if (parsed.hostname === 'tile.openstreetmap.de' && parsed.protocol === 'https:') return parsed.href;
-  if (parsed.origin === self.location.origin && parsed.pathname.startsWith('/tdt/')) return parsed.href;
-  return null;
-}
-
-self.addEventListener('message', (event) => {
-  const data = event.data;
-  if (!data || data.type !== 'trip-tile-precache') return;
-  const requestId = String(data.requestId || '');
-  const rawUrls = Array.isArray(data.urls) ? data.urls.slice(0, TRIP_TILE_PACK_MAX) : [];
-  const urls = [];
-  const seen = new Set();
-  for (const u of rawUrls) {
-    const abs = isAllowedTripTileUrl(u);
-    if (abs && !seen.has(abs)) { seen.add(abs); urls.push(abs); }
-  }
-  const total = urls.length;
-  const reply = (msg) => {
-    try {
-      const target = (event.ports && event.ports[0]) || event.source;
-      if (target && typeof target.postMessage === 'function') target.postMessage(msg);
-    } catch (e) {}
-  };
-  event.waitUntil((async () => {
-    const cache = await caches.open(TRIP_TILE_CACHE);
-    let idx = 0, done = 0, cached = 0, failed = 0;
-    const worker = async () => {
-      while (idx < total) {
-        const u = urls[idx++];
-        try {
-          const hit = await cache.match(u);
-          if (hit) {
-            cached++;
-          } else {
-            const isCross = new URL(u).origin !== self.location.origin;
-            const res = await fetch(u, isCross ? { mode: 'no-cors' } : {});
-            if (res && (res.ok || res.type === 'opaque')) {
-              const ok = await cachePut(cache, u, res.clone());
-              if (!ok) failed++;
-            } else {
-              failed++;
-            }
-          }
-        } catch (e) {
-          failed++;
-        }
-        done++;
-        if (done % 10 === 0 || done === total) {
-          reply({ type: 'trip-tile-progress', requestId, done, total, cached, failed });
-        }
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(4, total) || 1 }, () => worker()));
-    await trimCache(TRIP_TILE_CACHE, TRIP_TILE_CACHE_MAX);
-    reply({ type: 'trip-tile-progress', requestId, done, total, cached, failed, finished: true });
-  })());
-});
 
 // 运行时缓存上限：超出时删除最早一半
 async function trimCache(name, max) {
@@ -348,8 +233,7 @@ async function trimShellCache(max) {
 
 // SW 是 classic script（不能 import），把策略挂到 self 上供 tools/sw-policy-test.mjs 在 VM 中校验
 self.__SW_POLICY__ = {
-  VERSION, SHELL_CACHE, RUNTIME_CACHE, PHOTO_CACHE, META_CACHE,
+  VERSION, SHELL_CACHE, PHOTO_CACHE, META_CACHE,
   SHELL_ASSETS, BUILD_ASSETS, SHELL_RUNTIME_MAX, PHOTO_CACHE_MAX,
-  TILE_HOSTS, TILE_CACHE_MAX, isTileUrl, navCacheKeyForUrl,
-  TRIP_TILE_CACHE, TRIP_TILE_CACHE_MAX, TRIP_TILE_PACK_MAX,
+  navCacheKeyForUrl,
 };

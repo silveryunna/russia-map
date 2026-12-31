@@ -46,9 +46,12 @@ for (const [name, code] of [['map bundle', mapJs], ['src/pages/list.js', listJs]
   else ok(`${name} 无内联 on* 事件属性（符合 CSP）`);
 }
 
+const { buildCspContent } = await import('../src/domain/security/csp-policy.js');
 const mapHtml = read('src/map.html');
-if (!mapHtml.includes("script-src 'self'")) fail('map.html 未保持 script-src self');
-else ok('map.html CSP script-src self 保持');
+if (!buildCspContent().includes("script-src 'self'")) fail('统一 CSP 策略未保持 script-src self');
+else ok('统一 CSP script-src self 保持');
+if (/http-equiv="Content-Security-Policy"/i.test(mapHtml)) fail('map.html 不得再手写私有 CSP meta（须由 vite unifiedCsp 单源注入）');
+else ok('map.html 无私有 CSP 漂移（CSP 构建期单源注入）');
 
 if (bad) { console.error(`\n${bad} 项详情卡/弹窗回归测试失败`); process.exit(1); }
 console.log('\n地图唯一详情卡与 CSP 回归质量门通过');

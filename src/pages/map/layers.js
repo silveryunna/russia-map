@@ -1,17 +1,23 @@
-// 底图图层方案（V2：无感底图小图标 + 波轮/区域联动 + D1 可调自动切底图）
+// 底图图层统一控制器 BasemapController（V3 瓦片大一统：全站唯一底图图层写入口）
 // 铁律：
-//  - setRegion 只负责瓦片图层组与 datum 切换、国界矫正层渲染，绝不私自调用 refreshMarkers（渲染次数由统一调用方收口，防一次切换刷两遍）；
-//  - 方案 2A：国产持证底图（高德/腾讯/天地图）零遮罩；境外源 OSM/Esri（含中国组手动 OSM）只叠加标准国界/海岸线实线 + 南海十段线 10 段原样短线，
-//    不再铺 88% 米色陆地色块（国内 OSM 道路地名原样清晰显示，海域保持原蓝、国外不涂灰）；
-//  - 天地图原生链 502/网络失败触发 tileerror 时做最多 2 次有限退避重试（1.5s / 4s），切走底图立即清定时器。
+//  - 全站只有本模块负责底图瓦片图层的创建与挂载/卸载（map-map-init.js 不再私建 OSM/Esri 图层、不再写 window.__worldBase__ 全局图层变量）；
+//  - 所有瓦片图层实例统一由 OfflineTileLayer 创建（本地缓存优先、未命中浏览器原生网络栈直连真实公网 URL、失败真 tileerror + errorTileUrl + 抖动退避重试）；
+//  - setRegion 只负责原子替换瓦片图层组、datum 锚定与国界矫正层渲染，绝不私自调用 refreshMarkers（渲染次数由统一调用方收口）；
+//  - 任何时刻地图上最多只有一个底图图层组（先移除旧组再挂新组，杜绝双底图叠层互相遮盖）；
+//  - 国产持证底图（高德/腾讯/天地图）零国界遮罩；OSM/Esri（含中国组手动 OSM）画标准国界实线 + 十段线 10 段短线（2A 合规）；
+//  - 3A：底图弹层与桌面/手机波轮互斥关闭（开一个自动关另一个，永不叠罗汉）。
 import './layers-fab.css';
 import { getMapProjector, projectBetween } from '../../domain/map/projector.js';
 import { getAppOverlayStack } from '../../shared/ui/back-manager.js';
 import { countryOfCity } from '../../domain/map/lens-filter.js';
+import { isLocalBundleOrigin, getServerOrigin } from '../../shared/native-env.js';
 import {
   CN_OPTIONS, WORLD_OPTIONS, DEFAULT_CN_BASEMAP, DEFAULT_WORLD_BASEMAP,
-  isGcjBasemap, groupOfBasemap, boundaryOverlayMode, basemapOptionsForRegion, attributionForBasemap, decideBasemapRegion,
+  isGcjBasemap, groupOfBasemap, boundaryOverlayMode, basemapOptionsForRegion, decideBasemapRegion,
 } from '../../domain/map/basemap-policy.js';
+import { getBasemapSpec, runtimeLeafletUrl } from '../../domain/map/basemap-catalog.js';
+import { createOfflineTileLayer } from './offline-tile-layer.js';
+import { getBrowseCacheQueue, getTileStore } from '../../client/offline/tile-store.js';
 
 const projector = getMapProjector();
 let ctx = null;
@@ -27,9 +33,8 @@ let docsPromise = null;
 let fabEl = null, fabBtn = null, popEl = null;
 let fabPopOpen = false;
 let autoPanGuard = false;
-let tdtRetryCleanups = [];
 const FAB_STACK_ID = 'basemap-fab-pop';
-const TDT_RETRY_DELAYS = [1500, 4000];
+export const DESK_LENS_STACK_ID = 'desk-lens-panel';
 
 function loadSel() {
   try {
@@ -49,7 +54,7 @@ function anchorView(toGcj) {
   const prevDatum = projector.getMapDatum();
   const nextDatum = toGcj ? 'gcj02' : 'wgs84';
   projector.setMapDatum(nextDatum);
-  if (prevDatum === nextDatum) return;
+  if (prevDatum === nextDatum || !ctx || !ctx.map) return;
   const c = ctx.map.getCenter();
   const [lat, lon] = projectBetween(c.lat, c.lng, prevDatum, nextDatum);
   ctx.map.setView([lat, lon], ctx.map.getZoom(), { animate: false });
@@ -78,57 +83,35 @@ function pointInChina(lat, lng) {
   return inside;
 }
 
-// 天地图瓦片失败有限退避重试：不依赖 200 假图，原生 502 触发 tileerror 后按延迟补拉（最多 2 次）
-function attachTdtRetry(layer) {
-  const attempts = new Map();
-  const timers = new Set();
-  const baseSrc = new WeakMap();
-
-  layer.on('tileloadstart', (e) => {
-    if (e.tile && !baseSrc.has(e.tile)) baseSrc.set(e.tile, e.tile.getAttribute('src') || '');
-  });
-  layer.on('tileerror', (e) => {
-    const tile = e && e.tile;
-    if (!tile) return;
-    const c = (e && e.coords) || {};
-    const key = [c.z, c.x, c.y].join('/');
-    const n = attempts.get(key) || 0;
-    if (n >= TDT_RETRY_DELAYS.length) return;
-    attempts.set(key, n + 1);
-    const delay = TDT_RETRY_DELAYS[n];
-    const timer = setTimeout(() => {
-      timers.delete(timer);
-      try {
-        if (!ctx || !ctx.map || !ctx.map.hasLayer(layer) || !tile.isConnected) return;
-        const orig = (baseSrc.get(tile) || tile.getAttribute('src') || '').replace(/([?&])_r=\d+(&)?/g, (m, p1, p2) => (p2 ? p1 : '')).replace(/[?&]$/, '');
-        if (orig) tile.setAttribute('src', orig + (orig.includes('?') ? '&' : '?') + '_r=' + (n + 1));
-      } catch { /* 忽略单张重试异常 */ }
-    }, delay);
-    timers.add(timer);
-  });
-
-  return () => {
-    for (const t of timers) clearTimeout(t);
-    timers.clear();
-    attempts.clear();
-  };
+// 纯函数：根据 lens 国家与 WGS 中心决定初始底图区域、所选图层与目标 datum（启动一次成形复用，杜绝先莫斯科再跳目标）
+export function resolveInitialBasemap({ lensCountry = '全部', centerLatWgs = 39.9, centerLonWgs = 116.4, cnSelVal = DEFAULT_CN_BASEMAP, worldSelVal = DEFAULT_WORLD_BASEMAP, cnEnabled = true } = {}) {
+  const region = decideBasemapRegion({ lensCountry, centerLat: centerLatWgs, centerLon: centerLonWgs, pointInChinaFn: pointInChina, cnRegionEnabled: cnEnabled });
+  const sel = region === 'cn' ? (cnSelVal || DEFAULT_CN_BASEMAP) : (worldSelVal || DEFAULT_WORLD_BASEMAP);
+  return { region, sel, datum: isGcjBasemap(sel) ? 'gcj02' : 'wgs84' };
 }
 
-function buildTileLayer(groupKey, sel) {
-  const L = ctx.L;
-  if (groupKey === 'cn') {
-    if (sel === '高德') return L.layerGroup([L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x={x}&y={y}&z={z}', { subdomains: '1234', maxZoom: 19 })]);
-    if (sel === '腾讯') return L.layerGroup([L.tileLayer('https://rt{s}.map.gtimg.com/realtimerender?z={z}&x={x}&y={y}&type=vector&style=0', { subdomains: '0123', maxZoom: 18, tms: true })]);
-    if (sel === 'OSM') return L.layerGroup([L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', { maxZoom: 19 })]);
-    const vec = L.tileLayer('/tdt/DataServer?T=vec_w&x={x}&y={y}&l={z}', { maxZoom: 19 });
-    const cva = L.tileLayer('/tdt/DataServer?T=cva_w&x={x}&y={y}&l={z}', { maxZoom: 19 });
-    tdtRetryCleanups.push(attachTdtRetry(vec), attachTdtRetry(cva));
-    return L.layerGroup([vec, cva]);
-  }
-  if (sel === 'English（推荐）' && window.__esriStreetLayer__) return L.layerGroup([window.__esriStreetLayer__]);
-  if (sel === '中文概览（仅大区域）' && window.__esriTopoLayer__) return L.layerGroup([window.__esriTopoLayer__]);
-  if (window.__osmDeLayer__) return L.layerGroup([window.__osmDeLayer__]);
-  return L.layerGroup([L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', { maxZoom: 19 })]);
+// 统一瓦片图层工厂：全部经 OfflineTileLayer 创建（从 BasemapCatalog 目录取模板与 maxNativeZoom）
+export function buildOfflineLayerGroup(LRef, sel) {
+  const spec = getBasemapSpec(sel) || getBasemapSpec(DEFAULT_WORLD_BASEMAP);
+  const localBundle = isLocalBundleOrigin();
+  const serverOrigin = getServerOrigin();
+  const store = getTileStore();
+  const autoQueue = getBrowseCacheQueue();
+  const layers = spec.layers.map((sub) => {
+    const leafletUrl = runtimeLeafletUrl(sub, { localBundle, serverOrigin });
+    return createOfflineTileLayer(sub, leafletUrl, spec, {
+      tileStore: store,
+      autoCacheQueue: autoQueue,
+      isAutoCacheEnabled: () => {
+        try { return localStorage.getItem('nm-tile-autocache-v1') !== '0'; } catch { return true; }
+      },
+    });
+  });
+  return LRef.layerGroup(layers);
+}
+
+function buildTileLayer(sel) {
+  return buildOfflineLayerGroup(ctx.L, sel);
 }
 
 function cssVar(name) {
@@ -160,7 +143,6 @@ export function renderBoundaryOverlay() {
     if (ctx.map.hasLayer(boundaryLayerGroup)) ctx.map.removeLayer(boundaryLayerGroup);
     return;
   }
-  // 方案 2A：境外源只画标准国界/海岸线实线与南海十段线原样短实线，不铺陆地色块
   if (linesDoc) {
     const borderLine = ctx.L.geoJSON(linesDoc, {
       filter: (f) => f.properties && f.properties.kind === 'land-border',
@@ -184,14 +166,13 @@ export function setRegion(reg, opts = {}) {
   const sel = opts.base || selectedLayer(nextReg);
   if (!opts.force && nextReg === activeReg && sel === activeSel && activeLayerGroup && ctx.map.hasLayer(activeLayerGroup)) return false;
 
-  for (const dispose of tdtRetryCleanups) { try { dispose(); } catch { /* ignore */ } }
-  tdtRetryCleanups = [];
-  const nextGroup = buildTileLayer(nextReg, sel);
-  anchorView(isGcjBasemap(sel)); // datum 补偿保持地面中心不动
-  if (activeLayerGroup && ctx.map.hasLayer(activeLayerGroup)) ctx.map.removeLayer(activeLayerGroup);
-  if (!activeLayerGroup && window.__worldBase__ && ctx.map.hasLayer(window.__worldBase__)) {
-    try { ctx.map.removeLayer(window.__worldBase__); } catch { /* ignore */ }
-  }
+  // 严格原子替换：先移除旧底图组，再挂新底图组——任何时刻地图上只有一个底图组，绝无叠层残留
+  const prevGroup = activeLayerGroup;
+  if (prevGroup && ctx.map.hasLayer(prevGroup)) ctx.map.removeLayer(prevGroup);
+  activeLayerGroup = null;
+
+  anchorView(isGcjBasemap(sel));
+  const nextGroup = buildTileLayer(sel);
   ctx.map.addLayer(nextGroup);
   activeLayerGroup = nextGroup;
   activeReg = nextReg;
@@ -199,7 +180,6 @@ export function setRegion(reg, opts = {}) {
   if (nextReg === 'cn') cnSel = sel; else worldSel = sel;
   window.__cnSel__ = cnSel;
   window.__worldSelName__ = worldSel;
-  window.__worldBase__ = nextGroup;
   saveSel();
 
   renderBoundaryOverlay();
@@ -226,7 +206,7 @@ export function getActiveBasemapInfo() {
   return {
     region: activeReg, sel: activeSel, datum: projector.getMapDatum(),
     options: basemapOptionsForRegion(activeReg),
-    attribution: attributionForBasemap(activeSel),
+    attribution: (getBasemapSpec(activeSel) || {}).attribution || '',
     overlayMode: boundaryOverlayMode(activeSel),
   };
 }
@@ -258,7 +238,7 @@ export function autoRegionForLens(lensCountry, targetMapCenter = null, opts = {}
 }
 
 function autoRegion() {
-  if (autoPanGuard) return false; // anchorView setView 触发同步/异步 moveend 防重入
+  if (autoPanGuard) return false;
   if (ctx && typeof ctx.isAutoBasemapOnPanEnabled === 'function' && !ctx.isAutoBasemapOnPanEnabled()) return false;
   autoPanGuard = true;
   try { return autoRegionForLens(ctx.getLensCountry ? ctx.getLensCountry() : '全部', null, { renderMarkers: true }); }
@@ -309,6 +289,9 @@ function installBasemapFab() {
   fabBtn.addEventListener('click', (e) => {
     e.preventDefault(); e.stopPropagation();
     if (fabPopOpen) { closeFabPop('toggle'); return; }
+    // 3A 互斥：打开底图弹层前自动关闭桌面与手机波轮面板
+    try { stack.close(DESK_LENS_STACK_ID, 'bm-open'); } catch { /* ignore */ }
+    try { window.dispatchEvent(new CustomEvent('niuma-close-map-lens')); } catch { /* ignore */ }
     renderFabPopContent();
     fabPopOpen = true;
     popEl.hidden = false;
@@ -325,8 +308,7 @@ function installBasemapFab() {
     const t = e.target && e.target.closest ? e.target.closest('[data-bm-sel]') : null;
     if (!t) return;
     e.preventDefault(); e.stopPropagation();
-    const sel = t.getAttribute('data-bm-sel');
-    selectBasemap(sel);
+    selectBasemap(t.getAttribute('data-bm-sel'));
   });
   ctx.map.on('click', () => closeFabPop('map-click'));
   ctx.map.on('dragstart', () => closeFabPop('map-drag'));
@@ -359,9 +341,8 @@ export function initLayers(deps) {
   window.__worldSelName__ = worldSel;
 
   const { map } = ctx;
-  projector.setMapDatum('wgs84');
-  activeReg = 'world';
-  activeSel = worldSel;
+  activeReg = '__init__';
+  activeSel = selectedLayer('world');
   map.on('moveend', autoRegion); // D1 自动切底图（autoRegion 内部检查 markerParams.autoBasemapOnPan 开关）
 
   installBasemapFab();
@@ -369,13 +350,13 @@ export function initLayers(deps) {
   void ensureBoundaryDocs().then(() => renderBoundaryOverlay());
 
   const c = map.getCenter();
+  const [wLat, wLon] = projector.fromMap(c.lat, c.lng, 'wgs84');
   const initialTarget = decideBasemapRegion({
     lensCountry: ctx.getLensCountry ? ctx.getLensCountry() : '全部',
-    centerLat: c.lat, centerLon: c.lng,
+    centerLat: wLat, centerLon: wLon,
     pointInChinaFn: pointInChina, cnRegionEnabled,
   });
-  activeReg = '__init__';
-  setRegion(initialTarget, { silent: true });
+  setRegion(initialTarget, { silent: true, force: true });
 
   return {
     selectBasemap,
@@ -385,11 +366,12 @@ export function initLayers(deps) {
     autoRegionForLens,
     pointInChina,
     closeBasemapPop: closeFabPop,
+    getActiveLayerGroup: () => activeLayerGroup,
     destroy() {
       map.off('moveend', autoRegion);
-      for (const dispose of tdtRetryCleanups) { try { dispose(); } catch { /* ignore */ } }
-      tdtRetryCleanups = [];
       closeFabPop('destroy');
+      if (activeLayerGroup && map.hasLayer(activeLayerGroup)) map.removeLayer(activeLayerGroup);
+      activeLayerGroup = null;
       if (boundaryLayerGroup && map.hasLayer(boundaryLayerGroup)) map.removeLayer(boundaryLayerGroup);
       if (fabEl) fabEl.remove();
       fabEl = null; popEl = null; fabBtn = null;

@@ -39,6 +39,10 @@ const DETAIL_BLANK_EXCLUDE_SEL = [
 
 export function createMapBoot(ctx) {
   async function main() {
+    // 移动壳 class 在所有 await 之前同步加上（配合 CSS 媒体查询双保险，不等数据加载完才挂移动壳）
+    if (typeof window !== 'undefined' && window.innerWidth < 768 && typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.classList.add('mc-mobile-on');
+    }
     L.Marker.mergeOptions({ autoPanOnFocus: false }); // 关闭 Leaflet Marker focus 自动平移（点圆点不移地图双保险之一）
     if (typeof window === 'undefined' || !document.getElementById('map')) {
       throw new Error('当前页面不存在 #map 容器，拒绝启动地图模块');
@@ -355,12 +359,19 @@ export function createMapBoot(ctx) {
       ctx.detailPresenter.close('map-blank');
     });
 
-    const deepPid = new URLSearchParams(location.search).get('pid');
-    if (!deepPid) {
-      // 冷启动首次视野一次成形：setView 直接落在当前筛选目标中心，不做从莫斯科飞向目标的跳帧动画
-      const plan = ctx.computeLensTargetPlan();
-      if (plan) ctx.map.setView(plan.center, plan.zoom, { animate: false });
+    const deepParams = new URLSearchParams(location.search);
+    const deepPid = deepParams.get('pid');
+    const viewBoundsParam = deepParams.get('viewBounds');
+    if (!deepPid && viewBoundsParam) {
+      // 离线表盘跨页「在地图查看范围」深链：viewBounds=minLat,minLon,maxLat,maxLon（WGS84）
+      const parts = viewBoundsParam.split(',').map(Number);
+      if (parts.length === 4 && parts.every(Number.isFinite)) {
+        const sw = ctx.mapProjector.toMap(parts[0], parts[1]), ne = ctx.mapProjector.toMap(parts[2], parts[3]);
+        ctx.map.fitBounds([[sw[0], sw[1]], [ne[0], ne[1]]], { padding: [40, 40], maxZoom: 15, animate: false });
+      }
+      try { const u = new URL(location.href); u.searchParams.delete('viewBounds'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch { /* ignore */ }
     }
+    // 冷启动镜头已在 initMap 中按目标底图 datum 唯一一次 setView 成形，此处不再二次跳镜头
 
     ctx.refreshMarkers();
     ctx.renderSidebar();

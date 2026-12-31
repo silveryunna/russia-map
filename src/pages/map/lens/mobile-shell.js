@@ -8,7 +8,7 @@ import './mobile-shell.css';
 import '../../../shared/ui/mc-shell.css';
 import { createOverlayStack } from '../../../shared/ui/overlay-stack.js';
 import { openExpandDock } from '../../../shared/ui/expand-dock.js';
-import { createMapCapsuleDock } from '../../../shared/ui/shell-nav.js';
+import { createMapCapsuleDock, navigateMapShellTab } from '../../../shared/ui/shell-nav.js';
 import {
   ALL_COUNTRY, ALL_CITY, LENS_STORAGE_KEY,
   reduceLensFilter, lensActiveCount, lensDetailCount,
@@ -110,6 +110,9 @@ export function mountMapMobileShell(opts) {
 
   function openLens() {
     if (lensOpen || collapsed) return;
+    // 3A 互斥：展开手机波轮前收起底图弹层与桌面波轮面板（共享栈 LIFO 统一管理）
+    try { stack.close('basemap-fab-pop', 'mc-lens-open'); } catch { /* ignore */ }
+    try { stack.close('desk-lens-panel', 'mc-lens-open'); } catch { /* ignore */ }
     buildLensWrap();
     stackEl.appendChild(lensWrap);
     lensOpen = true;
@@ -329,7 +332,9 @@ export function mountMapMobileShell(opts) {
       doc,
       onTab: (k) => {
         if (k === 'map') { closeLens('tab'); return; }
-        win.location.href = k === 'feed' ? './list.html' : k === 'plan' ? './today.html' : './account.html';
+        closeLens('tab');
+        if (fanHandle) fanHandle.close('tab');
+        navigateMapShellTab(k, { doc, win });
       },
       onToggleFan: toggleFan,
     });
@@ -355,6 +360,7 @@ export function mountMapMobileShell(opts) {
     if (disposeBack) { disposeBack(); disposeBack = null; }
     if (disposeMiniSub) disposeMiniSub();
     if (disposeSearch) { disposeSearch(); disposeSearch = null; }
+    try { win.removeEventListener('niuma-close-map-lens', onCloseLensFromBasemap); } catch { /* ignore */ }
     if (root) root.remove();
     if (dock) dock.el.remove();
     doc.documentElement.classList.remove('mc-mobile-on');
@@ -368,6 +374,8 @@ export function mountMapMobileShell(opts) {
     if (narrow && !active) { doc.documentElement.classList.add('mc-mobile-on'); buildAndMount(); }
     else if (!narrow && active) teardown();
   }
+  function onCloseLensFromBasemap() { if (lensOpen) closeLens('bm-open'); }
+  win.addEventListener('niuma-close-map-lens', onCloseLensFromBasemap);
   win.addEventListener('resize', syncViewport);
   syncViewport();
 

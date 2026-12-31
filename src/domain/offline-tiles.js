@@ -1,3 +1,6 @@
+import { wgs2gcj } from './geo/coords.js';
+import { getBasemapByProviderId } from './map/basemap-catalog.js';
+import { compressCoordsToRuns, layerDownloadTemplate, formatDownloadTileUrl } from './offline/tile-grid.js';
 // 行程离线瓦片打包规划（纯领域，不碰 DOM/storage/fetch，前后端与测试通用）
 // 纪律：
 // - 禁用 OSM 官方瓦片 tile.openstreetmap.org（其 Tile Usage Policy 明确禁止批量预下载），
@@ -154,5 +157,121 @@ export function planOfflineTiles(coords = [], {
     urls, tiles: urls.length, budget: cap, source: src,
     truncated, maxZoomIncluded, totalCandidateCount,
     minZoomUsed: maxZoomIncluded > 0 ? mz : 0,
+  };
+}
+
+
+export const TRIP_TILE_SOURCE_IDS = ['tdt', 'osm-de', 'amap', 'tencent'];
+export const TRIP_TILE_SOURCE_LABELS = {
+  tdt: '天地图（含中文注记双层）',
+  'osm-de': 'OpenStreetMap（OSM-DE）',
+  amap: '高德地图（中文）',
+  tencent: '腾讯地图（中文）',
+};
+const TRIP_SRC_TO_PROVIDER = { tdt: 'tianditu', 'osm-de': 'osm', amap: 'amap', tencent: 'tencent' };
+
+/**
+ * 行程离线瓦片统一规划器（同时服务 App 原生离线包与网页 IndexedDB 离线包，W1-Pro 单源）：
+ *  - 网格按底图 datum 计算（高德/腾讯点位先 wgs2gcj 再算瓦片 x/y，与浏览请求网格一致）；
+ *  - 天地图恒含 vec_w + cva_w 双层；预算按「总瓦片张数」并以「整格」为单位分配（纳入某格就把所有子层都纳入，绝不出现半层缺注记）；
+ *  - 输出 runs / layers / items 三种形态：runs+layers 直接传给原生 startOfflinePack；items 直接供网页写 IndexedDB TileStore。
+ */
+export function planOfflineTileItems(coords = [], {
+  source = 'tdt', minZoom = 6, maxZoom = 14, budget = 1200,
+} = {}) {
+  const src = TRIP_TILE_SOURCE_IDS.includes(source) ? source : 'tdt';
+  const providerId = TRIP_SRC_TO_PROVIDER[src];
+  const spec = getBasemapByProviderId(providerId);
+  const mz = Math.max(0, Math.min(18, Math.floor(Number(minZoom) || 0)));
+  const xz = Math.max(mz, Math.min(spec.maxNativeZoom || 16, Math.floor(Number(maxZoom) || mz)));
+  const cap = Math.max(spec.layers.length, Math.floor(Number(budget) || 0));
+
+  const ptsG = (Array.isArray(coords) ? coords : []).map(normCoord).filter(Boolean).map((p) => {
+    const [gLa, gLo] = spec.datum === 'gcj02' ? wgs2gcj(p.lat, p.lon) : [p.lat, p.lon];
+    return { lat: gLa, lon: gLo, group: p.group };
+  });
+
+  const ordered = [];
+  for (let z = mz; z <= xz; z++) {
+    const pointSet = new Set();
+    for (const p of ptsG) {
+      const { x, y } = lonLatToTile(p.lon, p.lat, z);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) pointSet.add(`${x + dx},${y + dy}`);
+      }
+    }
+    const corridorList = [];
+    const corridorSet = new Set(pointSet);
+    const addCorridor = (tx, ty) => {
+      const k = `${tx},${ty}`;
+      if (corridorSet.has(k)) return;
+      corridorSet.add(k);
+      corridorList.push([tx, ty]);
+    };
+    const frac = ptsG.map((p) => lonLatToTile(p.lon, p.lat, z));
+    for (let i = 1; i < ptsG.length; i++) {
+      const a = ptsG[i - 1], b = ptsG[i];
+      const sameGroup = a.group && b.group && a.group === b.group;
+      if (!sameGroup && (!a.group || !b.group) && distanceKm(a, b) > MAX_CORRIDOR_KM) continue;
+      if (!sameGroup && (a.group !== b.group)) continue;
+      const fa = frac[i - 1], fb = frac[i];
+      const span = Math.hypot(fb.fx - fa.fx, fb.fy - fa.fy);
+      const steps = Math.min(MAX_SEGMENT_STEPS, Math.max(1, Math.ceil(span / 0.5)));
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        addCorridor(Math.floor(fa.fx + (fb.fx - fa.fx) * t), Math.floor(fa.fy + (fb.fy - fa.fy) * t));
+      }
+    }
+    for (const [tx, ty] of corridorList) {
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const k = `${tx + dx},${ty + dy}`;
+          if (!corridorSet.has(k)) { corridorSet.add(k); corridorList.push([tx + dx, ty + dy]); }
+        }
+      }
+    }
+    const levelCells = [...pointSet].map((k) => k.split(',').map(Number)).concat(corridorList);
+    for (const [x, y] of levelCells) ordered.push({ z, x, y });
+  }
+
+  const maxCells = Math.max(1, Math.floor(cap / spec.layers.length));
+  const takenCells = ordered.slice(0, maxCells);
+  const takenSet = new Set(takenCells.map((c) => `${c.z}:${c.x}:${c.y}`));
+  const dedupCells = takenCells.filter((c, i) => {
+    const k = `${c.z}:${c.x}:${c.y}`;
+    if (!takenSet.has(k)) return false;
+    takenSet.delete(k); // 第二次遇到同 key 时删掉返回 false（只保留首次）
+    return true;
+  });
+  const layers = spec.layers.map((l) => ({
+    layerKey: l.layerKey,
+    tms: !!l.tms,
+    subdomains: l.subdomains || null,
+    downloadTemplate: layerDownloadTemplate(l),
+  }));
+  const items = [];
+  let seq = 0;
+  for (const c of dedupCells) {
+    for (const ls of layers) {
+      const url = formatDownloadTileUrl(ls.downloadTemplate, {
+        layerKey: ls.layerKey, subdomains: ls.subdomains, z: c.z, x: c.x, yXyz: c.y, seq: seq++,
+      });
+      items.push({ layerKey: ls.layerKey, z: c.z, x: c.x, y: c.y, url });
+    }
+  }
+  const runs = compressCoordsToRuns(dedupCells);
+  let maxZoomIncluded = 0;
+  for (const c of dedupCells) if (c.z > maxZoomIncluded) maxZoomIncluded = c.z;
+  return {
+    source: src, providerId: spec.providerId, provider: spec.providerId, datum: spec.datum,
+    minZ: mz, maxZ: xz, maxZoomIncluded,
+    cells: dedupCells.length,
+    layers: layers.map((l) => l.layerKey),
+    packLayers: layers,
+    runs,
+    items,
+    totalTiles: items.length,
+    totalCandidateCount: ordered.length,
+    truncated: dedupCells.length < ordered.length,
   };
 }

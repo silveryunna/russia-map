@@ -32,7 +32,7 @@ import org.json.JSONObject;
  *  - 跨源与存储连续性：内置与外部界面都跑在同一个 https://localhost origin 下，IndexedDB / localStorage / 登录态完全共享不丢。
  */
 public final class UiBundleManager {
-    public static final int RUNTIME_NATIVE_API = 2;
+    public static final int RUNTIME_NATIVE_API = 3;
     private static final String OWN_PREFS = "niuma_ui_bundle_v2";
     private static final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "niuma-ui-bundle-worker");

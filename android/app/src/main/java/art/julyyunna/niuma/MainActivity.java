@@ -27,6 +27,8 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null) {
             // 立即装上自定义 WebViewClient；主文档已由 Bridge 按 appUrl（含 appStartPath=/map.html）单次加载，不再二次 loadUrl
             getBridge().setWebViewClient(new NiumaWebViewClient(getBridge()));
+            // 2B：WebView 实色不透明底色，配合 windowBackground 杜绝切页交接时旧页像素从透明底透出叠影
+            getBridge().getWebView().setBackgroundColor(android.graphics.Color.rgb(250, 250, 247));
         }
     }
 }

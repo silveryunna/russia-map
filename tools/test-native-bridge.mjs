@@ -193,11 +193,14 @@ console.log('\n原生壳桥接质量门通过');
   assert.ok(ub.includes('resolveTargetAfterSwitch(currentUrl)'), 'UiBundleManager 原地切换保持当前页 URL');
 
   const wv = stripJava(readFileSync(new URL('../android/app/src/main/java/art/julyyunna/niuma/NiumaWebViewClient.java', import.meta.url), 'utf8'));
-  assert.ok(wv.includes('tile[0].startsWith("tdt:")') && wv.includes('502, "Bad Gateway"'), 'NiumaWebViewClient 天地图失败必须返回 HTTP 502 而非 200 透明假图');
+  assert.ok(wv.includes('tiles.niuma.local') && wv.includes('readCachedTile(') && wv.includes('404, "Not Found"'), 'W1-Pro NiumaWebViewClient 瓦片只走 tiles.niuma.local 本地 SQLite 流式供图（miss 返 404）');
+  assert.ok(!wv.includes('resolveForWebView') && !wv.includes('TRANSPARENT_PNG'), 'W1-Pro 禁止原生拦截器代理在线瓦片网络或返回 200 1×1 假透明像素');
+  assert.ok(wv.includes('Log.w('), '原生拦截异常必须打 Log.w 日志不得静默吞掉');
 
   const otm = stripJava(readFileSync(new URL('../android/app/src/main/java/art/julyyunna/niuma/OfflineTileManager.java', import.meta.url), 'utf8'));
-  assert.ok(otm.includes('CACHE_FORMAT_VERSION = 3'), 'OfflineTileManager 缓存迁移版本必须为 3（一次性清 tdt 旧坏桶）');
-  assert.ok(otm.includes('clearLayerTileCache(') && otm.includes('browseFetchPermits'), 'OfflineTileManager 必须带单层清缓存与浏览并发闸');
+  assert.ok(otm.includes('CACHE_FORMAT_VERSION = 4'), 'OfflineTileManager 缓存迁移版本必须为 4（B2 清空旧错位高德/腾讯离线瓦片）');
+  assert.ok(otm.includes('clearLayerTileCache(') && !otm.includes('browseFetchPermits') && !otm.includes('resolveForWebView'), 'W1-Pro 已退役原生在线瓦片同步拉流并发闸与代理');
+  assert.ok(otm.includes('OfflineTilePolicy.ambientBudgetBytes(') && otm.includes('del_evict'), 'MapLibre 容量预算与 C1 独占瓦片 SQL 差集删除必须接入');
   const putStart = otm.indexOf('private boolean putTile(');
   const putEnd = putStart >= 0 ? otm.indexOf('\n    }', putStart) : -1;
   assert.ok(putStart >= 0 && putEnd > putStart && otm.slice(putStart, putEnd).includes('TileImageValidator.isValidTileBytes'), 'putTile 必须接入魔数写入闸');
@@ -205,7 +208,11 @@ console.log('\n原生壳桥接质量门通过');
   const qtEnd = qtStart >= 0 ? otm.indexOf('\n    }', qtStart) : -1;
   assert.ok(qtStart >= 0 && qtEnd > qtStart && otm.slice(qtStart, qtEnd).includes('TileImageValidator.isValidTileBytes'), 'queryTile 必须接入命中校验与坏行清除');
 
+  assert.equal(capCfg.android && capCfg.android.resolveServiceWorkerRequests, false, 'resolveServiceWorkerRequests 必须配置在正确的 android 层级且为 false（旧版误写 server 下从未生效）');
+  assert.ok(capCfg.server.resolveServiceWorkerRequests === undefined, 'server 下不得残留无效的 resolveServiceWorkerRequests');
+
   const nsp = readFileSync(new URL('../android/app/src/main/java/art/julyyunna/niuma/NativeShellPlugin.java', import.meta.url), 'utf8');
   assert.ok(nsp.includes('public void clearLayerTileCache(PluginCall call)'), 'NativeShellPlugin 必须暴露 clearLayerTileCache 原生桥方法');
-  ok('1A/4A 原生单加载、appStartPath、tdt 502、v3 迁移与魔数双闸静态契约通过');
+  assert.ok(nsp.includes('public void hasTiles(PluginCall call)') && nsp.includes('public void putCachedTile(PluginCall call)'), 'NativeShellPlugin 必须暴露 hasTiles / putCachedTile 瓦片存储桥方法');
+  ok('W1-Pro 原生契约（本地瓦片流式供图、零在线瓦片代理/假图、v4 B2 迁移、正确 SW 配置层级与存储薄桥）静态断言通过');
 }

@@ -104,31 +104,52 @@
 .mc-cap-plus i { font-style: normal; font-size: 23px; font-weight: 900; line-height: 1; transition: transform var(--dur-2) var(--ease-1); }
 .mc-cap-plus.is-open i { transform: rotate(45deg); }
 
-/* 非地图移动页的常规 5 槽底栏 */
+/* 非地图移动页的 5 槽底栏（2B 统一胶囊视觉：与地图 .mc-cap-dock 同形同位，切页不再两套底栏互换位置/外观；
+   保留 .mc-shell-dock 类名与 data-nav-tab 契约供现有行为门与测试引用） */
 .mc-shell-dock {
-  position: fixed; left: 0; right: 0; bottom: 0;
-  height: calc(60px + var(--native-safe-bottom, env(safe-area-inset-bottom)));
-  padding-bottom: var(--native-safe-bottom, env(safe-area-inset-bottom));
-  background: var(--ef-bone); border-top: 1px solid var(--ef-ink);
+  position: fixed;
+  left: 50%; right: auto;
+  bottom: calc(var(--sp-4) + var(--native-safe-bottom, env(safe-area-inset-bottom)));
+  transform: translateX(-50%);
+  width: 210px; height: 50px;
+  padding: 0 var(--sp-2);
+  background: var(--ef-bone); border: 1px solid var(--ef-ink);
+  border-radius: var(--r-pill);
+  box-shadow: var(--ef-shadow-soft);
   display: grid; grid-template-columns: repeat(5, 1fr);
-  z-index: calc(var(--z-sheet) - 10);
+  align-items: center;
+  z-index: calc(var(--z-sheet) - 20);
 }
 .mc-shell-dock button {
   appearance: none; border: 0; background: transparent; color: var(--ef-ink-2);
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: var(--sp-1); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0;
+  height: 44px; display: flex; align-items: center; justify-content: center;
+  position: relative; cursor: pointer; padding: 0;
 }
-.mc-shell-dock button.is-active { color: var(--ef-ink); font-weight: 800; box-shadow: inset 0 3px 0 var(--ef-signal-deep); }
 .mc-shell-dock button svg { width: 20px; height: 20px; display: block; }
-.mc-shell-plus {
-  width: 44px; height: 28px; background: var(--ef-signal); border: 1px solid var(--ef-signal-ink);
-  transform: skewX(-12deg); display: flex; align-items: center; justify-content: center; color: var(--ef-signal-ink);
+.mc-shell-dock button.is-active { color: var(--ef-ink); }
+.mc-shell-dock button.is-active .mc-cap-ic-bg {
+  position: absolute; inset: var(--sp-1) 5px; border-radius: var(--r-pill);
+  background: var(--ef-g1); border: 1px solid var(--ef-hair); z-index: -1;
 }
-.mc-shell-plus i { font-style: normal; font-size: 20px; font-weight: 900; transform: skewX(12deg); display: inline-block; transition: transform var(--dur-2) var(--ease-1); }
-.mc-shell-plus.is-open i { transform: skewX(12deg) rotate(45deg); }
+.mc-shell-dock .mc-shell-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mc-shell-plus {
+  width: 34px; height: 34px; border-radius: var(--r-pill);
+  background: var(--ef-signal); border: 1px solid var(--ef-signal-ink);
+  display: flex; align-items: center; justify-content: center; color: var(--ef-signal-ink);
+}
+.mc-shell-plus i { font-style: normal; font-size: 23px; font-weight: 900; line-height: 1; transition: transform var(--dur-2) var(--ease-1); }
+.mc-shell-plus.is-open i { transform: rotate(45deg); }
+
+/* 切页纯色过场遮罩：跳转瞬间盖住旧页，避免两页半透明像素互透 */
+.page-transition-veil {
+  position: fixed; inset: 0;
+  z-index: calc(var(--z-toast) + 10);
+  background: var(--canvas);
+  pointer-events: all;
+}
 
 @media (max-width: 767px) {
-  body.mc-has-bottom-nav { padding-bottom: calc(var(--sp-8) + var(--sp-8) + var(--sp-1)); }
+  body.mc-has-bottom-nav { padding-bottom: calc(var(--sp-8) * 2 + var(--sp-3) + var(--native-safe-bottom, env(safe-area-inset-bottom))); }
   body.mc-has-bottom-nav .app-nav-bar { display: none; }
 }
 

@@ -22,6 +22,8 @@ export const MANIFEST = [
   { cmd: ["tools/check-china-boundary.mjs"] },
   { cmd: ["tools/test-basemap-policy.mjs"] },
   { cmd: ["tools/test-tile-grid.mjs"] },
+  { cmd: ["tools/test-tile-w1-pro.mjs"] },
+  { cmd: ["tools/check-tile-arch.mjs"] },
   { cmd: ["tools/test-note-summary.mjs"] },
   { cmd: ["tools/test-note-fav-sync.mjs"] },
   { cmd: ["tools/test-today-trip-pick.mjs"] },

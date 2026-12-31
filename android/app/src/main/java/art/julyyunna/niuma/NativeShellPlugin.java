@@ -223,8 +223,38 @@ public class NativeShellPlugin extends Plugin {
     @PluginMethod
     public void resumeOfflinePack(PluginCall call) {
         String id = call.getString("id", "");
-        OfflineTileManager.get().resumePack(id);
+        // 若前端附带重新计算的 runs/layers 清单（F1），先更新清单再入队，支持 v4 迁移后的 outdated 包一键重下
+        org.json.JSONObject data = call.getData();
+        boolean hasRuns = data != null && data.has("runs") && data.optJSONArray("runs") != null && data.optJSONArray("runs").length() > 0;
+        OfflineTileManager.get().resumePack(id, hasRuns ? data : null);
         call.resolve();
+    }
+
+    // 微批只查瓦片键存在性（只传坐标键，不传图片字节；OfflineTileLayer 命中后走 tiles.niuma.local 流式取图）
+    @PluginMethod
+    public void hasTiles(PluginCall call) {
+        org.json.JSONArray items = call.getData() != null ? call.getData().optJSONArray("items") : null;
+        JSObject out = new JSObject();
+        try {
+            out.put("hits", new JSArray(OfflineTileManager.get().hasTilesBatch(items).toString()));
+        } catch (Exception e) { out.put("hits", new JSArray()); }
+        call.resolve(out);
+    }
+
+    // 浏览自动缓存异步入库（字节由前端后台 fetch 取得，Java 只做魔数二次验货与写 SQLite，绝不联网）
+    @PluginMethod
+    public void putCachedTile(PluginCall call) {
+        String lk = call.getString("layerKey", "");
+        int z = call.getInt("z", -1), x = call.getInt("x", -1), y = call.getInt("y", -1);
+        String b64 = call.getString("dataBase64", "");
+        boolean ok = false;
+        try {
+            byte[] bytes = android.util.Base64.decode(b64 == null ? "" : b64, android.util.Base64.DEFAULT);
+            ok = OfflineTileManager.get().putBrowseCachedTile(lk, z, x, y, bytes);
+        } catch (Exception ignored) { }
+        JSObject out = new JSObject();
+        out.put("ok", ok);
+        call.resolve(out);
     }
 
     @PluginMethod
