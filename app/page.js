@@ -22,7 +22,12 @@
       ].join('');
       btn.classList.remove('disabled');
       btn.removeAttribute('aria-disabled');
-      btn.textContent = '立即下载安装包（v' + m.version + '）';
+      const fname = 'niuma-travel-v' + String(m.version).replace(/[^A-Za-z0-9._-]/g, '') + '.apk';
+      btn.href = './' + fname;
+      btn.setAttribute('download', fname);
+      btn.textContent = '立即下载 v' + m.version + '（build ' + m.versionCode + '）';
+      const fpEl = document.getElementById('file-name-line');
+      if (fpEl) fpEl.textContent = '安装包文件名：' + fname;
       certLine.textContent = '证书 SHA-256：' + (m.certSha256 || '—') + '；安装包 SHA-256：' + (m.sha256 || '—');
     })
     .catch(() => {
