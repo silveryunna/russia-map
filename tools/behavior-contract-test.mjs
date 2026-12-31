@@ -3033,6 +3033,8 @@ try {
         await mp.waitForTimeout(300);
         if (await mp.locator('#ac-open-offline-packs').count()) {
           await mp.locator('#ac-open-offline-packs').click();
+          // 点击后走异步 import().then(open)，必须等 sheet 挂载完成再读 count，防偶发 hasSheet=0 竞态
+          await mp.waitForSelector('[data-offline-pack-sheet]', { timeout: 8000 }).catch(() => {});
         }
         const hasSheet = await mp.locator('[data-offline-pack-sheet]').count();
         if (hasSheet) {
