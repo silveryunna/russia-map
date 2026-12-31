@@ -216,3 +216,23 @@ console.log('\n原生壳桥接质量门通过');
   assert.ok(nsp.includes('public void hasTiles(PluginCall call)') && nsp.includes('public void putCachedTile(PluginCall call)'), 'NativeShellPlugin 必须暴露 hasTiles / putCachedTile 瓦片存储桥方法');
   ok('W1-Pro 原生契约（本地瓦片流式供图、零在线瓦片代理/假图、v4 B2 迁移、正确 SW 配置层级与存储薄桥）静态断言通过');
 }
+
+
+// 相册大一统原生批次上传桥契约机检（v2.0.7 build 13 / nativeApi=4）
+{
+  const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const pluginJava = strip(readFileSync(new URL('../android/app/src/main/java/art/julyyunna/niuma/NativeShellPlugin.java', import.meta.url), 'utf8'));
+  const mgrJava = strip(readFileSync(new URL('../android/app/src/main/java/art/julyyunna/niuma/NativeUploadManager.java', import.meta.url), 'utf8'));
+  assert.ok(pluginJava.includes('pickPhotoBatchUpload') && pluginJava.includes('onPhotoBatchPicked'), '原生桥必须提供新批次专属 pickPhotoBatchUpload 方法供特性探测');
+  assert.ok(pluginJava.includes('"onPhotoBatchPicked"'), '选图结果统一走 onPhotoBatchPicked 回调');
+  assert.ok(mgrJava.includes('enqueueUrisBatchSync') && mgrJava.includes('JSONArray'), '原生入队必须同步生成骨架并返回 JSONArray 成员清单');
+  assert.ok(mgrJava.includes('put("status", "done")') && mgrJava.includes('"serverPhotoId"'), '上传完成必须落盘 done 凭据与 serverPhotoId');
+  assert.ok(!mgrJava.includes('enqueueFromUrisAsync'), '旧异步无批次号入队方法已统一收编删除');
+  assert.ok(!mgrJava.includes('"done".equals(st) && false'), '防呆占位');
+
+  const nativeEnvSrc = readFileSync(new URL('../src/shared/native-env.js', import.meta.url), 'utf8');
+  assert.ok(nativeEnvSrc.includes('UI_BUNDLE_MIN_NATIVE_API = 3'), '界面包最低原生级别常量保持 3 兼容 build 12');
+  const pubUiSrc = readFileSync(new URL('./publish-ui-bundle.mjs', import.meta.url), 'utf8');
+  assert.ok(pubUiSrc.includes('minNativeApi: UI_BUNDLE_MIN_NATIVE_API'), '手动界面更新包发布必须显式使用 UI_BUNDLE_MIN_NATIVE_API 以兼容 build 12');
+  ok('大一统相册原生批次桥静态机检通过（pickPhotoBatchUpload 专属探测、同步骨架返回成员、done 凭据保留、界面包 minNativeApi=3 兼容）');
+}

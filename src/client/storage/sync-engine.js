@@ -161,9 +161,10 @@ export function createSyncEngine({
   };
   const cmpFromRemote = (ext, ch) => (typeof ext.cmpFromRemote === 'function' ? ext.cmpFromRemote(ch) : (ch.deletedAt ? null : ch.data));
 
-  async function applyExtensionChanges(et, ext, list) {
+  // opts.force=true 仅用于 Discard/保留服务端（restoreEntityFromServer）：强制服务端权威覆盖、不走 LWW 合并；增量 pull 绝不传 force
+  async function applyExtensionChanges(et, ext, list, opts = {}) {
     if (!list.length) return 0;
-    const r = await ext.applyRemote(list, extCtx);
+    const r = await ext.applyRemote(list, { ...extCtx, ...opts });
     // 若 handler 显式返回 appliedIds（或未全部确认），必须核对覆盖本批全部 id，否则抛错阻断 baseline 与游标（防静默漏拉）
     if (r && Array.isArray(r.appliedIds)) {
       const okSet = new Set(r.appliedIds);
@@ -552,7 +553,8 @@ export function createSyncEngine({
     }
     const ext = extensions[item.entity];
     if (ext && typeof ext.applyRemote === 'function') {
-      await applyExtensionChanges(item.entity, ext, [change]); // 扩展实体强制应用服务端权威快照并同步更新基线
+      // force：服务端权威快照强制覆盖本地（本地 ts 更大的收藏/偏好也必须丢弃），不走增量 LWW 合并
+      await applyExtensionChanges(item.entity, ext, [change], { force: true });
     } else if (ext && typeof ext.prepareRemoteChange === 'function') {
       // track_meta 等带下行载荷钩子的默认分支实体：Discard/保留服务端必须先下载块组装完整 session 再 force 落库（严禁裸传 DTO）
       // force:true 让 prepareRemoteChange 跳过「本地 serverRevision >= 远端即返回 null」的增量早退，保证强制覆盖语义

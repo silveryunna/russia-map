@@ -16,12 +16,8 @@ import { openPlacePicker } from '../client/ui/place-picker-sheet.js';
 import { openOptionSheet } from '../client/ui/option-sheet.js';
 import { libraryHtml, photoGridHtml } from './album/library-view.js';
 import { albumsHomeHtml, albumDetailHtml } from './album/albums-view.js';
-import { importHtml, uploadStatusHtml, nativeUploadStatusHtml, batchSaveBarHtml } from './album/import-view.js';
-import { collectNativeBatchIds, buildBatchOperations, applyBatchPlan } from '../domain/album/batch-apply-plan.js';
-import {
-  hasNativeUploadKit, pickNativePhotosUpload, getNativeUploadStatus,
-  retryNativeUpload, retryAllNativeUploads, cancelNativeUpload, onNativeUploadChanged,
-} from '../client/offline/native-offline-service.js';
+import { createImportController } from './album/import-controller.js';
+import { getPhotoUploadManager } from '../client/media/upload-manager.js';
 import { createPhotoMapController } from './album/map-photos-view.js';
 import { bindPlaceTileCoverLoader } from '../shared/ui/place-tile.js';
 
@@ -62,15 +58,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
     albums: [],
     albumDetail: null,
     draftState: null,
-    uploadTarget: { albumId: '', newAlbumTitle: '', visibility: 'private', placeId: '', placeName: '', keepOriginal: false, isFavorite: false },
-    uploading: false,
-    uploadState: null,
-    pendingUploads: [],
-    nativeUploadKit: hasNativeUploadKit(win),
-    batchPhotoIds: [], batchNativeSince: 0, lastBatchStartMs: 0, batchSaving: false, batchSavedInfo: '',
   };
-  let lastNuCount = null;
-  let failedJobs = []; // [{ job, name }] 保留已压缩 Blob，一键重试不丢文件
 
   function toast(msg) {
     if (ctx.onToast) { ctx.onToast(msg); return; }
@@ -87,6 +75,20 @@ export function mountAlbumPage(el = null, ctx = {}) {
     const p = st.pointsById ? st.pointsById.get(pid) : null;
     return p ? p.name : pid;
   }
+
+  // 相册导入大一统控制器（独立模块自管表单与批次托盘；PhotoUploadManager 为全局单例，切 Tab/离页后台继续传与自动补应用）
+  const importCtrl = createImportController({
+    doc,
+    appEl,
+    manager: getPhotoUploadManager(),
+    toast,
+    getAlbums: () => st.albums.filter((a) => a.mine !== false),
+    getPoints: () => st.points || [],
+    isLoggedIn: () => st.loggedIn,
+    onRefreshPhotos: () => { if (!disposed) void loadPhotos().catch(() => {}); },
+    onRefreshAlbums: () => { if (!disposed) void loadAlbums().then(() => { if (st.tab === 'import') importCtrl.syncDom(); }).catch(() => {}); },
+    openPlacePicker: (opts) => openPlacePicker(opts),
+  });
 
   function tabBarHtml() {
     return `<div class="am-tabs"><div class="text-tabs">${TABS.map(([k, label]) =>
@@ -106,134 +108,14 @@ export function mountAlbumPage(el = null, ctx = {}) {
     if (!panel) return;
     photoMap.destroy();
     if (st.tab === 'photos') {
+      importCtrl.setActive(false);
       panel.innerHTML = libraryHtml(st);
       renderPhotoStage();
     } else if (st.tab === 'albums') {
+      importCtrl.setActive(false);
       panel.innerHTML = st.albumDetail ? albumDetailHtml(st.albumDetail, st) : albumsHomeHtml(st);
     } else {
-      panel.innerHTML = importHtml(st, st.albums.filter((a) => a.mine !== false), st.uploadTarget.placeName);
-      if (st.nativeUploadKit) void refreshNativeQueue();
-    }
-  }
-
-  // 局部同步底部「保存到本批照片」操作条：只改提示文字与保存按钮计数，绝不触碰上方唯一表单的任何下拉/勾选值
-  function syncBatchBoxDom() {
-    if (st.tab !== 'import' || disposed) return;
-    const ids = st.batchPhotoIds || [];
-    const hint = appEl.querySelector('[data-am-batch-hint]');
-    if (hint) hint.textContent = ids.length
-      ? '本批照片已上传：直接修改上面设置后点下方「保存到本批照片」立即生效；点上方「选择照片」则按当前设置上传新一批。'
-      : '先在下方选好相册/可见性/点位再点选照片上传，设置会随本次上传自动生效。';
-    const slot = appEl.querySelector('[data-am-batch-slot]');
-    if (!slot) return;
-    if (!ids.length) { if (slot.firstElementChild) slot.innerHTML = ''; return; }
-    const bar = slot.querySelector('[data-am-batch-bar]');
-    if (!bar) { slot.innerHTML = batchSaveBarHtml(st); return; }
-    const btn = bar.querySelector('[data-act="apply-batch-settings"]');
-    if (btn) { btn.disabled = !!st.batchSaving; btn.textContent = st.batchSaving ? '正在保存…' : `保存到本批照片（${ids.length} 张）`; }
-    const sv = bar.querySelector('[data-am-batch-saved]');
-    if (sv) sv.textContent = st.batchSavedInfo || '';
-  }
-
-  async function refreshNativeQueue() {
-    if (!st.nativeUploadKit || disposed) return;
-    try {
-      const q = await getNativeUploadStatus();
-      if (disposed) return;
-      const box = appEl.querySelector('[data-am-native-upload-box]');
-      if (box) box.innerHTML = nativeUploadStatusHtml(q);
-      if (st.batchNativeSince > 0) {
-        const nextIds = collectNativeBatchIds(st.batchPhotoIds, q.items, st.batchNativeSince);
-        if (nextIds.length !== st.batchPhotoIds.length) {
-          st.batchPhotoIds = nextIds;
-          syncBatchBoxDom();
-        }
-      }
-      if (lastNuCount !== null && Number(q.count || 0) < lastNuCount) {
-        void loadPhotos();
-        void loadAlbums();
-      }
-      lastNuCount = Number(q.count || 0);
-    } catch { /* 轮询失败稍后重试 */ }
-  }
-
-  async function runNativePickUpload() {
-    if (!st.loggedIn) { toast('请先登录后再上传照片'); return; }
-    const pickStartMs = Date.now();
-    let albumId = st.uploadTarget.albumId === '__new__' ? '' : (st.uploadTarget.albumId || '');
-    if (st.uploadTarget.albumId === '__new__') {
-      const title = (st.uploadTarget.newAlbumTitle || '').trim() || `相册 ${new Date().toLocaleDateString('zh-CN')}`;
-      try {
-        const created = await api.createAlbum({ title, visibility: st.uploadTarget.visibility });
-        albumId = created.album.id;
-        st.uploadTarget.albumId = albumId;
-        renderPanel();
-      } catch (e) { toast('新建相册失败：' + (e.message || '')); return; }
-    }
-    try {
-      const r = await pickNativePhotosUpload({
-        visibility: st.uploadTarget.visibility,
-        placeId: st.uploadTarget.placeId,
-        albumId,
-        isFavorite: st.uploadTarget.isFavorite,
-        keepOriginal: st.uploadTarget.keepOriginal,
-      });
-      if (r && r.canceled) { toast('已取消选图'); return; }
-      const isNewGroup = !st.batchPhotoIds.length || (Date.now() - st.lastBatchStartMs > 60000);
-      if (isNewGroup) { st.batchPhotoIds = []; st.batchSavedInfo = ''; st.batchNativeSince = pickStartMs - 3000; }
-      else st.batchNativeSince = st.batchNativeSince > 0 ? Math.min(st.batchNativeSince, pickStartMs - 3000) : (pickStartMs - 3000);
-      st.lastBatchStartMs = Date.now();
-      toast('已交给后台上传；改上方可见性/点位后点下方「保存到本批照片」生效（仍在传输的照片传完后可再点一次）');
-      await refreshNativeQueue();
-      syncBatchBoxDom();
-    } catch (e) {
-      toast('原生选图失败：' + (e && e.message || ''));
-    }
-  }
-
-  async function applyBatchSettings() {
-    if (st.batchSaving) return;
-    const targetIds = [...(st.batchPhotoIds || [])];
-    if (!targetIds.length) { toast('还没有可保存的本批照片'); return; }
-    const ops = buildBatchOperations({
-      visibility: st.uploadTarget.visibility,
-      albumId: st.uploadTarget.albumId === '__new__' ? '' : st.uploadTarget.albumId,
-      placeId: st.uploadTarget.placeId,
-      isFavorite: st.uploadTarget.isFavorite,
-    });
-    if (!ops.length) { toast('没有可保存的设置项'); return; }
-    st.batchSaving = true;
-    st.batchSavedInfo = '';
-    syncBatchBoxDom();
-    try {
-      let stillUploading = 0;
-      let execIds = targetIds;
-      if (st.nativeUploadKit) {
-        try {
-          const q = await getNativeUploadStatus();
-          const inflight = new Set((q.items || []).map((x) => String(x.id)));
-          execIds = targetIds.filter((id) => !inflight.has(id));
-          stillUploading = targetIds.length - execIds.length;
-        } catch { /* 查询队列失败时仍走服务端批量 + 单张降级 */ }
-      }
-      const res = execIds.length
-        ? await applyBatchPlan({ ids: execIds, ops, batchPhotosFn: (body) => api.batchPhotos(body) })
-        : { succeededIds: [], failedIds: [] };
-      const okN = res.succeededIds.length;
-      const failN = res.failedIds.length;
-      const parts = [];
-      if (okN) parts.push(`已保存生效 ${okN} 张`);
-      if (stillUploading) parts.push(`另有 ${stillUploading} 张后台传输中，传完后可再点一次保存补应用`);
-      if (failN) parts.push(`${failN} 张暂未写入成功（可稍后重试）`);
-      st.batchSavedInfo = parts.length ? `保存结果：${parts.join('；')}` : '未有任何照片变更';
-      toast(okN ? `已保存应用到 ${okN} 张照片` : '暂未写入照片（可能仍在传输，传完后再点一次保存）');
-      await Promise.all([loadPhotos().catch(() => {}), loadAlbums().catch(() => {})]);
-    } catch (e) {
-      st.batchSavedInfo = '保存失败：' + ((e && e.message) || '请检查网络后重试');
-      toast(st.batchSavedInfo);
-    } finally {
-      st.batchSaving = false;
-      syncBatchBoxDom();
+      importCtrl.renderInto(panel);
     }
   }
 
@@ -345,70 +227,6 @@ export function mountAlbumPage(el = null, ctx = {}) {
     }
   }
 
-  async function runUploadQueue(jobs) {
-    if (!st.loggedIn) { toast('请先登录后再上传照片'); return; }
-    if (st.uploading || !jobs.length) return;
-    if (Date.now() - st.lastBatchStartMs > 60000 || !st.batchPhotoIds.length) { st.batchPhotoIds = []; st.batchSavedInfo = ''; }
-    st.batchNativeSince = 0;
-    st.lastBatchStartMs = Date.now();
-    st.uploading = true;
-    st.uploadState = { total: jobs.length, done: 0, failed: 0, currentName: '', finished: false, failedItems: [] };
-    failedJobs = [];
-
-    // 先解析相册 id（支持新建相册一次性建好）
-    let albumId = st.uploadTarget.albumId === '__new__' ? '' : (st.uploadTarget.albumId || '');
-    if (st.uploadTarget.albumId === '__new__') {
-      const title = (st.uploadTarget.newAlbumTitle || '').trim() || `相册 ${new Date().toLocaleDateString('zh-CN')}`;
-      try {
-        const created = await api.createAlbum({ title, visibility: st.uploadTarget.visibility });
-        albumId = created.album.id;
-      } catch (e) {
-        toast('新建相册失败：' + (e.message || ''));
-        st.uploading = false;
-        renderPanel();
-        return;
-      }
-    }
-
-    const updateProgressDom = () => {
-      const statusEl = doc.getElementById('am-upload-status');
-      if (statusEl) statusEl.innerHTML = uploadStatusHtml(st.uploadState);
-    };
-    updateProgressDom();
-
-    for (const job of jobs) {
-      st.uploadState.currentName = job.file.name;
-      updateProgressDom();
-      try {
-        const prep = job.prepared || await import('../client/media/image-prepare.js').then(({ preparePhotoBlobsForUpload }) => preparePhotoBlobsForUpload(job.file, { keepOriginal: st.uploadTarget.keepOriginal }));
-        job.prepared = prep;
-        const upRes = await api.uploadPrepared(prep, {
-          visibility: st.uploadTarget.visibility,
-          placeId: st.uploadTarget.placeId,
-          albumId,
-          isFavorite: st.uploadTarget.isFavorite,
-        });
-        const pid = upRes && upRes.photo && upRes.photo.id;
-        if (pid && !st.batchPhotoIds.includes(String(pid))) st.batchPhotoIds.push(String(pid));
-      } catch (e) {
-        st.uploadState.failed++;
-        failedJobs.push({ job, error: e.message });
-        st.uploadState.failedItems = failedJobs.map((x) => ({ name: x.job.file.name }));
-      }
-      st.uploadState.done++;
-      updateProgressDom();
-      syncBatchBoxDom();
-    }
-
-    st.uploading = false;
-    st.uploadState.finished = true;
-    updateProgressDom();
-    const okCount = st.uploadState.total - st.uploadState.failed;
-    toast(`上传完成：成功 ${okCount} 张${st.uploadState.failed ? `，失败 ${st.uploadState.failed} 张可点重试` : ''}（如需再调整可见性/点位，可在下方批量设置保存）`);
-    await Promise.all([loadPhotos(), loadAlbums()]);
-    syncBatchBoxDom();
-  }
-
   async function handleClick(e) {
     const t = e.target;
     if (!(t instanceof Element)) return;
@@ -417,6 +235,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
     if (tabBtn) {
       st.tab = tabBtn.getAttribute('data-am-tab');
       if (st.tab !== 'albums') st.albumDetail = null;
+      importCtrl.setActive(st.tab === 'import');
       if (st.tab === 'photos') void loadPhotos();
       if (st.tab === 'albums') void loadAlbums();
       renderAll();
@@ -565,7 +384,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
         return;
       }
       if (act === 'upload-into-album') {
-        st.uploadTarget.albumId = actEl.getAttribute('data-album') || '';
+        importCtrl.prefillAlbum(actEl.getAttribute('data-album') || '');
         st.tab = 'import';
         renderAll();
         return;
@@ -585,33 +404,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
         return;
       }
 
-      // 上传相关
-      if (act === 'native-pick-upload') { void runNativePickUpload(); return; }
-      if (act === 'pick-upload-files') { const inp = doc.querySelector('[data-am-file-input]'); if (inp) inp.click(); return; }
-      if (act === 'pick-upload-place') {
-        openPlacePicker({
-          points: st.points || [], title: '上传照片关联点位（可选）', allowClear: true,
-          onPick: (p) => { st.uploadTarget.placeId = p ? p.id : ''; st.uploadTarget.placeName = p ? p.name : ''; renderPanel(); },
-        });
-        return;
-      }
-      if (act === 'clear-upload-place') { st.uploadTarget.placeId = ''; st.uploadTarget.placeName = ''; renderPanel(); return; }
-      if (act === 'apply-batch-settings') { void applyBatchSettings(); return; }
-      if (act === 'finish-batch') { st.batchPhotoIds = []; st.batchNativeSince = 0; st.batchSavedInfo = ''; renderPanel(); return; }
-      if (act === 'retry-failed-uploads') {
-        const retry = failedJobs.map((x) => x.job);
-        if (retry.length) void runUploadQueue(retry);
-        return;
-      }
     }
-
-    // 原生上传队列操作按钮（非 data-act 属性，独立处理）
-    const nuRetryAll = t.closest('[data-nu-retry-all]');
-    if (nuRetryAll) { retryAllNativeUploads().then(() => refreshNativeQueue()).catch((e) => toast(e.message || '操作失败')); return; }
-    const nuRetry = t.closest('[data-nu-retry]');
-    if (nuRetry) { retryNativeUpload(nuRetry.getAttribute('data-nu-retry')).then(() => refreshNativeQueue()).catch((e) => toast(e.message || '重试失败')); return; }
-    const nuCancel = t.closest('[data-nu-cancel]');
-    if (nuCancel) { cancelNativeUpload(nuCancel.getAttribute('data-nu-cancel')).then(() => refreshNativeQueue()).catch((e) => toast(e.message || '取消失败')); return; }
 
     // 点击照片卡（多选切换或打开大图）
     const phCard = t.closest('[data-photo-card]');
@@ -662,27 +455,6 @@ export function mountAlbumPage(el = null, ctx = {}) {
   async function handleChange(e) {
     const t = e.target;
     if (!(t instanceof Element)) return;
-    if (t.matches('[data-am-file-input]')) {
-      const files = Array.from(t.files || []);
-      t.value = '';
-      if (files.length) void runUploadQueue(files.map((file) => ({ file })));
-      return;
-    }
-    if (t.matches('[data-up-field]')) {
-      const k = t.getAttribute('data-up-field');
-      st.uploadTarget[k] = t.value;
-      st.batchSavedInfo = '';
-      if (k === 'albumId') renderPanel();
-      else syncBatchBoxDom();
-      return;
-    }
-    if (t.matches('[data-up-check]')) {
-      const k = t.getAttribute('data-up-check');
-      st.uploadTarget[k] = !!t.checked;
-      st.batchSavedInfo = '';
-      syncBatchBoxDom();
-      return;
-    }
     if (t.matches('[data-draft-idx]')) {
       const i = Number(t.getAttribute('data-draft-idx'));
       if (st.draftState) {
@@ -699,11 +471,6 @@ export function mountAlbumPage(el = null, ctx = {}) {
     appEl.removeEventListener('click', onClick);
     appEl.removeEventListener('change', onChange);
   });
-  if (st.nativeUploadKit) {
-    const nuIv = setInterval(() => { if (!disposed) void refreshNativeQueue(); }, 2500);
-    disposers.push(() => clearInterval(nuIv));
-    disposers.push(onNativeUploadChanged(() => { if (!disposed) void refreshNativeQueue(); }));
-  }
   void bindPlaceTileCoverLoader(appEl, disposers);
 
   const ready = (async () => {
@@ -732,6 +499,7 @@ export function mountAlbumPage(el = null, ctx = {}) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      importCtrl.dispose();
       closeActivePhotoViewer();
       photoMap.destroy();
       for (const fn of disposers) { try { fn(); } catch { /* ignore */ } }

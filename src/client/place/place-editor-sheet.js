@@ -11,7 +11,6 @@ import { getAppOverlayStack } from '../../shared/ui/back-manager.js';
 import { getPlaceDirectory } from '../../shared/place-directory.js';
 import { openLocalDatabase } from '../storage/local-db.js';
 import { download } from '../../shared/download.js';
-import { apiFetch } from '../../shared/http.js';
 import { createPlaceSourceClient } from './place-source-client.js';
 import { normalizePlaceDraft, applyCandidateToDraft, parseCoordinatePairText } from '../../domain/place/place-draft.js';
 import { validatePlaceDraft, formatDraftErrors } from '../../domain/place/place-validator.js';
@@ -1001,12 +1000,7 @@ export function openPlaceEditorSheet(opts = {}) {
       try {
         const st = await openStore();
         await st.deleteCustomPlace(rec.id);
-        // 照片只解挂不删（尽力而为，登录在线时解除 place_photos 挂接，失败也绝不删照片或回滚点位删除）
-        try {
-          const ph = await apiFetch(`/api/v1/photos?scope=place&placeId=${encodeURIComponent(rec.id)}&limit=100`, { timeoutMs: 8000 });
-          const ids = ((ph && ph.photos) || []).map((p) => p && p.id).filter(Boolean);
-          if (ids.length) await apiFetch('/api/v1/photos/batch', { method: 'POST', body: { action: 'unlink-place', placeId: rec.id, ids }, timeoutMs: 10000 });
-        } catch { /* 未登录/离线/无照片时静默跳过，照片本身不受影响 */ }
+        // 照片解挂与孤儿评分清理由服务端 custom_place 软删同事务原子完成（SyncCore 同步），前端不做离线易丢的事后补刀
         if (directory.refresh) directory.refresh({ reason: 'custom-place-deleted' });
         showToast('已删除我的点位（照片已保留）');
         await renderManageList();

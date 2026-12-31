@@ -299,8 +299,19 @@ public class NativeShellPlugin extends Plugin {
     }
 
     // ===== 原生选图与后台上传队列桥方法 =====
+    // 大一统批次协议（nativeApi>=4）：pickPhotoBatchUpload 入参带 batchId，选图后同步建骨架并立即返回全量成员 items（含 clientId）；
+    // 上传完成落盘 done 凭据与 serverPhotoId 不删目录。旧方法名 pickAndUploadPhotos 共用同一入队内核（保证旧包也能拿到 done 凭据）。
+    @PluginMethod
+    public void pickPhotoBatchUpload(PluginCall call) {
+        startNativePhotoPicker(call);
+    }
+
     @PluginMethod
     public void pickAndUploadPhotos(PluginCall call) {
+        startNativePhotoPicker(call);
+    }
+
+    private void startNativePhotoPicker(PluginCall call) {
         String token = call.getString("token", "");
         if (token != null && !token.isEmpty()) AppRuntime.setAuthSession(token, call.getString("userId", ""));
         if (AppRuntime.getToken().isEmpty()) { call.reject("请先登录后再上传照片"); return; }
@@ -309,7 +320,7 @@ public class NativeShellPlugin extends Plugin {
         intent.setType("image/*");
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         try {
-            startActivityForResult(call, intent, "onNativePhotosPicked");
+            startActivityForResult(call, intent, "onPhotoBatchPicked");
         } catch (ActivityNotFoundException e) {
             call.reject("未找到系统图片选择器");
         } catch (Exception e) {
@@ -318,8 +329,9 @@ public class NativeShellPlugin extends Plugin {
     }
 
     @ActivityCallback
-    public void onNativePhotosPicked(PluginCall call, ActivityResult result) {
+    public void onPhotoBatchPicked(PluginCall call, ActivityResult result) {
         Intent data = result != null ? result.getData() : null;
+        String batchId = call.getData() != null ? call.getData().optString("batchId", "") : "";
         List<Uri> uris = new ArrayList<>();
         if (result != null && result.getResultCode() == Activity.RESULT_OK && data != null) {
             if (data.getClipData() != null) {
@@ -336,19 +348,24 @@ public class NativeShellPlugin extends Plugin {
             JSObject out = new JSObject();
             out.put("ok", false);
             out.put("canceled", true);
+            out.put("batchId", batchId);
             call.resolve(out);
             return;
         }
-        NativeUploadManager.get().enqueueFromUrisAsync(uris, call.getData());
+        org.json.JSONArray items = NativeUploadManager.get().enqueueUrisBatchSync(uris, call.getData());
         JSObject out = new JSObject();
         out.put("ok", true);
-        out.put("count", uris.size());
+        out.put("canceled", false);
+        out.put("count", items.length());
+        out.put("batchId", batchId);
+        try { out.put("items", new JSArray(items.toString())); } catch (Exception e) { out.put("items", new JSArray()); }
         call.resolve(out);
     }
 
     @PluginMethod
     public void getNativeUploadStatus(PluginCall call) {
-        call.resolve(fromJson(NativeUploadManager.get().statusJson()));
+        String batchId = call.getString("batchId", "");
+        call.resolve(fromJson(NativeUploadManager.get().statusJson(batchId)));
     }
 
     @PluginMethod
@@ -367,6 +384,12 @@ public class NativeShellPlugin extends Plugin {
     public void cancelNativeUpload(PluginCall call) {
         boolean ok = NativeUploadManager.get().cancelTask(call.getString("id", ""));
         JSObject out = new JSObject(); out.put("ok", ok); call.resolve(out);
+    }
+
+    @PluginMethod
+    public void clearDoneNativeUploads(PluginCall call) {
+        int n = NativeUploadManager.get().clearDoneUploads();
+        JSObject out = new JSObject(); out.put("ok", true); out.put("count", n); call.resolve(out);
     }
 
     // ===== 手动界面资源更新包桥方法 =====

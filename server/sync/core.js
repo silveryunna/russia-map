@@ -82,6 +82,15 @@ export function createSyncCore({ db, tx, adapters = null, now = () => Date.now()
     const adapter = registry.get(m.entity);
     if (!adapter) return { mutationId: m.mutationId, entity: m.entity, id: m.id, status: 'rejected', revision: 0, error: `未注册的实体类型：${m.entity}` };
 
+    // 供 adapter 的 afterSoftDeleteInTx 等同步钩子递归软删其它实体：走标准 delete 分支（c.softDelete + sync_ops 'delete' 流水），
+    // 天然在同一 tx 内、天然发同步墓碑；目标已软删或不存在时返回 null 天然幂等防环
+    function softDeleteEntity(entityType, targetId) {
+      const ad = registry.get(entityType);
+      const rowNow = ad ? compiled.get(entityType).select(userId, targetId) : null;
+      if (!rowNow || rowNow.deleted_at) return null;
+      return applySingle(userId, { entity: entityType, id: targetId, op: 'delete', baseRevision: rowNow.revision, data: null }, { nowMs });
+    }
+
     const c = compiled.get(adapter.entityType);
     if (adapter.singleton && m.id !== (adapter.singletonId || 'self')) {
       return { mutationId: m.mutationId, entity: m.entity, id: m.id, status: 'rejected', revision: 0, error: `单例实体 id 必须为 ${adapter.singletonId || 'self'}` };
@@ -101,6 +110,9 @@ export function createSyncCore({ db, tx, adapters = null, now = () => Date.now()
       const rev = row.revision + 1;
       c.softDelete({ ownerId: userId, id: m.id, rev, nowMs });
       stmt.insertOp.run(userId, adapter.entityType, m.id, 'delete', rev, nowMs);
+      // 解耦钩子：adapter 可定义 afterSoftDeleteInTx 在同一事务内做关联清理（如 custom_place 解挂照片/级联软删评分），
+      // 通用内核绝不硬编码任何业务表名；钩子异常直接冒泡使整个 push 事务回滚，绝不留下半删状态
+      if (typeof adapter.afterSoftDeleteInTx === 'function') adapter.afterSoftDeleteInTx(userId, m.id, { nowMs, softDeleteEntity });
       return { mutationId: m.mutationId, entity: m.entity, id: m.id, op: 'delete', status: 'applied', revision: rev };
     }
 

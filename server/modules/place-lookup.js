@@ -31,6 +31,33 @@ export function createRateSpacer({ intervalMs = 1050, now = () => Date.now(), sl
   };
 }
 
+// 短链解析响应体限量读取：优先走 ReadableStream 增量读，累计 maxBytes 即 cancel 不再全量进内存（白名单超大页面防内存暴涨）；
+// 无 getReader 的回退分支才整读再截断。maxBytes 截断多字节 UTF-8 末尾半个字符时 toString('utf8') 替换为 U+FFFD，不影响坐标正则提取。
+export async function readTextCapped(res, maxBytes = 250_000) {
+  if (res && res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    try {
+      const chunks = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        chunks.push(value);
+        total += value.byteLength;
+        if (total >= maxBytes) {
+          try { await reader.cancel(); } catch { /* 取消失败不影响已收集字节 */ }
+          break;
+        }
+      }
+      return Buffer.concat(chunks.map((c) => Buffer.from(c)), total).subarray(0, maxBytes).toString('utf8');
+    } finally {
+      try { if (typeof reader.releaseLock === 'function') reader.releaseLock(); } catch { /* 忽略 */ }
+    }
+  }
+  return String(await res.text()).slice(0, maxBytes);
+}
+
 function createCircuitBreaker({ threshold = 4, cooldownMs = 60_000, now = () => Date.now() } = {}) {
   const states = new Map();
   return {
@@ -461,8 +488,8 @@ export function registerPlaceLookupRoutes(app, { config = {}, fetchImpl, now = (
         curUrl = nextUrl;
         continue;
       }
-      if (res && res.ok && typeof res.text === 'function') {
-        const html = (await res.text()).slice(0, 250_000);
+      if (res && res.ok && (typeof res.text === 'function' || (res.body && typeof res.body.getReader === 'function'))) {
+        const html = await readTextCapped(res, 250_000);
         const fromText = extractCoordsFromText(html);
         const finalUrl = (res.url && isAllowedMapLinkUrl(res.url)) ? res.url : curUrl;
         const fromFinal = extractCoordsFromText(finalUrl);

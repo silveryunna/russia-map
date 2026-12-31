@@ -11,6 +11,11 @@ export function hasNativeUploadKit(win = globalThis.window) {
   return hasNativeMethod('NativeShell', 'pickAndUploadPhotos', win) && hasNativeMethod('NativeShell', 'getNativeUploadStatus', win);
 }
 
+/** 大一统原生批次上传能力探测（build≥13 才有 pickPhotoBatchUpload；旧壳 build≤12 自动返回 false 由 PhotoUploadManager 走 WebTransport） */
+export function hasNativeBatchUploadKit(win = globalThis.window) {
+  return hasNativeMethod('NativeShell', 'pickPhotoBatchUpload', win) && hasNativeMethod('NativeShell', 'getNativeUploadStatus', win);
+}
+
 export function hasNativeUiBundleKit(win = globalThis.window) {
   return hasNativeMethod('NativeShell', 'installUiBundle', win) && hasNativeMethod('NativeShell', 'getUiBundleStatus', win);
 }
@@ -32,7 +37,7 @@ export function clearUnreferencedTiles() { return callNative('NativeShell', 'cle
 export function clearLayerTileCache(layerKey) { return callNative('NativeShell', 'clearLayerTileCache', { layerKey: String(layerKey || '') }); }
 export function clearPhotoCache() { return callNative('NativeShell', 'clearPhotoCache', {}); }
 
-/** 原生选图并后台上传（HEIC 原图原生解码，后台队列持续上传；返回后通过轮询 getNativeUploadStatus 或 nativeUploadChanged 事件看进度） */
+/** 原生选图并后台上传（统一默认 keepOriginal=false 与 upload-policy 一致；旧接口名保留兼容） */
 export function pickNativePhotosUpload(opts = {}, win = globalThis.window) {
   const user = readUser();
   return callNative('NativeShell', 'pickAndUploadPhotos', {
@@ -43,14 +48,31 @@ export function pickNativePhotosUpload(opts = {}, win = globalThis.window) {
     albumId: opts.albumId || '',
     note: opts.note || '',
     isFavorite: !!opts.isFavorite,
-    keepOriginal: opts.keepOriginal !== undefined ? !!opts.keepOriginal : true,
+    keepOriginal: opts.keepOriginal === true,
   }, win);
 }
 
-export function getNativeUploadStatus() { return callNative('NativeShell', 'getNativeUploadStatus', {}); }
+/** 大一统原生批次选图上传：入参必须带 JS 生成的 batchId；选图后同步返回 { ok, canceled, batchId, items:[{id,clientId,label,status,createdAt}] } */
+export function pickNativePhotoBatchUpload(opts = {}, win = globalThis.window) {
+  const user = readUser();
+  return callNative('NativeShell', 'pickPhotoBatchUpload', {
+    token: readToken() || '',
+    userId: user && user.id ? String(user.id) : '',
+    batchId: String(opts.batchId || ''),
+    visibility: opts.visibility || 'private',
+    placeId: opts.placeId || '',
+    albumId: opts.albumId || '',
+    note: opts.note || '',
+    isFavorite: opts.isFavorite === true,
+    keepOriginal: opts.keepOriginal === true,
+  }, win);
+}
+
+export function getNativeUploadStatus(opts = {}) { return callNative('NativeShell', 'getNativeUploadStatus', opts && opts.batchId ? { batchId: opts.batchId } : {}); }
 export function retryNativeUpload(id) { return callNative('NativeShell', 'retryNativeUpload', { id }); }
 export function retryAllNativeUploads() { return callNative('NativeShell', 'retryAllNativeUploads', {}); }
 export function cancelNativeUpload(id) { return callNative('NativeShell', 'cancelNativeUpload', { id }); }
+export function clearDoneNativeUploads() { return callNative('NativeShell', 'clearDoneNativeUploads', {}); }
 
 export function getUiBundleStatus() { return callNative('NativeShell', 'getUiBundleStatus', {}); }
 export function checkUiBundleUpdate() { return callNative('NativeShell', 'checkUiBundleUpdate', {}); }

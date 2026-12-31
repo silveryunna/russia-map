@@ -8,6 +8,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildUiBundle, currentGitSha10 } from './build-ui-bundle.mjs';
 import { uploadUiBundle } from './upload-ui-bundle.mjs';
+import { UI_BUNDLE_MIN_NATIVE_API } from '../src/shared/native-env.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -28,7 +29,9 @@ run('node', ['tools/assemble.mjs']);
 
 const version = currentGitSha10();
 const outDir = resolve(ROOT, 'build-android/ui-bundles');
-const r = buildUiBundle({ sourceDir: resolve(ROOT, 'site-out'), outDir, version, notes });
+// minNativeApi 显式取 UI_BUNDLE_MIN_NATIVE_API（当前 3）：新界面通过特性探测自动在 build 12 (nativeApi=3) 降级 WebTransport，
+// 让已装 build 12 的用户无需先换 APK 就能热更新到统一单表单/批次管理界面；装上 build 13 后自动切换原生后台批次引擎。
+const r = buildUiBundle({ sourceDir: resolve(ROOT, 'site-out'), outDir, version, minNativeApi: UI_BUNDLE_MIN_NATIVE_API, notes });
 console.log(`[ui-bundle] 已生成 v${version} 界面包（${(r.sizeBytes / 1024 / 1024).toFixed(2)} MB，${r.fileCount} 项文件）`);
 
 await uploadUiBundle({ outDir, version: r.version });

@@ -283,6 +283,98 @@ export function registerPhotoRoutes(app, { db, tx, mediaDir, config, opts = {} }
     });
   });
 
+  // 原子批量补丁（相册导入「应用到本批照片」专用）：一次请求把 visibility/isFavorite/note 与相册、点位挂接在单个事务内应用；
+  // 个别 id 不存在/非本人/已进回收站时【不整批回滚】，而是跳过并返回 skipped 明细（防前端逐张降级重试风暴与半截状态）；
+  // 所有操作天然幂等（重复提交同一补丁结果一致），返回更新后的完整照片 DTO 供前端直接刷新缓存。
+  app.post('/api/v1/photos/batch-apply', async (req, reply) => {
+    if (!requireUser(req, reply)) return;
+    return guard(reply, () => {
+      const b = req.body || {};
+      const uid = req.user.id;
+      const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map((x) => String(x || '').trim()).filter(Boolean))];
+      if (!ids.length || ids.length > 200) throw Object.assign(new Error('ids 需为 1~200 个照片 id'), { statusCode: 400 });
+
+      const hasVis = b.visibility !== undefined;
+      const vis = hasVis ? normalizeVisibility(b.visibility) : null;
+      const hasFav = b.isFavorite !== undefined;
+      const fav = hasFav ? (b.isFavorite === true || b.isFavorite === 1 || b.isFavorite === '1' ? 1 : 0) : 0;
+      const hasNote = b.note !== undefined;
+      const note = hasNote ? String(b.note ?? '').slice(0, 300) : '';
+      const addAlbumId = b.addToAlbumId ? String(b.addToAlbumId).trim() : '';
+      const removeAlbumIds = Array.isArray(b.removeFromAlbumIds)
+        ? [...new Set(b.removeFromAlbumIds.map((x) => String(x || '').trim()).filter(Boolean))] : [];
+      const linkPlaceId = b.linkPlaceId ? parsePlaceId(b.linkPlaceId, { allowEmpty: false }) : '';
+      const unlinkAll = b.unlinkPlace === true;
+      const unlinkPlaceOne = (!unlinkAll && b.unlinkPlace) ? parsePlaceId(b.unlinkPlace, { allowEmpty: false }) : '';
+
+      if (!hasVis && !hasFav && !hasNote && !addAlbumId && !removeAlbumIds.length && !linkPlaceId && !unlinkAll && !unlinkPlaceOne) {
+        throw Object.assign(new Error('没有要应用的修改项'), { statusCode: 400 });
+      }
+
+      const now = Date.now();
+      const updatedIds = [];
+      const skipped = [];
+
+      tx(() => {
+        for (const aid of [addAlbumId, ...removeAlbumIds].filter(Boolean)) {
+          const a = getAlbumRow(aid);
+          if (!a || a.owner_id !== uid) throw Object.assign(new Error('目标相册不存在或无权限'), { statusCode: 404 });
+        }
+
+        for (const id of ids) {
+          const r = db.prepare('SELECT id, owner_id, deleted_at FROM photos WHERE id = ?').get(id);
+          if (!r || r.owner_id !== uid) { skipped.push({ id, reason: 'not-found' }); continue; }
+          if (r.deleted_at) { skipped.push({ id, reason: 'deleted' }); continue; }
+          updatedIds.push(id);
+        }
+        if (!updatedIds.length) return;
+
+        if (hasVis || hasFav || hasNote) {
+          const sets = [];
+          const params = [];
+          if (hasVis) { sets.push('visibility = ?'); params.push(vis); }
+          if (hasFav) { sets.push('is_favorite = ?'); params.push(fav); }
+          if (hasNote) { sets.push('note = ?'); params.push(note); }
+          sets.push('updated_at_ms = ?'); params.push(now);
+          const stmt = db.prepare(`UPDATE photos SET ${sets.join(', ')} WHERE id = ?`);
+          for (const id of updatedIds) stmt.run(...params, id);
+        }
+
+        if (addAlbumId) {
+          const existing = new Set(db.prepare('SELECT photo_id FROM album_items WHERE album_id = ?').all(addAlbumId).map((x) => x.photo_id));
+          let pos = Number(db.prepare('SELECT COALESCE(MAX(position), 0) AS m FROM album_items WHERE album_id = ?').get(addAlbumId).m || 0);
+          const ins = db.prepare('INSERT OR IGNORE INTO album_items(album_id, photo_id, position, added_at_ms) VALUES(?,?,?,?)');
+          for (const id of updatedIds) {
+            if (existing.has(id)) continue;
+            pos += 1;
+            ins.run(addAlbumId, id, pos, now);
+          }
+          touchAlbumStmt(db).run(now, addAlbumId);
+        }
+        for (const aid of removeAlbumIds) {
+          const del = db.prepare('DELETE FROM album_items WHERE album_id = ? AND photo_id = ?');
+          for (const id of updatedIds) del.run(aid, id);
+          touchAlbumStmt(db).run(now, aid);
+        }
+
+        if (linkPlaceId) {
+          const ins = db.prepare('INSERT OR IGNORE INTO place_photos(place_id, photo_id, owner_id, is_cover, created_at_ms) VALUES(?,?,?,0,?)');
+          for (const id of updatedIds) ins.run(linkPlaceId, id, uid, now);
+        }
+        if (unlinkAll || unlinkPlaceOne) {
+          const marks = updatedIds.map(() => '?').join(',');
+          const extraSql = unlinkPlaceOne ? ' AND place_id = ?' : '';
+          const extraParams = unlinkPlaceOne ? [unlinkPlaceOne] : [];
+          db.prepare(`DELETE FROM place_photos WHERE owner_id = ? AND photo_id IN (${marks})${extraSql}`).run(uid, ...updatedIds, ...extraParams);
+        }
+      });
+
+      const rows = updatedIds.map((id) => getPhotoRow(id)).filter(Boolean);
+      const photos = decoratePhotoList(rows, req.user, db);
+      return { ok: true, requested: ids.length, updated: updatedIds.length, updatedIds, skipped, photos };
+    });
+  });
+
   // 删除单张照片（软删进回收站，恢复时原相册与点位挂点关系自动恢复）
   app.delete('/api/v1/photos/:id', async (req, reply) => {
     if (!requireUser(req, reply)) return;

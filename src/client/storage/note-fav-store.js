@@ -4,6 +4,7 @@
 //   远端 applyRemoteNoteFav 回写不触发它，杜绝「拉下来又推上去」回声自激。
 import {
   emptyNoteFavDoc, coerceLegacyFavArray, withNoteFavToggle, mergeNoteFavPayloads, isFavInDoc, favPostIds,
+  sanitizeNoteFavPayload,
 } from '../../domain/note/favorites.js';
 
 export const NOTE_FAVS_KEY = 'note.favs.v1';
@@ -54,6 +55,14 @@ export function applyRemoteNoteFav(remoteDoc, storage = defaultStorage(), nowMs 
   writeDoc(merged, storage);
   emitUi(merged);
   return merged;
+}
+
+/** 服务端权威快照整体替换（Discard/保留服务端 force 路径用，不做 LWW 合并；非法/空快照回退空文档） */
+export function replaceNoteFavDoc(remoteDoc, storage = defaultStorage(), nowMs = Date.now()) {
+  const doc = sanitizeNoteFavPayload(remoteDoc, nowMs).value || emptyNoteFavDoc();
+  writeDoc(doc, storage);
+  emitUi(doc);
+  return doc;
 }
 
 export function subscribeNoteFav(fn) {

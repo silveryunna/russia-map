@@ -77,3 +77,171 @@
 
 .am-batch-save-bar { margin-top: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--brand); border-radius: var(--r-md); background: var(--brand-soft); }
 .am-batch-saved { font-size: 13px; color: var(--text-1); font-weight: 600; margin-top: var(--sp-2); }
+
+/* ===== 相册导入大一统：单表单 dirty 小签 + 批次缩略图托盘（全令牌、字号≥12px，过 design-lint） ===== */
+.am-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.am-dirty-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.am-dirty-chip.is-on {
+  background: var(--ef-signal);
+  color: var(--ef-signal-ink);
+  border-color: var(--ef-signal-ink);
+  font-weight: 600;
+}
+.am-dirty-chip.is-static {
+  cursor: default;
+  background: var(--surface-sunken);
+  color: var(--text-3);
+}
+.am-check-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.am-batch-panel {
+  margin-top: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-sunken);
+}
+.am-batch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.am-batch-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-1);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.am-batch-switch {
+  font-size: 12px;
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-1);
+}
+.am-batch-tray {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.am-tray-item {
+  min-width: 0;
+}
+.am-tray-thumb {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.am-tray-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.am-tray-ph {
+  font-size: 14px;
+  color: var(--text-3);
+  font-weight: 600;
+}
+.am-tray-item.is-fail .am-tray-thumb { border-color: var(--brand); }
+.am-tray-item.is-ok .am-tray-thumb { border-color: var(--ef-signal-ink); }
+.am-tray-badge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.5;
+  background: var(--surface-translucent);
+  color: var(--text-2);
+}
+.am-tray-item.is-fail .am-tray-badge { color: var(--brand); font-weight: 600; }
+.am-tray-item.is-ok .am-tray-badge { background: var(--ef-signal); color: var(--ef-signal-ink); font-weight: 600; }
+.am-tray-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: var(--surface-translucent);
+  color: var(--text-1);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  border-bottom-left-radius: var(--r-sm);
+}
+.am-tray-ops {
+  margin-top: var(--sp-1);
+  text-align: center;
+}
+.am-batch-actions {
+  margin-top: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.am-batch-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.am-batch-msg {
+  margin-top: var(--sp-2);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.am-other-tasks {
+  margin-top: var(--sp-3);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.am-other-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-1) 0;
+  flex-wrap: wrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .am-tray-thumb img { transition: none; }
+}

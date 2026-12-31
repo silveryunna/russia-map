@@ -3049,98 +3049,248 @@ try {
       await mctx.close();
     }
 
-  // ===== C30 相册导入页「本批照片批量设置 + 保存按钮」端到端回归（上传后改设置可真正落库） =====
+  // ===== C31 相册导入大一统（批次实体 + 单管理器 + 单表单脏标记 + 原子 batch-apply + 原生批次桥） =====
   {
-    // C30a：网页上传后修改可见性/相册/点位/标星并点击保存按钮 → 服务端 /photos/batch 收到对应指令
-    const actx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-    const batchCalls = [];
-    await actx.route('**/api/v1/**', async (route) => {
-      const req = route.request();
-      const p = new URL(req.url()).pathname;
-      const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(obj) });
-      if (p === '/api/v1/auth/me') return json({ user: { id: 'u1', username: 'owner', display: '相册主', role: 'member' } });
-      if (p === '/api/v1/photos' && req.method() === 'POST') return json({ photo: { id: 'srv-ph-901', visibility: 'private', placeIds: [] }, duplicate: false }, 201);
-      if (p === '/api/v1/photos/batch' && req.method() === 'POST') {
-        const parsed = req.postDataJSON() || {};
-        batchCalls.push(parsed);
-        return json({ ok: true, updated: (parsed.ids || []).length, action: parsed.action });
-      }
-      if (p === '/api/v1/photos') return json({ total: 0, limit: 60, offset: 0, photos: [] });
-      if (p === '/api/v1/albums') return json({ albums: [{ id: 'alb-b1', title: '测试合集甲', visibility: 'private', mine: true, count: 0, coverThumbUrl: null }] });
-      return json({ ok: true });
-    });
-    const ap = await actx.newPage();
-    const aErrs = [];
-    ap.on('pageerror', (e) => aErrs.push(String((e && e.message) || e)));
-    try {
-      await ap.addInitScript(() => {
-        try {
-          localStorage.setItem('niuma-token-v1', 'mock-album-token-c30');
-          localStorage.setItem('niuma-user-v1', JSON.stringify({ id: 'u1', username: 'owner', display: '相册主', role: 'member' }));
-        } catch {}
-      });
-      await ap.goto(BASE + '/album.html', { waitUntil: 'domcontentloaded' });
-      await ap.locator('[data-am-tab="import"]').click();
-      await ap.waitForSelector('[data-act="pick-upload-files"]', { timeout: 15000 });
-      const beforeBox = await ap.locator('[data-am-batch-bar]').count();
-      const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-      await ap.locator('[data-am-file-input]').setInputFiles({ name: 'test-a.png', mimeType: 'image/png', buffer: png1x1 });
-      await ap.waitForSelector('[data-am-batch-bar]', { timeout: 20000 });
-      const saveInitiallyDisabled = await ap.locator('[data-act="apply-batch-settings"]').isDisabled();
-      // 上传后修改上方唯一表单的可见性/相册/标星（不出现第二份重复下拉表单）
-      await ap.locator('[data-up-field="visibility"]').selectOption('public');
-      await ap.locator('[data-up-field="albumId"]').selectOption('alb-b1');
-      await ap.locator('[data-act="pick-upload-place"]').click();
-      await ap.waitForSelector('[data-place-picker] [data-pp-q]', { timeout: 5000 });
-      await ap.locator('[data-pp-q]').fill('红场');
-      await ap.waitForTimeout(300);
-      await ap.locator('[data-place-picker] [data-pp-pid]').first().click();
-      await ap.waitForTimeout(200);
-      await ap.locator('[data-up-check="isFavorite"]').check();
-      const saveEnabledAfterChoose = await ap.locator('[data-act="apply-batch-settings"]').isEnabled();
-      const dupFormCheck = await ap.evaluate(() => document.querySelectorAll('[data-up-field="visibility"]').length === 1 && document.querySelectorAll('[data-batch-field]').length === 0);
-      await ap.locator('[data-act="apply-batch-settings"]').click();
-      await pollUntilPage(ap, () => (document.querySelector('[data-am-batch-saved]')?.textContent || '').includes('已保存生效 1 张'), 15000);
-      const actions = batchCalls.map((c) => c.action);
-      const allIdsOk = batchCalls.every((c) => Array.isArray(c.ids) && c.ids.length === 1 && c.ids[0] === 'srv-ph-901');
-      const visCall = batchCalls.find((c) => c.action === 'set-visibility');
-      ok('C30a 单表单无重复控件：网页上传后改同一表单的可见性/相册/点位/标星点保存真实调用批量接口生效',
-        beforeBox === 0 && saveInitiallyDisabled === false && saveEnabledAfterChoose && allIdsOk
-          && actions.includes('set-visibility') && actions.includes('add-to-album') && actions.includes('link-place') && actions.includes('favorite')
-          && visCall && visCall.visibility === 'public' && dupFormCheck && aErrs.length === 0,
-        JSON.stringify({ beforeBox, saveInitiallyDisabled, saveEnabledAfterChoose, dupFormCheck, actions, allIdsOk, aErrs }));
-    } catch (e) { ok('C30a 网页上传后批量设置保存流程完整执行', false, String(e && e.message || e)); }
-    await actx.close();
+    const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const parseMultipartField = (buf, name) => {
+      const s = buf.toString('latin1');
+      const m = s.match(new RegExp('name="' + name + '"\\r\\n\\r\\n([^\\r\\n]*)'));
+      return m ? m[1] : '';
+    };
+    const mkTok = () => {
+      try {
+        localStorage.setItem('niuma-token-v1', 'mock-album-token-c31');
+        localStorage.setItem('niuma-user-v1', JSON.stringify({ id: 'u1', username: 'owner', display: '相册主', role: 'member' }));
+      } catch {}
+    };
 
-    // C30b：App 原生后台队列场景——原生选图后任务 id 被收集，即使传完从队列消失仍保留本批清单，点保存真实调接口
+    // ---------- C31a + C31b ----------
     {
-      const nctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-      const nBatch = [];
-      await nctx.route('**/api/v1/**', async (route) => {
+      const cctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+      const uploadPosts = [];
+      const applyCalls = [];
+      let albumPostCount = 0;
+      const albums = [{ id: 'alb-1', title: '已有相册', visibility: 'private', mine: true, count: 0, coverThumbUrl: null }];
+      await cctx.route('**/api/v1/**', async (route) => {
         const req = route.request();
         const p = new URL(req.url()).pathname;
         const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(obj) });
         if (p === '/api/v1/auth/me') return json({ user: { id: 'u1', username: 'owner', display: '相册主', role: 'member' } });
-        if (p === '/api/v1/photos/batch') { nBatch.push(req.postDataJSON() || {}); return json({ ok: true, updated: 1 }); }
+        if (p === '/api/v1/photos' && req.method() === 'POST') {
+          const buf = req.postDataBuffer() || Buffer.alloc(0);
+          const cid = parseMultipartField(buf, 'clientId');
+          const vis = parseMultipartField(buf, 'visibility');
+          uploadPosts.push({ clientId: cid, visibility: vis });
+          if (uploadPosts.length === 1) await new Promise((r) => setTimeout(r, 450));
+          return json({ photo: { id: cid, visibility: vis, placeIds: [], isFavorite: false }, duplicate: false }, 201);
+        }
+        if (p === '/api/v1/photos/batch-apply' && req.method() === 'POST') {
+          const body = req.postDataJSON() || {};
+          applyCalls.push(body);
+          return json({ ok: true, updated: body.ids.length, updatedIds: body.ids, skipped: [], photos: [] });
+        }
+        if (p === '/api/v1/photos') return json({ total: 0, limit: 60, offset: 0, photos: [] });
+        if (p === '/api/v1/albums' && req.method() === 'POST') {
+          albumPostCount++;
+          const body = req.postDataJSON() || {};
+          const created = { id: 'alb-created-1', title: body.title || '新相册', visibility: body.visibility || 'private', mine: true, count: 0 };
+          albums.push(created);
+          return json({ album: created }, 201);
+        }
+        if (p === '/api/v1/albums') return json({ albums });
+        return json({ ok: true });
+      });
+      const ap = await cctx.newPage();
+      const aErrs = [];
+      ap.on('pageerror', (e) => aErrs.push(String((e && e.message) || e)));
+      try {
+        await ap.addInitScript(mkTok);
+        await ap.goto(BASE + '/album.html', { waitUntil: 'domcontentloaded' });
+        await ap.locator('[data-am-tab="import"]').click();
+        await ap.waitForSelector('[data-act="import-pick-photos"]', { timeout: 15000 });
+
+        const singleCheck = await ap.evaluate(() => ({
+          pickBtns: document.querySelectorAll('[data-act="import-pick-photos"]').length,
+          visFields: document.querySelectorAll('[data-up-field="visibility"]').length,
+          batchFields: document.querySelectorAll('[data-batch-field]').length,
+          legacyBtns: document.querySelectorAll('[data-act="native-pick-upload"], [data-act="pick-upload-files"]').length,
+          saveBars: document.querySelectorAll('[data-act="apply-batch-settings"]').length,
+          bodyTextHasAltBtns: document.body.innerText.includes('网页选图（备用）') || document.body.innerText.includes('原生相册选图'),
+        }));
+
+        await ap.locator('[data-up-field="visibility"]').selectOption('team');
+        await ap.locator('[data-am-file-input]').setInputFiles([
+          { name: 'a.png', mimeType: 'image/png', buffer: png1x1 },
+          { name: 'b.png', mimeType: 'image/png', buffer: png1x1 },
+        ]);
+        await ap.waitForTimeout(100);
+        await ap.locator('[data-up-field="visibility"]').selectOption('public');
+        await pollUntilPage(ap, () => {
+          const el = document.querySelector('[data-am-batch-summary]');
+          return el && el.textContent.includes('已上传 2/2');
+        }, 15000);
+
+        await ap.locator('[data-draft-toggle="visibility"]').click(); // 切回「保持原值」
+        await ap.locator('[data-act="pick-upload-place"]').click();
+        await ap.waitForSelector('[data-place-picker] [data-pp-q]', { timeout: 8000 });
+        await ap.locator('[data-pp-q]').fill('红场');
+        await ap.waitForTimeout(300);
+        await ap.locator('[data-place-picker] [data-pp-pid]').first().click();
+        await ap.locator('[data-up-check="isFavorite"]').check();
+        const chipState = await ap.evaluate(() => ({
+          visChip: document.querySelector('[data-draft-toggle="visibility"]')?.textContent || '',
+          placeChip: document.querySelector('[data-draft-toggle="placeId"]')?.textContent || '',
+          favChip: document.querySelector('[data-draft-toggle="isFavorite"]')?.textContent || '',
+        }));
+        await ap.locator('[data-act="apply-batch-settings"]').click();
+        await pollUntilPage(ap, () => (document.querySelector('[data-am-batch-msg]')?.textContent || '').includes('已保存生效 2 张'), 12000);
+        const c1 = applyCalls[applyCalls.length - 1] || {};
+        const expectedIds = uploadPosts.map((x) => x.clientId).sort();
+        const c1Ids = (c1.ids || []).slice().sort();
+
+        await ap.locator('[data-act="clear-upload-place"]').click();
+        await ap.locator('[data-up-check="isFavorite"]').uncheck();
+        await ap.locator('[data-act="apply-batch-settings"]').click();
+        const tClear0 = Date.now();
+        while (Date.now() - tClear0 < 6000 && !applyCalls.some((c) => c.unlinkPlace === true)) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        const clearCall = applyCalls.filter((c) => c.unlinkPlace === true).slice(-1)[0] || {};
+
+        const albIdxBefore = applyCalls.length;
+        await ap.locator('[data-up-field="albumId"]').selectOption('__new__');
+        await ap.locator('[data-up-field="newAlbumTitle"]').fill('测试新相册甲');
+        await ap.locator('[data-act="apply-batch-settings"]').click();
+        await pollUntilPage(ap, () => {
+          const s = document.querySelector('select[data-up-field="albumId"]');
+          return s && s.value === 'alb-created-1';
+        }, 12000);
+        const newAlbCall = applyCalls.slice(albIdxBefore).find((c) => c.addToAlbumId) || {};
+        const visValNow = await ap.locator('[data-up-field="visibility"]').inputValue();
+        if (process.env.C31_SHOT_PATH) {
+          await ap.locator('[data-am-import-box]').screenshot({ path: process.env.C31_SHOT_PATH }).catch(() => {});
+        }
+
+        ok('C31a 单按钮单表单且先选后传快照隔离：上传中改表单不串批、无重复卡片与备用选图按钮',
+          singleCheck.pickBtns === 1 && singleCheck.visFields === 1 && singleCheck.batchFields === 0 && singleCheck.legacyBtns === 0
+          && singleCheck.saveBars === 0 && singleCheck.bodyTextHasAltBtns === false
+          && uploadPosts.length === 2 && uploadPosts.every((x) => x.visibility === 'team')
+          && new Set(uploadPosts.map((x) => x.clientId)).size === 2
+          && visValNow === 'public' && aErrs.length === 0,
+          JSON.stringify({ singleCheck, uploadPosts, visValNow, aErrs }));
+
+        ok('C31b 先传后改 dirty 小签精确控制：未碰项不动、只改点位/标星、清空点位与取消标星、新建相册一次并回填',
+          chipState.visChip === '保持原值' && chipState.placeChip === '将修改' && chipState.favChip === '将修改'
+          && JSON.stringify(c1Ids) === JSON.stringify(expectedIds)
+          && !!c1.linkPlaceId && c1.isFavorite === true && !('visibility' in c1) && !('addToAlbumId' in c1)
+          && clearCall.unlinkPlace === true && clearCall.isFavorite === false
+          && albumPostCount === 1 && newAlbCall.addToAlbumId === 'alb-created-1',
+          JSON.stringify({ chipState, c1, clearCall, albumPostCount, newAlbCall }));
+      } catch (e) { ok('C31a/b 流程完整执行', false, String(e && e.message || e)); }
+      await cctx.close();
+    }
+
+    // ---------- C31c：先传后改「点一次保存 → 晚落库照片自动补应用」，无需二次点击 ----------
+    {
+      const lctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+      let postSeq = 0;
+      const applyCalls = [];
+      await lctx.route('**/api/v1/**', async (route) => {
+        const req = route.request();
+        const p = new URL(req.url()).pathname;
+        const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(obj) });
+        if (p === '/api/v1/auth/me') return json({ user: { id: 'u1', username: 'owner' } });
+        if (p === '/api/v1/photos' && req.method() === 'POST') {
+          const buf = req.postDataBuffer() || Buffer.alloc(0);
+          const cid = parseMultipartField(buf, 'clientId');
+          postSeq++;
+          if (postSeq === 3) await new Promise((r) => setTimeout(r, 1600)); // 第 3 张晚 1.6s 才落库
+          return json({ photo: { id: cid, visibility: 'private', placeIds: [] }, duplicate: false }, 201);
+        }
+        if (p === '/api/v1/photos/batch-apply' && req.method() === 'POST') {
+          const body = req.postDataJSON() || {};
+          applyCalls.push(body);
+          return json({ ok: true, updated: body.ids.length, updatedIds: body.ids, skipped: [], photos: [] });
+        }
+        if (p === '/api/v1/photos') return json({ total: 0, limit: 60, offset: 0, photos: [] });
+        if (p === '/api/v1/albums') return json({ albums: [] });
+        return json({ ok: true });
+      });
+      const lp = await lctx.newPage();
+      const lErrs = [];
+      lp.on('pageerror', (e) => lErrs.push(String((e && e.message) || e)));
+      try {
+        await lp.addInitScript(mkTok);
+        await lp.goto(BASE + '/album.html', { waitUntil: 'domcontentloaded' });
+        await lp.locator('[data-am-tab="import"]').click();
+        await lp.waitForSelector('[data-act="import-pick-photos"]', { timeout: 15000 });
+        await lp.locator('[data-am-file-input]').setInputFiles([
+          { name: 'l1.png', mimeType: 'image/png', buffer: png1x1 },
+          { name: 'l2.png', mimeType: 'image/png', buffer: png1x1 },
+          { name: 'l3.png', mimeType: 'image/png', buffer: png1x1 },
+        ]);
+        await pollUntilPage(lp, () => {
+          const el = document.querySelector('[data-am-batch-summary]');
+          return el && el.textContent.includes('已上传 2/3');
+        }, 10000);
+        await lp.locator('[data-up-field="visibility"]').selectOption('public');
+        await lp.locator('[data-act="apply-batch-settings"]').click();
+        await pollUntilPage(lp, () => (document.querySelector('[data-am-batch-msg]')?.textContent || '').includes('自动应用'), 5000);
+        const firstBatchCount = applyCalls.length;
+        const firstIdsCount = applyCalls[0] ? applyCalls[0].ids.length : 0;
+        // 不点第二次，等第 3 张落库后管理器自动补齐（摘要变「已生效 3 张」）
+        await pollUntilPage(lp, () => (document.querySelector('[data-am-batch-msg]')?.textContent || '').includes('已保存生效 3 张'), 12000);
+        const allIds = applyCalls.flatMap((c) => c.ids || []).sort();
+        ok('C31c 先传后改一次保存闭环：已落库先应用、传输中晚落库照片自动补应用同一目标设置无需再点',
+          firstBatchCount === 1 && firstIdsCount === 2 && applyCalls.length === 2
+          && new Set(allIds).size === 3 && allIds.length === 3
+          && applyCalls.every((c) => c.visibility === 'public' && Object.keys(c).filter((k) => k !== 'ids').join(',') === 'visibility')
+          && lErrs.length === 0,
+          JSON.stringify({ firstBatchCount, firstIdsCount, applyCalls, lErrs }));
+      } catch (e) { ok('C31c 晚落库自动补应用流程执行', false, String(e && e.message || e)); }
+      await lctx.close();
+    }
+
+    // ---------- C31d：原生新壳批次桥 + build 12 旧壳自动降级 Web 统一通道 ----------
+    {
+      const nctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+      const nativeApplyCalls = [];
+      await nctx.route('**/api/v1/**', async (route) => {
+        const req = route.request();
+        const p = new URL(req.url()).pathname;
+        const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(obj) });
+        if (p === '/api/v1/auth/me') return json({ user: { id: 'u1', username: 'owner' } });
+        if (p === '/api/v1/photos/batch-apply' && req.method() === 'POST') {
+          const body = req.postDataJSON() || {};
+          nativeApplyCalls.push(body);
+          return json({ ok: true, updated: body.ids.length, updatedIds: body.ids, skipped: [], photos: [] });
+        }
         if (p === '/api/v1/photos') return json({ total: 0, limit: 60, offset: 0, photos: [] });
         if (p === '/api/v1/albums') return json({ albums: [] });
         return json({ ok: true });
       });
       await nctx.addInitScript(() => {
-        localStorage.setItem('niuma-token-v1', 'mock-native-token-c30');
-        localStorage.setItem('niuma-user-v1', JSON.stringify({ id: 'u1', username: 'owner', display: '相册主', role: 'member' }));
-        let statusCalls = 0;
+        try {
+          localStorage.setItem('niuma-token-v1', 'mock-native-c31');
+          localStorage.setItem('niuma-user-v1', JSON.stringify({ id: 'u1', username: 'owner' }));
+        } catch {}
+        window.__nq = [
+          { id: 'np-1', label: '原生1.jpg', status: 'preparing', createdAt: 1 },
+          { id: 'np-2', label: '原生2.jpg', status: 'preparing', createdAt: 2 },
+        ];
+        window.__nativePickArgs = [];
         const NS = {
-          pickAndUploadPhotos: async () => ({ ok: true, count: 1, canceled: false }),
-          getNativeUploadStatus: async () => {
-            statusCalls += 1;
-            if (statusCalls <= 2) return { ok: true, count: 1, pending: 1, failed: 0, sessionDone: 0, hasToken: true, items: [{ id: 'native-task-uuid-1', label: '照片1', status: 'pending', createdAt: Date.now(), placeId: '', albumId: '' }] };
-            return { ok: true, count: 0, pending: 0, failed: 0, sessionDone: 1, hasToken: true, items: [] }; // 第 3 次起队列空了（已传完删目录）
+          pickPhotoBatchUpload: async (opts) => {
+            window.__nativePickArgs.push(opts);
+            return { ok: true, batchId: opts.batchId, canceled: false, items: window.__nq.map((x) => ({ ...x })) };
           },
+          getNativeUploadStatus: async () => ({ ok: true, items: window.__nq.map((x) => ({ ...x })), count: window.__nq.length, pending: window.__nq.filter((x) => x.status !== 'done').length, failed: 0, done: window.__nq.filter((x) => x.status === 'done').length, hasToken: true }),
+          retryNativeUpload: async () => ({ ok: true }),
+          cancelNativeUpload: async () => ({ ok: true }),
           setAuthSession: async () => ({}), setServerUrl: async () => ({ ok: true }),
           addListener: () => ({ remove: async () => {} }),
         };
-        window.Capacitor = { isNativePlatform: () => true, Plugins: { NativeShell: NS }, nativePromise: async (p, m, o) => NS[m] ? NS[m](o || {}) : {} };
+        window.Capacitor = { isNativePlatform: () => true, Plugins: { NativeShell: NS }, nativePromise: async (p, m, o) => (NS[m] ? NS[m](o || {}) : {}) };
       });
       const np = await nctx.newPage();
       const nErrs = [];
@@ -3148,19 +3298,78 @@ try {
       try {
         await np.goto(BASE + '/album.html', { waitUntil: 'domcontentloaded' });
         await np.locator('[data-am-tab="import"]').click();
-        await np.waitForSelector('[data-act="native-pick-upload"]', { timeout: 15000 });
-        await np.locator('[data-act="native-pick-upload"]').click();
-        await np.waitForSelector('[data-am-batch-bar]', { timeout: 10000 });
-        await np.waitForTimeout(1500); // 让队列变空的后续轮询也跑过，验证已收集 id 不被抹掉
-        const retainedText = (await np.locator('[data-act="apply-batch-settings"]').textContent()) || '';
+        await np.waitForSelector('[data-act="import-pick-photos"]', { timeout: 15000 });
+        const modeAttr = await np.locator('[data-am-import-box]').getAttribute('data-import-mode');
+        await np.locator('[data-act="import-pick-photos"]').click();
+        await pollUntilPage(np, () => document.querySelectorAll('[data-tray-item]').length === 2, 8000);
+        const trayAfterPick = await np.locator('[data-tray-item]').count();
         await np.locator('[data-up-field="visibility"]').selectOption('team');
         await np.locator('[data-act="apply-batch-settings"]').click();
-        await pollUntilPage(np, () => (document.querySelector('[data-am-batch-saved]')?.textContent || '').includes('已保存生效 1 张'), 15000);
-        ok('C30b 原生后台上传批次任务 id 在传完离队后仍保留，上传后改可见性点保存真实应用到该照片 id',
-          retainedText.includes('1 张') && nBatch.some((c) => c.action === 'set-visibility' && c.visibility === 'team' && Array.isArray(c.ids) && c.ids[0] === 'native-task-uuid-1') && nErrs.length === 0,
-          JSON.stringify({ retainedText, nBatch, nErrs }));
-      } catch (e) { ok('C30b 原生批次保存流程完整执行', false, String(e && e.message || e)); }
+        await pollUntilPage(np, () => (document.querySelector('[data-am-batch-msg]')?.textContent || '').includes('自动应用'), 5000);
+        const beforeDoneCalls = nativeApplyCalls.length;
+
+        // 第 1 张原生传完 done（任务仍留在原生队列里，不移除）→ 管理器轮询自动补应用
+        await np.evaluate(() => { window.__nq[0] = { ...window.__nq[0], status: 'done', serverPhotoId: 'np-1' }; });
+        const t0 = Date.now();
+        while (Date.now() - t0 < 7000 && !nativeApplyCalls.some((c) => (c.ids || []).includes('np-1'))) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        // 第 2 张也 done → 自动补第二张
+        await np.evaluate(() => { window.__nq[1] = { ...window.__nq[1], status: 'done', serverPhotoId: 'np-2' }; });
+        const t1 = Date.now();
+        while (Date.now() - t1 < 7000 && !nativeApplyCalls.some((c) => (c.ids || []).includes('np-2'))) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        const allNativeIds = nativeApplyCalls.flatMap((c) => c.ids || []).sort();
+        ok('C31d App 新壳走原生批次桥：单按钮入队即拿全量成员、未落库不盲发、done 保留后逐张自动补应用',
+          modeAttr === 'native' && trayAfterPick === 2 && beforeDoneCalls === 0
+          && allNativeIds.length === 2 && allNativeIds[0] === 'np-1' && allNativeIds[1] === 'np-2'
+          && nativeApplyCalls.every((c) => c.visibility === 'team') && nErrs.length === 0,
+          JSON.stringify({ modeAttr, trayAfterPick, beforeDoneCalls, nativeApplyCalls, nErrs }));
+      } catch (e) { ok('C31d 原生新壳批次流程执行', false, String(e && e.message || e)); }
       await nctx.close();
+    }
+
+    // build 12 旧壳（只有 pickAndUploadPhotos，无 pickPhotoBatchUpload）：自动走 WebTransport，UI 依旧统一单按钮
+    {
+      const octx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+      let uploaded = 0;
+      await octx.route('**/api/v1/**', async (route) => {
+        const req = route.request();
+        const p = new URL(req.url()).pathname;
+        const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(obj) });
+        if (p === '/api/v1/auth/me') return json({ user: { id: 'u1', username: 'owner' } });
+        if (p === '/api/v1/photos' && req.method() === 'POST') { uploaded++; return json({ photo: { id: 'old-shell-1' }, duplicate: false }, 201); }
+        if (p === '/api/v1/photos') return json({ total: 0, limit: 60, offset: 0, photos: [] });
+        if (p === '/api/v1/albums') return json({ albums: [] });
+        return json({ ok: true });
+      });
+      await octx.addInitScript(() => {
+        try {
+          localStorage.setItem('niuma-token-v1', 'mock-old-c31');
+          localStorage.setItem('niuma-user-v1', JSON.stringify({ id: 'u1' }));
+        } catch {}
+        const NS = { pickAndUploadPhotos: async () => ({ ok: true, count: 1 }), getNativeUploadStatus: async () => ({ ok: true, items: [] }), addListener: () => ({ remove() {} }) };
+        window.Capacitor = { isNativePlatform: () => true, Plugins: { NativeShell: NS }, nativePromise: async (p, m, o) => (NS[m] ? NS[m](o || {}) : {}) };
+      });
+      const op = await octx.newPage();
+      try {
+        await op.goto(BASE + '/album.html', { waitUntil: 'domcontentloaded' });
+        await op.locator('[data-am-tab="import"]').click();
+        await op.waitForSelector('[data-act="import-pick-photos"]', { timeout: 15000 });
+        const modeOld = await op.locator('[data-am-import-box]').getAttribute('data-import-mode');
+        const [fc] = await Promise.all([
+          op.waitForEvent('filechooser', { timeout: 8000 }),
+          op.locator('[data-act="import-pick-photos"]').click(),
+        ]);
+        await fc.setFiles({ name: 'old.png', mimeType: 'image/png', buffer: png1x1 });
+        await pollUntilPage(op, () => {
+          const el = document.querySelector('[data-am-batch-summary]');
+          return el && el.textContent.includes('已上传 1/1');
+        }, 12000);
+        ok('C31d2 旧壳 build≤12（nativeApi=3）装新界面自动降级 WebTransport，单按钮即可上传建批', modeOld === 'web' && uploaded === 1, JSON.stringify({ modeOld, uploaded }));
+      } catch (e) { ok('C31d2 旧壳降级流程执行', false, String(e && e.message || e)); }
+      await octx.close();
     }
   }
 

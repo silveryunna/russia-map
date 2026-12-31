@@ -6,7 +6,7 @@ import { createPhotosApi } from '../../api/modules/photos.js';
 import { photoImageUrl } from '../../media/photo-url.js';
 import { openPhotoViewer } from '../photo-viewer.js';
 import { handlePhotoViewerAction, FULL_VIEWER_ACTIONS } from '../../media/photo-actions.js';
-import { hasNativeUploadKit, pickNativePhotosUpload, getNativeUploadStatus } from '../../offline/native-offline-service.js';
+import { getPhotoUploadManager } from '../../media/upload-manager.js';
 
 const OVERALL_SCORES = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 const DIM_SCORES = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
@@ -393,57 +393,70 @@ export function mediaSection(sctx) {
 
   let nativeWatchTimer = null;
   const stopNativeWatch = () => { if (nativeWatchTimer) { clearInterval(nativeWatchTimer); nativeWatchTimer = null; } };
-  const startNativeWatch = () => {
+  // 大一统收口：详情卡传图与导入页共用 PhotoUploadManager 和 upload-policy 默认值（keepOriginal 统一 false、固定 clientId 幂等）。
+  // 原生后台任务传完保留 done 凭据不再从队列删除，因此这里改按「服务端本点照片数增加」判断完成并自动刷新横条。
+  const startServerPhotoWatch = (baseTotal) => {
     stopNativeWatch();
     const startedAt = Date.now();
+    const pidAtStart = curPid;
     nativeWatchTimer = setInterval(async () => {
-      if (disposed || Date.now() - startedAt > 180000) {
+      if (disposed || curPid !== pidAtStart || Date.now() - startedAt > 180000) {
         stopNativeWatch();
         if (!disposed) { upBtn.textContent = '传照片'; upBtn.disabled = false; void reloadPhotos(); }
         return;
       }
       try {
-        const st = await getNativeUploadStatus();
-        const remain = (st.items || []).filter((x) => x.placeId === curPid).length;
-        upBtn.textContent = remain ? `后台上传中(${remain})` : '已入队';
-        if (!remain) { stopNativeWatch(); await reloadPhotos(); upBtn.textContent = '传照片'; upBtn.disabled = false; }
-      } catch { /* 轮询异常稍后继续 */ }
+        const res = await apiClient.listPhotos({ scope: 'place', placeId: pidAtStart, limit: 20 });
+        if (Number(res.total || 0) > Number(baseTotal || 0)) {
+          stopNativeWatch();
+          if (disposed) return;
+          photos = res.photos || [];
+          renderPhotos();
+          countSpan.textContent = photos.length ? `${photos.length} 张` : '';
+          upBtn.textContent = '已上传';
+          setTimeout(() => { if (!disposed) { upBtn.textContent = '传照片'; upBtn.disabled = false; } }, 1500);
+        }
+      } catch { /* 网络波动稍后继续 */ }
     }, 2500);
   };
   const onUpClick = async (e) => {
     e.stopPropagation();
     if (uploading) return;
     const toastFn = (m) => { const act = sctx.getActions(); if (act.showToast) act.showToast(m); };
-    if (hasNativeUploadKit()) {
+    const uploadMgr = getPhotoUploadManager();
+    if (uploadMgr.mode === 'native') {
+      upBtn.disabled = true;
       try {
-        upBtn.disabled = true;
-        const r = await pickNativePhotosUpload({ placeId: curPid, visibility: 'private', keepOriginal: true });
-        if (r && r.canceled) { upBtn.textContent = '传照片'; upBtn.disabled = false; return; }
-        toastFn('已交给原生后台队列上传（支持 HEIC 原图，可继续浏览其它页面）');
-        upBtn.textContent = '后台处理中…';
-        startNativeWatch();
+        const r = await uploadMgr.quickPickForPlace({ placeId: curPid, visibility: 'private' });
+        if (!r || r.canceled || !r.ok) { upBtn.textContent = '传照片'; upBtn.disabled = false; return; }
+        toastFn(r.message || '已交给后台上传');
+        upBtn.textContent = '后台上传中…';
+        const res = await apiClient.listPhotos({ scope: 'place', placeId: curPid, limit: 20 }).catch(() => ({ total: photos.length }));
+        startServerPhotoWatch(Number(res.total || photos.length || 0));
       } catch (err) {
-        toastFn('原生选图失败：' + ((err && err.message) || ''));
+        toastFn('选图失败：' + ((err && err.message) || ''));
         upBtn.textContent = '传照片';
-      } finally {
-        if (!nativeWatchTimer) upBtn.disabled = false;
+        upBtn.disabled = false;
       }
       return;
     }
     fileInput.click();
   };
   const onFileChange = async (e) => {
-    const f = fileInput.files && fileInput.files[0];
-    fileInput.value = '';
-    if (!f || !curPid || uploading) return;
+    const files = Array.from((fileInput && fileInput.files) || []);
+    if (fileInput) fileInput.value = '';
+    if (!files.length || !curPid || uploading) return;
     uploading = true;
     upBtn.textContent = '上传中…';
     upBtn.disabled = true;
     try {
-      await apiClient.uploadPhotoFile(f, { placeId: curPid, visibility: 'private' });
-      upBtn.textContent = '已上传';
+      const uploadMgr = getPhotoUploadManager();
+      const out = await uploadMgr.uploadFilesWithSettings(files, { placeId: curPid, visibility: 'private', keepOriginal: false });
+      upBtn.textContent = out.failed.length ? `部分失败(${out.failed.length})` : '已上传';
       await reloadPhotos();
-      setTimeout(() => { if (!disposed) upBtn.textContent = '传照片'; }, 1500);
+      const act = sctx.getActions();
+      if (out.failed.length && act.showToast) act.showToast(`成功 ${out.okCount} 张，失败 ${out.failed.length} 张（可再点传照片重试）`);
+      setTimeout(() => { if (!disposed) upBtn.textContent = '传照片'; }, 1800);
     } catch (err) {
       upBtn.textContent = '重试传图';
       const act = sctx.getActions();

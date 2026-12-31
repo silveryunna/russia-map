@@ -2,11 +2,13 @@ package art.julyyunna.niuma;
 
 import android.content.ContentResolver;
 import android.content.Context;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.OpenableColumns;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -29,14 +31,15 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * 原生选图预处理 + 后台持久上传队列（不依赖 WebView Canvas 压缩或页面存活）：
- *  - 系统相册选出 Uri（支持 HEIC 原文件）：原生 BitmapFactory 两段解码（inJustDecodeBounds + inSampleSize 防 48MP 大图 OOM，
- *    Android 原生直接解码 HEIC）→ view 最长边 2560 JPEG 0.88、thumb 480 JPEG 0.85；可选保留原图（原图为 JPEG/PNG/WebP 直接存原字节，HEIC 原图转高质 JPEG）；
- *  - EXIF 读取 GPS 经纬度与拍摄时间（android.media.ExifInterface，API 24+，低版本安全跳过）；
- *  - 任务文件原子落盘到 filesDir/native-uploads/<id>/（view.jpg/thumb.jpg/orig.ext/task.json 最后落盘标志任务完整）；
- *  - 单线程 ScheduledExecutorService 后台上传队列：切页面、锁屏（App 进程存活）继续传，App 被杀后下次启动自动恢复队列；
- *    clientId 用任务 UUID 幂等（重试/重复点击不会产生重复照片）；401 停止本轮避免无效轰炸，网络/5xx 退避自动重试，429 退避稍后重试；
- *    所有进度变化通过监听器回调（NativeShell.notifyListeners("nativeUploadChanged", ...)）通知前端。
+ * 原生选图预处理 + 后台持久上传队列（批次一等公民对齐版，与 PhotoUploadManager / src/domain/photo/upload-batch.js 契约一致）：
+ *  - 入队同步建骨架、同步返回全量成员：enqueueUrisBatchSync 立即为每个 Uri 生成固定 taskId（= clientId = 未来服务端 photo.id）
+ *    并落盘 status='preparing' 的 task.json（带 batchId 与参数快照），立即把全量成员清单返回给 JS——JS 不再靠 2.5s 轮询猜 id；
+ *    压缩与 EXIF 在 prepPool 后台异步完成，成功后 status → 'pending'（view.jpg 就位才可被上传循环拉取）；
+ *  - 原生 BitmapFactory 两段解码（防大图 OOM，支持 HEIC）→ view 2560 JPEG 0.88、thumb 480 JPEG 0.85；可选保留原图；
+ *  - 单线程后台上传队列：切页面/锁屏继续传，App 重启后 pending/uploading 恢复重传、preparing 重新压缩；clientId 幂等防重；
+ *  - 上传 2xx 成功不再删除目录失忆：删除本地图片文件释放空间，保留 task.json 为 status='done' 凭据并记录 serverPhotoId 与 doneAt
+ *    （默认保留 7 天，可手动 clearDoneUploads 清理），前端随时可按 batchId 查到 100% 精确的本批成员与完成状态；
+ *  - 失败重试智能分流：view.jpg 还在的仅网络/服务端失败直接重新排队 pending；缺 view.jpg 但有 sourceUri 的重新走原图预处理。
  */
 public final class NativeUploadManager {
     public interface ChangeListener { void onQueueChanged(); }
@@ -77,146 +80,223 @@ public final class NativeUploadManager {
         }
     }
 
-    /** 冷启动恢复未完成任务（pending/uploading 未完成态一律重置为 pending 排队重传，幂等 clientId 防重） */
+    /** 冷启动恢复：uploading→pending；preparing 重新提交预处理；清理到期 done 凭据；唤醒上传循环 */
     public void resumePendingOnBoot() {
         worker.execute(() -> {
+            pruneExpiredDone(UploadBatchPolicy.DONE_RETENTION_MS);
             File[] dirs = rootDir.listFiles(File::isDirectory);
-            if (dirs == null) return;
-            for (File d : dirs) {
-                File meta = new File(d, "task.json");
-                if (!meta.isFile()) continue;
-                try {
-                    JSONObject j = readJson(meta);
-                    if ("uploading".equals(j.optString("status"))) {
-                        j.put("status", "pending");
-                        writeJsonAtomic(meta, j);
-                    }
-                } catch (Exception ignored) { }
-            }
-            startWorkerIfNeeded();
-        });
-    }
-
-    public void enqueueFromUrisAsync(final List<Uri> uris, final JSONObject opts) {
-        if (uris == null || uris.isEmpty()) return;
-        prepPool.execute(() -> {
-            int added = 0;
-            for (Uri uri : uris) {
-                try {
-                    prepareOne(uri, opts);
-                    added++;
-                } catch (Exception ignored) {
-                    // 单个坏文件不阻塞其余文件；记录一个失败态任务便于用户看见并重试/删除
-                    try { writeFailedPlaceholder(uri, opts, String.valueOf(eSafe(ignored))); } catch (Exception ignored2) { }
+            List<File> prepAgain = new ArrayList<>();
+            if (dirs != null) {
+                for (File d : dirs) {
+                    File meta = new File(d, "task.json");
+                    if (!meta.isFile()) continue;
+                    try {
+                        JSONObject j = readJson(meta);
+                        String st = j.optString("status");
+                        if ("uploading".equals(st)) {
+                            j.put("status", "pending");
+                            writeJsonAtomic(meta, j);
+                        } else if ("preparing".equals(st)) {
+                            String src = j.optString("sourceUri", "");
+                            if (!src.isEmpty()) prepAgain.add(d);
+                        }
+                    } catch (Exception ignored) { }
                 }
             }
-            if (added > 0) startWorkerIfNeeded();
+            for (final File d : prepAgain) {
+                submitReprepare(d);
+            }
+            startWorkerIfNeeded();
             notifyChange();
         });
     }
 
-    private static String eSafe(Exception e) { return e.getMessage() == null ? "读取或解码失败" : e.getMessage(); }
+    /**
+     * 同步骨架入队（在调用线程只写 task.json 小文件，不做 Bitmap 解码，毫秒级完成）：
+     * 立即为每个 uri 分配固定 clientId/taskId、batchId 与参数快照并落盘 preparing 任务，随后后台异步压缩。
+     * 返回 JSONArray：每项 { id, clientId, label, batchId, status, createdAt } —— 前端在选图返回瞬间即拿到确定的本批完整名单。
+     */
+    public JSONArray enqueueUrisBatchSync(List<Uri> uris, JSONObject opts) {
+        JSONArray out = new JSONArray();
+        if (uris == null || uris.isEmpty()) return out;
+        final JSONObject o = opts != null ? opts : new JSONObject();
+        final String batchId = o.optString("batchId", "");
+        final List<File> createdDirs = new ArrayList<>();
 
-    private void prepareOne(Uri uri, JSONObject opts) throws Exception {
-        ContentResolver cr = appCtx.getContentResolver();
-        byte[] raw;
-        try (InputStream in = cr.openInputStream(uri)) {
-            if (in == null) throw new IOException("无法打开所选图片");
-            raw = AppRuntime.readAll(in, 60L * 1024 * 1024);
-        }
-        if (raw.length < 24) throw new IOException("图片内容为空或过小");
+        for (Uri uri : uris) {
+            if (uri == null) continue;
+            try {
+                String taskId = UUID.randomUUID().toString();
+                File dir = new File(rootDir, taskId);
+                if (!dir.mkdirs() && !dir.isDirectory()) continue;
+                long nowMs = System.currentTimeMillis();
+                String label = queryDisplayName(uri);
+                if (label == null || label.isEmpty()) label = "照片 " + taskId.substring(0, 8);
 
-        // EXIF GPS 与拍摄时间（框架 ExifInterface，API 24+）
-        double[] latlon = null;
-        Long takenMs = null;
-        if (Build.VERSION.SDK_INT >= 24) {
-            try (InputStream ein = cr.openInputStream(uri)) {
-                if (ein != null) {
-                    ExifInterface exif = new ExifInterface(ein);
-                    float[] ll = new float[2];
-                    if (exif.getLatLong(ll)) latlon = new double[]{ (double) ll[0], (double) ll[1] };
-                    String dt = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL);
-                    if (dt == null) dt = exif.getAttribute(ExifInterface.TAG_DATETIME);
-                    if (dt != null) {
-                        try {
-                            SimpleDateFormat sdf = new SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US);
-                            sdf.setLenient(false);
-                            Date d = sdf.parse(dt);
-                            if (d != null) takenMs = d.getTime();
-                        } catch (Exception ignored) { }
-                    }
-                }
+                JSONObject meta = new JSONObject();
+                meta.put("clientId", taskId);
+                meta.put("batchId", batchId);
+                meta.put("sourceUri", uri.toString());
+                meta.put("visibility", o.optString("visibility", "private"));
+                meta.put("placeId", o.optString("placeId", ""));
+                meta.put("albumId", o.optString("albumId", ""));
+                meta.put("note", o.optString("note", ""));
+                meta.put("isFavorite", o.optBoolean("isFavorite", false) ? "1" : "0");
+                meta.put("keepOriginal", o.optBoolean("keepOriginal", false));
+                meta.put("origFile", "");
+                meta.put("label", label);
+                meta.put("status", "preparing");
+                meta.put("attempts", 0);
+                meta.put("error", "");
+                meta.put("nextRetryAt", 0L);
+                meta.put("createdAt", nowMs);
+                writeJsonAtomic(new File(dir, "task.json"), meta);
+                createdDirs.add(dir);
+
+                JSONObject item = new JSONObject();
+                item.put("id", taskId);
+                item.put("clientId", taskId);
+                item.put("batchId", batchId);
+                item.put("label", label);
+                item.put("status", "preparing");
+                item.put("createdAt", nowMs);
+                out.put(item);
             } catch (Exception ignored) { }
         }
 
-        // 两段解码 + 缩略图
-        byte[] viewBytes = encodeScaledJpeg(raw, 2560, 88);
-        Bitmap viewBmp = decodeScaledBitmap(raw, 2560);
-        byte[] thumbBytes = null;
-        if (viewBmp != null) {
-            Bitmap thumbBmp = scaleDown(viewBmp, 480);
-            thumbBytes = compressJpeg(thumbBmp, 85);
-            if (thumbBmp != viewBmp) thumbBmp.recycle();
-            viewBmp.recycle();
-        }
-        if (thumbBytes == null) thumbBytes = encodeScaledJpeg(raw, 480, 85);
-        if (viewBytes == null || thumbBytes == null) throw new IOException("图片解码失败（格式不支持或文件损坏）");
-
-        byte[] origBytes = null;
-        String origName = null;
-        if (opts.optBoolean("keepOriginal", false)) {
-            if (AppRuntime.isSupportedImageBytes(raw)) {
-                origBytes = raw;
-                origName = mimeExt(AppRuntime.sniffImageMime(raw));
-            } else {
-                // HEIC 等格式勾选保留原图时，输出全分辨率（上限 4096 防超大内存）高质量 JPEG
-                byte[] oj = encodeScaledJpeg(raw, 4096, 92);
-                if (oj != null) { origBytes = oj; origName = "orig.jpg"; }
-            }
-        }
-
-        String taskId = UUID.randomUUID().toString();
-        File dir = new File(rootDir, taskId);
-        if (!dir.mkdirs() && !dir.isDirectory()) throw new IOException("无法创建上传任务目录");
-
-        writeFileAtomic(new File(dir, "view.jpg"), viewBytes);
-        writeFileAtomic(new File(dir, "thumb.jpg"), thumbBytes);
-        if (origBytes != null && origName != null) writeFileAtomic(new File(dir, origName), origBytes);
-
-        JSONObject meta = new JSONObject();
-        meta.put("clientId", taskId);
-        meta.put("visibility", opts.optString("visibility", "private"));
-        meta.put("placeId", opts.optString("placeId", ""));
-        meta.put("albumId", opts.optString("albumId", ""));
-        meta.put("note", opts.optString("note", ""));
-        meta.put("isFavorite", opts.optBoolean("isFavorite", false) ? "1" : "0");
-        meta.put("keepOriginal", opts.optBoolean("keepOriginal", false));
-        if (latlon != null && latlon.length == 2) { meta.put("lat", latlon[0]); meta.put("lon", latlon[1]); }
-        if (takenMs != null) meta.put("takenAtMs", takenMs);
-        meta.put("origFile", origName != null && origBytes != null ? origName : "");
-        meta.put("label", "照片 " + (taskId.substring(0, 8)));
-        meta.put("status", "pending");
-        meta.put("attempts", 0);
-        meta.put("error", "");
-        meta.put("nextRetryAt", 0L);
-        meta.put("createdAt", System.currentTimeMillis());
-        writeJsonAtomic(new File(dir, "task.json"), meta);
         notifyChange();
+        for (final File dir : createdDirs) {
+            prepPool.execute(() -> prepareExistingOne(dir));
+        }
+        return out;
     }
 
-    private void writeFailedPlaceholder(Uri uri, JSONObject opts, String reason) throws Exception {
-        String taskId = UUID.randomUUID().toString();
-        File dir = new File(rootDir, taskId);
-        dir.mkdirs();
-        JSONObject meta = new JSONObject();
-        meta.put("clientId", taskId);
-        meta.put("label", "读取失败的图片");
-        meta.put("status", "failed");
-        meta.put("error", reason);
-        meta.put("attempts", 0);
-        meta.put("createdAt", System.currentTimeMillis());
-        meta.put("origFile", "");
-        writeJsonAtomic(new File(dir, "task.json"), meta);
+    private void submitReprepare(final File dir) {
+        prepPool.execute(() -> prepareExistingOne(dir));
+    }
+
+    private String queryDisplayName(Uri uri) {
+        Cursor c = null;
+        try {
+            ContentResolver cr = appCtx.getContentResolver();
+            c = cr.query(uri, new String[]{ OpenableColumns.DISPLAY_NAME }, null, null, null);
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) return c.getString(idx);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) try { c.close(); } catch (Exception ignored) { }
+        }
+        return "";
+    }
+
+    private static String eSafe(Exception e) { return e.getMessage() == null ? "读取或解码失败" : e.getMessage(); }
+
+    /** 后台预处理：读取 sourceUri 原图 → EXIF → 压缩 view/thumb/orig → 更新原 task.json（同一 clientId）为 pending 并唤醒上传 */
+    private void prepareExistingOne(File dir) {
+        File metaFile = new File(dir, "task.json");
+        JSONObject meta = readJsonSafe(metaFile);
+        if (meta == null || !"preparing".equals(meta.optString("status"))) return;
+        final String srcStr = meta.optString("sourceUri", "");
+        if (srcStr.isEmpty()) {
+            markPrepareFailed(dir, "缺少原图来源（sourceUri）");
+            return;
+        }
+        try {
+            Uri uri = Uri.parse(srcStr);
+            ContentResolver cr = appCtx.getContentResolver();
+            byte[] raw;
+            try (InputStream in = cr.openInputStream(uri)) {
+                if (in == null) throw new IOException("无法打开所选图片");
+                raw = AppRuntime.readAll(in, 60L * 1024 * 1024);
+            }
+            if (raw.length < 24) throw new IOException("图片内容为空或过小");
+
+            double[] latlon = null;
+            Long takenMs = null;
+            if (Build.VERSION.SDK_INT >= 24) {
+                try (InputStream ein = cr.openInputStream(uri)) {
+                    if (ein != null) {
+                        ExifInterface exif = new ExifInterface(ein);
+                        float[] ll = new float[2];
+                        if (exif.getLatLong(ll)) latlon = new double[]{ (double) ll[0], (double) ll[1] };
+                        String dt = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL);
+                        if (dt == null) dt = exif.getAttribute(ExifInterface.TAG_DATETIME);
+                        if (dt != null) {
+                            try {
+                                SimpleDateFormat sdf = new SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US);
+                                sdf.setLenient(false);
+                                Date d = sdf.parse(dt);
+                                if (d != null) takenMs = d.getTime();
+                            } catch (Exception ignored) { }
+                        }
+                    }
+                } catch (Exception ignored) { }
+            }
+
+            byte[] viewBytes = encodeScaledJpeg(raw, 2560, 88);
+            Bitmap viewBmp = decodeScaledBitmap(raw, 2560);
+            byte[] thumbBytes = null;
+            if (viewBmp != null) {
+                Bitmap thumbBmp = scaleDown(viewBmp, 480);
+                thumbBytes = compressJpeg(thumbBmp, 85);
+                if (thumbBmp != viewBmp) thumbBmp.recycle();
+                viewBmp.recycle();
+            }
+            if (thumbBytes == null) thumbBytes = encodeScaledJpeg(raw, 480, 85);
+            if (viewBytes == null || thumbBytes == null) throw new IOException("图片解码失败（格式不支持或文件损坏）");
+
+            byte[] origBytes = null;
+            String origName = null;
+            if (meta.optBoolean("keepOriginal", false)) {
+                if (AppRuntime.isSupportedImageBytes(raw)) {
+                    origBytes = raw;
+                    origName = mimeExt(AppRuntime.sniffImageMime(raw));
+                } else {
+                    byte[] oj = encodeScaledJpeg(raw, 4096, 92);
+                    if (oj != null) { origBytes = oj; origName = "orig.jpg"; }
+                }
+            }
+
+            // 压缩耗时较长：写大图前确认任务目录未被用户取消，防止已取消任务复活
+            if (!metaFile.isFile()) return;
+            writeFileAtomic(new File(dir, "view.jpg"), viewBytes);
+            writeFileAtomic(new File(dir, "thumb.jpg"), thumbBytes);
+            if (origBytes != null && origName != null) writeFileAtomic(new File(dir, origName), origBytes);
+
+            JSONObject cur = readJsonSafe(metaFile);
+            if (cur == null || !"preparing".equals(cur.optString("status"))) {
+                // 压缩期间已被取消/移除：清理刚写入的图片文件，不复活任务
+                deleteQuietly(new File(dir, "view.jpg"));
+                deleteQuietly(new File(dir, "thumb.jpg"));
+                if (origName != null) deleteQuietly(new File(dir, origName));
+                return;
+            }
+            if (latlon != null && latlon.length == 2) { cur.put("lat", latlon[0]); cur.put("lon", latlon[1]); }
+            if (takenMs != null) cur.put("takenAtMs", takenMs);
+            cur.put("origFile", origName != null && origBytes != null ? origName : "");
+            cur.put("status", "pending");
+            cur.put("error", "");
+            cur.put("nextRetryAt", 0L);
+            writeJsonAtomic(metaFile, cur);
+            notifyChange();
+            startWorkerIfNeeded();
+        } catch (Exception e) {
+            markPrepareFailed(dir, eSafe(e));
+        }
+    }
+
+    private void markPrepareFailed(File dir, String reason) {
+        File metaFile = new File(dir, "task.json");
+        JSONObject m = readJsonSafe(metaFile);
+        if (m == null) return;
+        try {
+            m.put("status", "failed");
+            m.put("error", reason);
+            writeJsonAtomic(metaFile, m);
+            notifyChange();
+        } catch (Exception ignored) { }
     }
 
     private static String mimeExt(String mime) {
@@ -279,6 +359,10 @@ public final class NativeUploadManager {
         writeFileAtomic(target, json.toString().getBytes(StandardCharsets.UTF_8));
     }
 
+    private static void deleteQuietly(File f) {
+        try { if (f != null && f.exists() && f.isFile()) f.delete(); } catch (Exception ignored) { }
+    }
+
     private static JSONObject readJson(File f) throws Exception {
         try (FileInputStream in = new FileInputStream(f)) {
             byte[] b = AppRuntime.readAll(in, 2L * 1024 * 1024);
@@ -320,7 +404,7 @@ public final class NativeUploadManager {
                 if (due.isEmpty()) break;
 
                 String token = AppRuntime.getToken();
-                if (token.isEmpty()) { halt = true; break; } // 未登录：保留本地队列，等登录/手动重试唤醒
+                if (token.isEmpty()) { halt = true; break; }
 
                 for (File dir : due) {
                     File metaFile = new File(dir, "task.json");
@@ -328,28 +412,47 @@ public final class NativeUploadManager {
                     JSONObject meta = readJsonSafe(metaFile);
                     if (meta == null) { ZipBundleVerifier.deleteRecursive(dir); continue; }
                     if (!"pending".equals(meta.optString("status"))) continue;
+                    // view.jpg 缺失保护（正常流程不会走到，重试已做预处理分流）
+                    if (!new File(dir, "view.jpg").isFile()) {
+                        markPrepareFailed(dir, "压缩图缺失，请重试以重新处理原图");
+                        continue;
+                    }
 
                     meta.put("status", "uploading");
                     writeJsonAtomic(metaFile, meta);
                     notifyChange();
 
                     int httpCode = uploadOne(dir, meta, token);
+                    if (!metaFile.isFile()) continue; // 上传途中被用户取消删目录
+
                     if (httpCode >= 200 && httpCode < 300 && !meta.optBoolean("__respHasError", false)) {
-                        ZipBundleVerifier.deleteRecursive(dir);
+                        // 保留 done 凭据目录（task.json）而不是删目录失忆：删大图释放空间，记录 serverPhotoId 供前端确定性对账
+                        String clientId = meta.optString("clientId", dir.getName());
+                        String serverId = meta.optString("serverPhotoId", "");
+                        if (serverId.isEmpty()) serverId = clientId;
+                        deleteQuietly(new File(dir, "view.jpg"));
+                        deleteQuietly(new File(dir, "thumb.jpg"));
+                        String of = meta.optString("origFile", "");
+                        if (!of.isEmpty()) deleteQuietly(new File(dir, of));
+                        meta.put("serverPhotoId", serverId);
+                        meta.put("status", "done");
+                        meta.put("doneAt", System.currentTimeMillis());
+                        meta.put("error", "");
+                        writeJsonAtomic(metaFile, meta);
                         sessionDone++;
                         notifyChange();
                         continue;
                     }
 
-                    JSONObject m2 = readJsonSafe(metaFile);
-                    if (m2 == null) continue;
+                    if (!metaFile.isFile()) continue;
+                    JSONObject m2 = meta; // 直接复用 meta：uploadOne 已把服务端具体 error 与 __respHasError 写入它，重读会丢服务端错误原因
                     int code = (httpCode >= 200 && httpCode < 300) ? 502 : httpCode;
                     if (code == 401 || code == 403) {
                         m2.put("status", "failed");
                         m2.put("error", "登录已失效或没有上传权限，请重新登录后点「重试失败」");
                         writeJsonAtomic(metaFile, m2);
                         notifyChange();
-                        if (code == 401) { halt = true; break drainPass; } // 401 全队列过不去：停止本轮，不调度定时唤醒
+                        if (code == 401) { halt = true; break drainPass; }
                         continue;
                     }
                     int attempts = m2.optInt("attempts", 0) + 1;
@@ -416,7 +519,7 @@ public final class NativeUploadManager {
         return out;
     }
 
-    /** 返回 HTTP 状态码；解析响应体若含 error 字段把 meta.__respHasError 置 true */
+    /** 返回 HTTP 状态码；解析响应体 error 与 photo.id（写入 meta.serverPhotoId） */
     private int uploadOne(File dir, JSONObject meta, String token) {
         HttpURLConnection conn = null;
         try {
@@ -467,6 +570,8 @@ public final class NativeUploadManager {
                         meta.put("error", err.isEmpty() ? "上传失败" : err);
                     } else {
                         meta.put("__respHasError", false);
+                        JSONObject p = r.optJSONObject("photo");
+                        if (p != null && !p.optString("id", "").isEmpty()) meta.put("serverPhotoId", p.optString("id"));
                     }
                 }
             } catch (Exception ignored) { }
@@ -488,19 +593,28 @@ public final class NativeUploadManager {
         }
     }
 
-    public JSONObject statusJson() {
+    /** 队列快照：包含 done 凭据与 serverPhotoId/batchId；batchIdFilter 非空时 items 只含该批次，count/pending/failed/done 统计口径见字段 */
+    public JSONObject statusJson() { return statusJson(""); }
+
+    public JSONObject statusJson(String batchIdFilter) {
         JSONObject out = new JSONObject();
         try {
             JSONArray arr = new JSONArray();
             List<File> dirs = listTaskDirs(null);
-            int pending = 0, failed = 0;
+            int inflight = 0, failed = 0, doneCount = 0;
             for (File d : dirs) {
                 JSONObject m = readJsonSafe(new File(d, "task.json"));
                 if (m == null) continue;
                 String st = m.optString("status", "pending");
-                if ("failed".equals(st)) failed++; else pending++;
+                if ("failed".equals(st)) failed++;
+                else if ("done".equals(st)) doneCount++;
+                else inflight++; // preparing / pending / uploading
+
+                if (!UploadBatchPolicy.matchesBatch(m.optString("batchId", ""), batchIdFilter)) continue;
                 JSONObject item = new JSONObject();
                 item.put("id", d.getName());
+                item.put("clientId", m.optString("clientId", d.getName()));
+                item.put("batchId", m.optString("batchId", ""));
                 item.put("label", m.optString("label", "照片"));
                 item.put("status", st);
                 item.put("attempts", m.optInt("attempts", 0));
@@ -508,13 +622,16 @@ public final class NativeUploadManager {
                 item.put("createdAt", m.optLong("createdAt", 0));
                 item.put("placeId", m.optString("placeId", ""));
                 item.put("albumId", m.optString("albumId", ""));
+                if (m.has("serverPhotoId")) item.put("serverPhotoId", m.optString("serverPhotoId"));
+                if (m.has("doneAt")) item.put("doneAt", m.optLong("doneAt"));
                 arr.put(item);
             }
             out.put("ok", true);
             out.put("items", arr);
-            out.put("count", dirs.size());
-            out.put("pending", pending);
+            out.put("count", arr.length());
+            out.put("pending", inflight); // 未完成（preparing/pending/uploading）任务数
             out.put("failed", failed);
+            out.put("done", doneCount);
             out.put("sessionDone", sessionDone);
             out.put("hasToken", !AppRuntime.getToken().isEmpty());
         } catch (Exception e) {
@@ -525,30 +642,45 @@ public final class NativeUploadManager {
 
     public boolean retryTask(String id) {
         if (id == null || !id.matches("[A-Za-z0-9_-]{1,64}")) return false;
-        File metaFile = new File(new File(rootDir, id), "task.json");
+        File dir = new File(rootDir, id);
+        File metaFile = new File(dir, "task.json");
         JSONObject m = readJsonSafe(metaFile);
-        if (m == null) return false;
+        if (m == null || "done".equals(m.optString("status"))) return false;
+        return requeueOne(dir, metaFile, m);
+    }
+
+    private boolean requeueOne(File dir, File metaFile, JSONObject m) {
         try {
-            m.put("status", "pending"); m.put("attempts", 0); m.put("error", ""); m.put("nextRetryAt", 0);
-            writeJsonAtomic(metaFile, m);
+            boolean hasView = new File(dir, "view.jpg").isFile();
+            String src = m.optString("sourceUri", "");
+            m.put("attempts", 0);
+            m.put("error", "");
+            m.put("nextRetryAt", 0L);
+            if (UploadBatchPolicy.isRetryRecompressNeeded(hasView, src)) {
+                m.put("status", "preparing");
+                writeJsonAtomic(metaFile, m);
+                notifyChange();
+                submitReprepare(dir);
+            } else if (hasView) {
+                m.put("status", "pending");
+                writeJsonAtomic(metaFile, m);
+                startWorkerIfNeeded();
+                notifyChange();
+            } else {
+                return false; // 既无压缩图又无原图来源，不可重试（只能移除）
+            }
+            return true;
         } catch (Exception e) { return false; }
-        startWorkerIfNeeded();
-        notifyChange();
-        return true;
     }
 
     public int retryAllFailed() {
         int n = 0;
         for (File d : listTaskDirs("failed")) {
-            JSONObject m = readJsonSafe(new File(d, "task.json"));
+            File metaFile = new File(d, "task.json");
+            JSONObject m = readJsonSafe(metaFile);
             if (m == null) continue;
-            try {
-                m.put("status", "pending"); m.put("attempts", 0); m.put("error", ""); m.put("nextRetryAt", 0);
-                writeJsonAtomic(new File(d, "task.json"), m);
-                n++;
-            } catch (Exception ignored) { }
+            if (requeueOne(d, metaFile, m)) n++;
         }
-        startWorkerIfNeeded();
         notifyChange();
         return n;
     }
@@ -559,5 +691,25 @@ public final class NativeUploadManager {
         ZipBundleVerifier.deleteRecursive(dir);
         notifyChange();
         return !dir.exists();
+    }
+
+    private void pruneExpiredDone(long ttlMs) {
+        long now = System.currentTimeMillis();
+        for (File d : listTaskDirs("done")) {
+            JSONObject m = readJsonSafe(new File(d, "task.json"));
+            if (m == null) { ZipBundleVerifier.deleteRecursive(d); continue; }
+            long anchor = m.optLong("doneAt", m.optLong("createdAt", 0));
+            if (UploadBatchPolicy.shouldPruneDone("done", anchor, now, ttlMs)) ZipBundleVerifier.deleteRecursive(d);
+        }
+    }
+
+    public int clearDoneUploads() {
+        int n = 0;
+        for (File d : listTaskDirs("done")) {
+            ZipBundleVerifier.deleteRecursive(d);
+            if (!d.exists()) n++;
+        }
+        notifyChange();
+        return n;
     }
 }

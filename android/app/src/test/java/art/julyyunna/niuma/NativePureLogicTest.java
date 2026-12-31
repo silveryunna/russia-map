@@ -270,4 +270,28 @@ public class NativePureLogicTest {
         assertTrue(OfflineTilePolicy.isKnownStatus("queued"));
         assertFalse(OfflineTilePolicy.isKnownStatus("bogus"));
     }
+
+    @Test
+    public void uploadBatchPolicyContracts() {
+        assertEquals(4, UiBundleManager.RUNTIME_NATIVE_API);
+        assertTrue(UploadBatchPolicy.isInFlightStatus("preparing"));
+        assertTrue(UploadBatchPolicy.isInFlightStatus("pending"));
+        assertTrue(UploadBatchPolicy.isInFlightStatus("uploading"));
+        assertFalse(UploadBatchPolicy.isInFlightStatus("failed"));
+        assertFalse(UploadBatchPolicy.isInFlightStatus("done"));
+
+        // 重试分流：view.jpg 缺失且有 sourceUri 必须重新预处理，绝不直接当 pending 上传
+        assertTrue(UploadBatchPolicy.isRetryRecompressNeeded(false, "content://media/external/images/1"));
+        assertFalse(UploadBatchPolicy.isRetryRecompressNeeded(true, "content://media/external/images/1"));
+        assertFalse(UploadBatchPolicy.isRetryRecompressNeeded(false, ""));
+
+        long day = 24L * 60L * 60L * 1000L;
+        assertFalse(UploadBatchPolicy.shouldPruneDone("done", 1000L, 1000L + 2 * day, UploadBatchPolicy.DONE_RETENTION_MS));
+        assertTrue(UploadBatchPolicy.shouldPruneDone("done", 1000L, 1000L + 8 * day, UploadBatchPolicy.DONE_RETENTION_MS));
+        assertFalse(UploadBatchPolicy.shouldPruneDone("pending", 1000L, 1000L + 30 * day, UploadBatchPolicy.DONE_RETENTION_MS));
+
+        assertTrue(UploadBatchPolicy.matchesBatch("b1", ""));
+        assertTrue(UploadBatchPolicy.matchesBatch("b1", "b1"));
+        assertFalse(UploadBatchPolicy.matchesBatch("b1", "b2"));
+    }
 }

@@ -4,10 +4,11 @@
 //   本文件只提供两个纯载荷转换钩子（上行 preparePush 传块/指纹认领归一、下行 prepareRemoteChange 下载块重建完整记录），
 //   不写业务表、不维护 baseline、不做 localItems 对账补推。
 // - 所有实体共用统一引擎的同一个 Outbox 表、同一个调度循环、同一个同步胶囊与冲突面板（Discard/保留服务端同样走引擎统一入口）。
-import { accountCloudPayload } from '../../domain/prefs/model.js';
+import { accountCloudPayload, defaultPreferences } from '../../domain/prefs/model.js';
 import { getLocalDoc, applyMergedAccount } from '../../shared/prefs/service.js';
 import { computeTrackFingerprint } from './track-store.js';
-import { readNoteFavDoc, applyRemoteNoteFav } from './note-fav-store.js';
+import { readNoteFavDoc, applyRemoteNoteFav, replaceNoteFavDoc } from './note-fav-store.js';
+import { sanitizeNoteFavPayload, emptyNoteFavDoc } from '../../domain/note/favorites.js';
 
 
 const sharedDedupResults = new Map(); // sessionId -> existingSessionId（重复指纹去重命中记录，供 facade 返回）
@@ -17,12 +18,24 @@ export function createEntityExtensions({ store, trackApi, trackTransfer, prefsSt
 
   const extensions = {
     prefs: {
-      async applyRemote(changes) {
+      async applyRemote(changes, ctx = {}) {
+        if (ctx && ctx.force === true) {
+          // Discard/保留服务端：服务端权威强制覆盖本地账户字段（404 墓碑视为服务端默认态），不做字段 LWW 合并；
+          // 默认 payload 全 0 时钟使随后 reconcileExtensions 的 buildReconcileData 返回 null（零反推入队）
+          for (const ch of changes) {
+            const payload = (ch.deletedAt || !ch.data || !ch.data.appearance)
+              ? accountCloudPayload(defaultPreferences(), Date.now())
+              : ch.data;
+            prefsStore.applyMergedAccount(payload); // 约定不触发本地变更 hook（防乒乓），并保留本机 device 小卡开关
+          }
+          return { appliedIds: changes.map((c) => c.id) };
+        }
         for (const ch of changes) {
           if (ch.deletedAt || !ch.data || !ch.data.appearance) continue;
           // prefsStore.applyMergedAccount 约定不触发本地变更 hook（防乒乓），并保留本机 device 小卡开关
           prefsStore.applyMergedAccount(ch.data);
         }
+        return { appliedIds: changes.map((c) => c.id) };
       },
       cmpFromRemote: (ch) => (ch.deletedAt || !ch.data || !ch.data.appearance ? null : ch.data),
       async localItems() {
@@ -38,13 +51,26 @@ export function createEntityExtensions({ store, trackApi, trackTransfer, prefsSt
 
     // note_fav：笔记收藏（localStorage 事实源 + baseline 差集对账入统一 Outbox，与 prefs 同一轻量扩展模式）
     note_fav: {
-      async applyRemote(changes) {
+      async applyRemote(changes, ctx = {}) {
+        if (ctx && ctx.force === true) {
+          // Discard/保留服务端：服务端权威快照整体替换本地（本地 ts 更大的收藏也必须丢弃），不做 LWW 合并；404 墓碑清空本地
+          for (const ch of changes) {
+            if (ch.deletedAt || !ch.data) replaceNoteFavDoc(null);
+            else replaceNoteFavDoc(ch.data);
+          }
+          return { appliedIds: changes.map((c) => c.id) };
+        }
         for (const ch of changes) {
-          if (ch.deletedAt || !ch.data) continue;
+          if (ch.deletedAt || !ch.data) continue; // 非 force 遇墓碑保持跳过，避免误删其它设备的新收藏
           applyRemoteNoteFav(ch.data); // 合并进 localStorage 只通知 UI，不触发本地编辑入队回调（防回声）
         }
+        return { appliedIds: changes.map((c) => c.id) };
       },
-      cmpFromRemote: (ch) => (ch.deletedAt || !ch.data ? null : ch.data),
+      cmpFromRemote: (ch) => {
+        if (ch.deletedAt || !ch.data) return null;
+        // 与 readNoteFavDoc 的 sanitize 输出结构对齐，保证 force 覆盖后 baseline 与 localItems 的 stableStringify 比较一致（零反推）
+        return sanitizeNoteFavPayload(ch.data).value || emptyNoteFavDoc();
+      },
       async localItems() {
         return [{ id: 'self', cmpData: readNoteFavDoc() }];
       },

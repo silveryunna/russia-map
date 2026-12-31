@@ -13,6 +13,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { buildUiBundle, currentGitSha10 } from './build-ui-bundle.mjs';
+import { UI_BUNDLE_MIN_NATIVE_API } from '../src/shared/native-env.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AND = resolve(ROOT, 'android');
@@ -62,7 +63,7 @@ writeFileSync(resolve(ROOT, 'site-out/version.json'), JSON.stringify({ sha: curr
 // 生成与 APK 内置完全同版的界面更新包（服务器 index.json 与内置基线一致）
 const uiVersion = currentGitSha10();
 const uiOut = resolve(ROOT, 'build-android/ui-bundles');
-const uiBuilt = buildUiBundle({ sourceDir: resolve(ROOT, 'site-out'), outDir: uiOut, version: uiVersion, notes: process.env.UI_BUNDLE_NOTES || `与 APK v${vn} 内置界面一致（sha ${uiVersion}）` });
+const uiBuilt = buildUiBundle({ sourceDir: resolve(ROOT, 'site-out'), outDir: uiOut, version: uiVersion, minNativeApi: UI_BUNDLE_MIN_NATIVE_API, notes: process.env.UI_BUNDLE_NOTES || `与 APK v${vn} 内置界面一致（sha ${uiVersion}）` });
 console.log(`[android] 同版界面更新包已生成：${uiVersion}（${(uiBuilt.sizeBytes / 1024 / 1024).toFixed(2)} MB）`);
 
 // 3) cap sync android（同步 webDir=site-out 与官方插件到 android/app/src/main/assets/public）
@@ -115,7 +116,7 @@ const releaseMeta = {
   sizeBytes,
   certSha256,
   builtAt: new Date().toISOString(),
-  notes: `v${vn}：本地包架构——界面内置进 APK、开屏直进地图；原生离线瓦片表盘（高德/腾讯/天地图/OSM/Esri 自选范围缓存）、原生 HEIC 选图与后台持续上传、点位照片离线缓存、手动界面资源更新包（带 SHA-256 校验与回滚保护）。`,
+  notes: process.env.RELEASE_NOTES || `v${vn}（原生接口 4）：相册上传与批次大一统（单入口选图、先设后传快照隔离、后传后改脏标记小签一次保存且晚落库自动补写、服务端原子批量补丁、批次缩略图托盘；原生后台批次同步拿全量成员并保留完成凭据）；W1-Pro 瓦片离线大一统与首屏防闪；笔记收藏 Discard 强制覆盖与离线删私有建点服务端原子解挂治理。`,
 };
 writeFileSync(resolve(outDir, 'release.json'), JSON.stringify(releaseMeta, null, 2) + '\n');
 console.log(`\n[android] ✅ 签名 APK 已就绪：\n  APK: ${finalApk} (${(sizeBytes / 1048576).toFixed(2)} MB)\n  SHA256: ${sha256}\n  证书 SHA256: ${certSha256}`);

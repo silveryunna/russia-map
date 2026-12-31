@@ -14,7 +14,7 @@ import { customPlaceSyncData, validateCustomPlaceData } from '../../src/domain/p
 /** SyncCore 默认完整实体注册表（共 9 类（含 custom_place）：trip/visit/leg + place_rating/taxonomy_personal 标准行实体 + prefs/track_meta/note_fav 自定义表实体；唯一注册表入口） */
 export function createDefaultSyncAdapters(db) {
   return [
-    ...createBaseRevisionAdapters(),
+    ...createBaseRevisionAdapters(db),
     createPrefsAdapter(db),
     createTrackMetaAdapter(db),
     createNoteFavAdapter(db),
@@ -50,7 +50,7 @@ function domainErrorMessage(v) {
   return v.ok ? '' : (v.errors?.[0]?.message || '实体未通过领域校验');
 }
 
-export function createBaseRevisionAdapters() {
+export function createBaseRevisionAdapters(db) {
   return [
     {
       entityType: 'trip',
@@ -173,6 +173,17 @@ export function createBaseRevisionAdapters() {
       },
       toDto(row) {
         return { ...baseDto(row), visibility: 'private' };
+      },
+      // 服务端同事务原子解挂与评分墓碑清理，离线删点同步上云时天然生效，不依赖前端事后补刀：
+      //  1) place_photos 只是关联表（place_id 是关联主键的一部分、无可 NULL 语义），正确解挂是 DELETE 关联行，
+      //     绝不删 photos 照片资产行、不动照片 visibility（照片只解挂不删的资产语义）；
+      //  2) 评分必须走 SyncCore 标准软删（softDeleteEntity 递归 applySingle 的 delete 分支）：
+      //     写墓碑 + 写 sync_ops 的 'delete' 流水，其它设备 pull 才能收到删除，重推也不会复活。
+      // 本钩子在 applySingle 的 delete 分支、实体软删与流水写入成功之后调用，与删点同一 tx 提交（失败整体回滚）。
+      afterSoftDeleteInTx(userId, placeId, { softDeleteEntity }) {
+        db.prepare('DELETE FROM place_photos WHERE owner_id = ? AND place_id = ?').run(userId, String(placeId));
+        const rows = db.prepare('SELECT id FROM place_ratings WHERE owner_id = ? AND place_id = ? AND deleted_at IS NULL').all(userId, String(placeId));
+        for (const r of rows) softDeleteEntity('place_rating', r.id);
       },
     },
     {
